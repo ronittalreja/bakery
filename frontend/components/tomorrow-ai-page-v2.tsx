@@ -62,37 +62,13 @@ export default function TomorrowAIPageV2() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isMounted, setIsMounted] = useState(true);
-  const [lastRequestTime, setLastRequestTime] = useState<number>(0);
-  const [requestQueue, setRequestQueue] = useState<number>(0);
-  const [cache, setCache] = useState<Map<string, any>>(new Map());
-  const [cacheTimestamp, setCacheTimestamp] = useState<number>(0);
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   const MAX_RETRIES = 3;
-  const API_TIMEOUT = 15000; // 15 seconds (increased for slow connections)
-  const REQUEST_COOLDOWN = 1000; // 1 second between requests (increased)
-  const MAX_CONCURRENT_REQUESTS = 3; // Reduced to prevent overwhelming server
-  const CACHE_TTL = 60000; // 1 minute cache
+  const API_TIMEOUT = 10000; // 10 seconds
 
   // Robust API fetch with timeout and retry
   const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeout = API_TIMEOUT): Promise<Response> => {
-    // Rate limiting: check cooldown
-    const now = Date.now();
-    const timeSinceLastRequest = now - lastRequestTime;
-    
-    if (timeSinceLastRequest < REQUEST_COOLDOWN) {
-      const waitTime = REQUEST_COOLDOWN - timeSinceLastRequest;
-      await new Promise(resolve => setTimeout(resolve, waitTime));
-    }
-    
-    // Check concurrent request limit
-    if (requestQueue >= MAX_CONCURRENT_REQUESTS) {
-      throw new Error('Too many concurrent requests. Please wait.');
-    }
-    
-    setRequestQueue(prev => prev + 1);
-    setLastRequestTime(Date.now());
-    
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -106,29 +82,14 @@ export default function TomorrowAIPageV2() {
     } catch (error) {
       clearTimeout(timeoutId);
       throw error;
-    } finally {
-      setRequestQueue(prev => Math.max(0, prev - 1));
     }
   };
 
-  // Robust API call with error handling and caching
+  // Robust API call with error handling
   const apiCall = async <T,>(
     endpoint: string,
-    options: RequestInit = {},
-    useCache = true
+    options: RequestInit = {}
   ): Promise<ApiResponse<T>> => {
-    // Check cache first
-    if (useCache) {
-      const now = Date.now();
-      const cacheKey = endpoint;
-      const cached = cache.get(cacheKey);
-      
-      if (cached && (now - cacheTimestamp < CACHE_TTL)) {
-        console.log(`Cache hit [${endpoint}]`);
-        return cached;
-      }
-    }
-    
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -153,13 +114,6 @@ export default function TomorrowAIPageV2() {
 
       const data = await response.json();
       console.log(`API Response [${endpoint}]:`, data);
-      
-      // Cache the response
-      if (useCache && data.success) {
-        setCache(prev => new Map(prev).set(endpoint, data));
-        setCacheTimestamp(Date.now());
-      }
-      
       return data;
     } catch (error: any) {
       console.error(`API Error [${endpoint}]:`, error);
@@ -195,7 +149,6 @@ export default function TomorrowAIPageV2() {
   }, [isMounted]);
 
   const fetchEventForecast = async (event: Event) => {
-    if (!isMounted) return;
     setIsLoading(true);
     setError(null);
     try {
@@ -203,23 +156,19 @@ export default function TomorrowAIPageV2() {
         `/api/tomorrow-ai/events/forecast?eventName=${encodeURIComponent(event.event_name)}&year=${event.year}`
       );
       
-      if (isMounted && result.success && result.data) {
+      if (result.success && result.data) {
         setForecasts(result.data.forecasts || []);
         setSelectedEvent(result.data.event || event);
         setYearWindow(result.data.year_window || null);
         setView("forecast");
-      } else if (isMounted) {
+      } else {
         setError(result.error || 'Failed to fetch forecast data');
       }
     } catch (error: any) {
       console.error('Error fetching event forecast:', error);
-      if (isMounted) {
-        setError(error.message || 'Failed to fetch forecast data');
-      }
+      setError(error.message || 'Failed to fetch forecast data');
     } finally {
-      if (isMounted) {
-        setIsLoading(false);
-      }
+      setIsLoading(false);
     }
   };
 
@@ -284,9 +233,16 @@ export default function TomorrowAIPageV2() {
   useEffect(() => {
     setIsMounted(true);
     setRetryCount(0);
-    // Clear cache on mount to ensure fresh data
-    setCache(new Map());
-    setCacheTimestamp(0);
+    // Reset view to events on mount to prevent stuck states
+    setView("events");
+    // Reset all data on mount
+    setNextEvent(null);
+    setUpcomingEvents([]);
+    setSelectedEvent(null);
+    setForecasts([]);
+    setEventPattern(null);
+    setYearWindow(null);
+    setError(null);
     
     const loadData = async () => {
       setIsInitialLoading(true);
