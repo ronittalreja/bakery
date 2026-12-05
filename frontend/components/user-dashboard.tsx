@@ -25,6 +25,7 @@ import {
   Edit3,
   Shield,
   User,
+  Cake,
 } from "lucide-react";
 import { AdminSalesPage } from "@/components/admin-sales-page";
 import { ManageProductsPage } from "@/components/manage-products-page";
@@ -42,8 +43,9 @@ import { TodaysSalesPage } from "@/components/todays-sales-page";
 import CreditNotesPage from "@/components/credit-notes-page";
 import CreditNoteDetailsPage from "@/components/credit-note-details-page";
 import TomorrowAIPage from "@/components/tomorrow-ai-page";
-import TomorrowAIPageV2 from "@/components/tomorrow-ai-page-v2";
+
 import { BirthdayRegistrationPage } from "@/components/birthday-registration-page";
+import { BirthdayAnniversariesPage } from "@/components/birthday-anniversaries-page";
 
 type AdminPage =
   | "dashboard"
@@ -64,7 +66,7 @@ type AdminPage =
   | "credit-notes"
   | "credit-note-details"
   | "tomorrow-ai"
-  | "tomorrow-ai-v2";
+  | "birthdays"
 
 interface UserDashboardProps {
   onBackToDeveloper?: () => void;
@@ -76,6 +78,36 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
   const [currentPage, setCurrentPage] = usePersistedState<AdminPage>('dashboard_currentPage', "dashboard");
   const [selectedCreditNoteId, setSelectedCreditNoteId] = useState<number | null>(null);
   const [selectedCreditNoteMonth, setSelectedCreditNoteMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+const [birthdayCount, setBirthdayCount] = useState(0);
+const [anniversaryCount, setAnniversaryCount] = useState(0);
+
+useEffect(() => {
+  const fetchBirthdayCounts = async () => {
+    try {
+      const apiUrl =
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+      const response = await fetch(`${apiUrl}/api/birthdays`);
+      const result = await response.json();
+
+      if (result.success) {
+        const records = result.data || [];
+
+        setBirthdayCount(
+          records.filter((r: any) => r.event_type === "birthday").length
+        );
+
+        setAnniversaryCount(
+          records.filter((r: any) => r.event_type === "anniversary").length
+        );
+      }
+    } catch (error) {
+      console.error("Failed to fetch birthday counts:", error);
+    }
+  };
+
+  fetchBirthdayCounts();
+}, []);
 
   const dashboardItems = [
     {
@@ -107,6 +139,13 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
       color: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-200",
     },
     {
+  title: "Birthdays & Anniversaries",
+  description: "Manage customer event registrations",
+  icon:Cake,
+  page: "birthdays" as AdminPage,
+  color: "bg-gradient-to-br from-pink-500 to-rose-600 text-white shadow-pink-200",
+},
+    {
       title: "Expenses",
       description: "Track business expenses",
       icon: Receipt,
@@ -134,15 +173,8 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
       page: "tomorrow-ai" as AdminPage,
       color: "bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 text-white shadow-slate-300",
       isDark: true,
-    },
-    {
-      title: "Events AI V2",
-      description: "Robust demand forecasting",
-      icon: Sparkles,
-      page: "tomorrow-ai-v2" as AdminPage,
-      color: "bg-gradient-to-br from-purple-600 via-purple-500 to-pink-600 text-white shadow-purple-300",
-      isDark: true,
-    },
+    }
+    
   ];
 
   const renderPage = () => {
@@ -316,8 +348,12 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
         return <PaymentsPage onBack={() => setCurrentPage("dashboard")} />;
       case "tomorrow-ai":
         return <TomorrowAIPage />;  
-      case "tomorrow-ai-v2":
-        return <TomorrowAIPageV2 />;
+      case "birthdays":
+  return (
+    <BirthdayAnniversariesPage
+      onBack={() => setCurrentPage("dashboard")}
+    />
+  );
       default:
         return (
           <div className="h-full bg-white flex items-center justify-center">
@@ -330,7 +366,9 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
                   <div
                     key={item.title}
                     onClick={() => setCurrentPage(item.page)}
-                    className="group cursor-pointer"
+                    className={`group cursor-pointer ${
+  item.page === "birthdays" ? "col-span-2 w-full" : ""
+}`}
                   >
                     <div className={`${isDarkCard 
                       ? 'bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 border-slate-600 shadow-slate-300' 
@@ -344,8 +382,19 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
                         
                         {/* Title */}
                         <h3 className={`text-sm font-medium leading-tight ${isDarkCard ? 'text-white' : 'text-slate-900'}`}>
-                          {item.title}
-                        </h3>
+  {item.title}
+</h3>
+
+{item.page === "birthdays" && (
+  <div className="flex gap-3 text-xs font-medium text-slate-600">
+    <span className="rounded-full bg-orange-100 px-2 py-1 text-orange-700">
+      🎂 {birthdayCount} Birthdays
+    </span>
+    <span className="rounded-full bg-pink-100 px-2 py-1 text-pink-700">
+      ❤️ {anniversaryCount} Anniversaries
+    </span>
+  </div>
+)}
                       </div>
                     </div>
                   </div>

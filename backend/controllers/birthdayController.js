@@ -2,42 +2,67 @@
 const db = require("../config/database");
 
 // ==========================================
-// POST - REGISTER BIRTHDAY CUSTOMER
+// POST - Register Birthday / Anniversary
 // ==========================================
 
-exports.registerBirthday = async (req, res) => {
+const registerBirthday = async (req, res) => {
     try {
-        const { whatsappNumber, lovedOneName } = req.body;
+        const {
+            eventType,
+            whatsappNumber,
+            lovedOneName,
+            partnerName
+        } = req.body;
 
-        if (!whatsappNumber || !lovedOneName) {
+        // Validate event type
+        if (!["birthday", "anniversary"].includes(eventType)) {
             return res.status(400).json({
                 success: false,
-                message: "Both fields are required"
+                message: "Event type must be birthday or anniversary"
             });
         }
 
-        const cleanNumber = whatsappNumber.replace(/[\s()-]/g, "");
-        const cleanName = lovedOneName.trim();
-
-        if (!/^\+[1-9]\d{7,14}$/.test(cleanNumber)) {
+        // Validate WhatsApp number
+        if (!whatsappNumber || !/^\+91[6-9]\d{9}$/.test(whatsappNumber)) {
             return res.status(400).json({
                 success: false,
-                message: "Enter number with country code. Example: +919876543210"
+                message: "Enter a valid Indian WhatsApp number"
             });
         }
 
-        if (!cleanName || cleanName.length > 150) {
+        // Validate names
+        if (!lovedOneName || !lovedOneName.trim()) {
             return res.status(400).json({
                 success: false,
-                message: "Enter a valid name"
+                message: "Name is required"
             });
         }
 
+        if (
+            eventType === "anniversary" &&
+            (!partnerName || !partnerName.trim())
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Both names are required for an anniversary"
+            });
+        }
+
+        const firstName = lovedOneName.trim();
+        const secondName =
+            eventType === "anniversary" ? partnerName.trim() : null;
+
+        // Insert registration
         const [result] = await db.execute(
             `INSERT INTO birthday_customers
-            (whatsapp_number, loved_one_name)
-            VALUES (?, ?)`,
-            [cleanNumber, cleanName]
+            (event_type, whatsapp_number, loved_one_name, partner_name)
+            VALUES (?, ?, ?, ?)`,
+            [
+                eventType,
+                whatsappNumber,
+                firstName,
+                secondName
+            ]
         );
 
         return res.status(201).json({
@@ -45,38 +70,52 @@ exports.registerBirthday = async (req, res) => {
             message: "Registration successful!",
             data: {
                 id: result.insertId,
-                whatsappNumber: cleanNumber,
-                lovedOneName: cleanName
+                event_type: eventType,
+                whatsapp_number: whatsappNumber,
+                loved_one_name: firstName,
+                partner_name: secondName
             }
         });
 
     } catch (error) {
-        console.error("Birthday API Error:", error);
+        console.error("Birthday registration error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Registration failed"
+            message: "Failed to register. Please try again."
         });
     }
 };
 
 
 // ==========================================
-// GET - FETCH ALL BIRTHDAY CUSTOMERS
+// GET - Get All Birthday / Anniversary Records
+// Dates returned in IST
 // ==========================================
 
-exports.getBirthdayCustomers = async (req, res) => {
+const getBirthdayCustomers = async (req, res) => {
     try {
-        const [rows] = await db.execute(
-            `SELECT
+        const [rows] = await db.execute(`
+            SELECT
                 id,
+                event_type,
                 whatsapp_number,
                 loved_one_name,
-                opted_in_at,
-                created_at
+                partner_name,
+
+                DATE_FORMAT(
+                    CONVERT_TZ(opted_in_at, '+00:00', '+05:30'),
+                    '%Y-%m-%dT%H:%i:%s+05:30'
+                ) AS opted_in_at,
+
+                DATE_FORMAT(
+                    CONVERT_TZ(created_at, '+00:00', '+05:30'),
+                    '%Y-%m-%dT%H:%i:%s+05:30'
+                ) AS created_at
+
             FROM birthday_customers
-            ORDER BY created_at DESC`
-        );
+            ORDER BY created_at DESC
+        `);
 
         return res.status(200).json({
             success: true,
@@ -85,11 +124,17 @@ exports.getBirthdayCustomers = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get Birthday Customers Error:", error);
+        console.error("Get birthday customers error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Failed to fetch birthday customers"
+            message: "Failed to fetch registrations"
         });
     }
+};
+
+
+module.exports = {
+    registerBirthday,
+    getBirthdayCustomers
 };

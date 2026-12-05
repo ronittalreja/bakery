@@ -2,11 +2,13 @@
 "use client";
 
 import { useState, FormEvent } from "react";
-import { MessageCircle, Cake } from "lucide-react";
+import { MessageCircle, Cake, Heart } from "lucide-react";
 
 export function BirthdayRegistrationPage() {
+  const [eventType, setEventType] = useState<"birthday" | "anniversary">("birthday");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [lovedOneName, setLovedOneName] = useState("");
+  const [partnerName, setPartnerName] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
@@ -22,7 +24,12 @@ export function BirthdayRegistrationPage() {
     }
 
     if (!lovedOneName.trim()) {
-      setMessage("Please enter your loved one's name.");
+      setMessage("Please enter the name.");
+      return;
+    }
+
+    if (eventType === "anniversary" && !partnerName.trim()) {
+      setMessage("Please enter both names for the anniversary.");
       return;
     }
 
@@ -35,8 +42,12 @@ export function BirthdayRegistrationPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            eventType,
             whatsappNumber: `+91${whatsappNumber}`,
             lovedOneName: lovedOneName.trim(),
+            partnerName: eventType === "anniversary"
+              ? partnerName.trim()
+              : null,
           }),
         }
       );
@@ -51,6 +62,9 @@ export function BirthdayRegistrationPage() {
       setMessage("Thank you! Your details have been submitted!");
       setWhatsappNumber("");
       setLovedOneName("");
+      setPartnerName("");
+      setEventType("birthday");
+
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -65,28 +79,25 @@ export function BirthdayRegistrationPage() {
   return (
     <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#ffeaf2]">
 
-      {/* CAKE BACKGROUND */}
+      {/* BACKGROUND */}
       <div className="pointer-events-none absolute inset-0">
         <img
           src="/birthday-cake-bg.png"
           alt=""
           className="h-full w-full object-cover object-center"
         />
-
         <div className="absolute inset-0 bg-gradient-to-b from-[#fff0f6]/50 via-[#fff0f6]/25 to-[#ffe5ef]/50" />
       </div>
 
-      {/* PAGE CONTENT */}
-      <div className="relative mx-auto flex h-full w-full max-w-xl flex-col justify-center gap-3 overflow-hidden px-4 py-3">
+      <div className="relative mx-auto flex h-full w-full max-w-xl flex-col justify-center gap-3 overflow-y-auto px-4 py-3">
 
-        {/* MONGINIS LOGO */}
+        {/* LOGO */}
         <header className="shrink-0 text-center">
           <img
             src="/logo2.png"
             alt="Monginis"
             className="mx-auto h-auto w-[180px] object-contain"
           />
-
           <p className="mt-1 text-[10px] font-bold tracking-[0.3em] text-[#d4145a]">
             MAGIC EVERY TIME
           </p>
@@ -94,31 +105,62 @@ export function BirthdayRegistrationPage() {
 
         {/* INTRO */}
         <section className="shrink-0 text-center">
-          <h1 className="text-3xl font-extrabold leading-[1.08] text-[#d4145a] sm:text-4xl">
-            Make Their Birthday
+          <h1 className="text-3xl font-extrabold leading-tight text-[#d4145a] sm:text-4xl">
+            Make Their Special Day
             <br />
             Sweeter!
           </h1>
-
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-gray-700 sm:text-sm">
-            A little celebration, a lot of happiness.
             Share your details and let us make their special day sweeter.
           </p>
         </section>
 
-        {/* PREMIUM GLASS FORM */}
+        {/* FORM */}
         <section className="relative shrink-0 rounded-[28px] border-2 border-white bg-white/65 p-4 shadow-[0_0_0_2px_rgba(229,0,91,0.22),0_16px_50px_rgba(160,20,75,0.25)] backdrop-blur-xl ring-1 ring-white/80 sm:p-6">
 
           <form onSubmit={handleSubmit} className="space-y-4">
 
-            {/* WHATSAPP NUMBER */}
+            {/* EVENT TYPE */}
             <div>
-              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a] sm:text-base">
-                <MessageCircle className="h-5 w-5 shrink-0" />
+              <label className="mb-2 block text-sm font-bold text-[#d4145a]">
+                What are we celebrating?
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEventType("birthday")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    eventType === "birthday"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  🎂 Birthday
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEventType("anniversary")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    eventType === "anniversary"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  ❤️ Anniversary
+                </button>
+              </div>
+            </div>
+
+            {/* WHATSAPP */}
+            <div>
+              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                <MessageCircle className="h-5 w-5" />
                 Your WhatsApp Number
               </label>
 
-              <div className="flex overflow-hidden rounded-xl border-2 border-pink-300 bg-white/75 transition focus-within:border-[#e5005b]">
+              <div className="flex overflow-hidden rounded-xl border-2 border-pink-300 bg-white/75">
                 <span className="flex items-center border-r border-pink-200 px-3 text-sm text-gray-600">
                   +91
                 </span>
@@ -141,25 +183,51 @@ export function BirthdayRegistrationPage() {
               </div>
             </div>
 
-            {/* LOVED ONE NAME */}
+            {/* FIRST NAME */}
             <div>
-              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a] sm:text-base">
-                <Cake className="h-5 w-5 shrink-0" />
-                Your Loved One's Name
+              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                <Cake className="h-5 w-5" />
+                {eventType === "birthday"
+                  ? "Your Loved One's Name"
+                  : "First Person's Name"}
               </label>
 
               <input
                 type="text"
-                placeholder="Enter their name"
+                placeholder={
+                  eventType === "birthday"
+                    ? "Enter their name"
+                    : "Enter first person's name"
+                }
                 value={lovedOneName}
                 onChange={(e) => setLovedOneName(e.target.value)}
                 required
                 maxLength={150}
-                className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#e5005b]"
+                className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
               />
             </div>
 
-            {/* RESPONSE MESSAGE */}
+            {/* SECOND NAME - ANNIVERSARY ONLY */}
+            {eventType === "anniversary" && (
+              <div>
+                <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                  <Heart className="h-5 w-5" />
+                  Second Person's Name
+                </label>
+
+                <input
+                  type="text"
+                  placeholder="Enter second person's name"
+                  value={partnerName}
+                  onChange={(e) => setPartnerName(e.target.value)}
+                  required
+                  maxLength={150}
+                  className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
+                />
+              </div>
+            )}
+
+            {/* MESSAGE */}
             {message && (
               <div
                 role="status"
@@ -173,23 +241,20 @@ export function BirthdayRegistrationPage() {
               </div>
             )}
 
-            {/* SUBMIT BUTTON */}
+            {/* SUBMIT */}
             <button
               type="submit"
               disabled={loading}
               className="w-full rounded-full bg-gradient-to-r from-[#ed0060] to-[#d90058] py-3 text-lg font-bold text-white shadow-md transition hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Submitting..." : "Submit  →"}
+              {loading ? "Submitting..." : "Submit →"}
             </button>
-
           </form>
 
-          {/* CONSENT */}
           <p className="mt-3 text-center text-[10px] leading-relaxed text-gray-700 sm:text-xs">
-            By submitting, you agree to receive birthday-related
+            By submitting, you agree to receive birthday and anniversary-related
             WhatsApp messages from Monginis.
           </p>
-
         </section>
 
         {/* FOOTER */}
