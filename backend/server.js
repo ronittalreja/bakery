@@ -1,4 +1,5 @@
 // File: backend/server.js
+require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
@@ -7,6 +8,7 @@ const morgan = require('morgan');
 const db = require('./config/database');
 const { creditNoteUpload } = require('./utils/cloudinary');
 const { demoModeMiddleware } = require('./middleware/demoMode');
+const birthdayRoutes = require("./routes/birthdayRoutes");
 
 dotenv.config();
 
@@ -113,7 +115,7 @@ app.use('/api/tomorrow-ai/model', authMiddleware(['super_admin', 'admin', 'store
 app.use('/api/tomorrow-ai/events', authMiddleware(['super_admin', 'admin', 'store_manager', 'staff']), require('./routes/tomorrowAIEvents'));
 app.use('/api/products', authMiddleware(['store_manager', 'staff', 'admin', 'super_admin']), require('./routes/products'));
 app.use('/api/analytics', authMiddleware(['super_admin', 'admin', 'store_manager']), require('./routes/analytics'));
-
+app.use("/api/birthdays", birthdayRoutes);
 // Daily sync job - runs automatically
 // Uncomment to enable automatic daily sync
 // const { dailySyncJob } = require('./jobs/dailySyncJob');

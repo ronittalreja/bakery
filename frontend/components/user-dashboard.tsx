@@ -43,6 +43,7 @@ import CreditNotesPage from "@/components/credit-notes-page";
 import CreditNoteDetailsPage from "@/components/credit-note-details-page";
 import TomorrowAIPage from "@/components/tomorrow-ai-page";
 import TomorrowAIPageV2 from "@/components/tomorrow-ai-page-v2";
+import { BirthdayRegistrationPage } from "@/components/birthday-registration-page";
 
 type AdminPage =
   | "dashboard"
@@ -314,7 +315,7 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
       case "payments":
         return <PaymentsPage onBack={() => setCurrentPage("dashboard")} />;
       case "tomorrow-ai":
-        return <TomorrowAIPage />;
+        return <TomorrowAIPage />;  
       case "tomorrow-ai-v2":
         return <TomorrowAIPageV2 />;
       default:
