@@ -333,15 +333,16 @@
       if (mainTab === 'summary') {
         let monthStr;
         if (useDateRange && dateRange?.from) {
-    const startDateStr = dateRange.from.toISOString().split('T')[0];
-    monthStr = startDateStr.slice(0, 7);
-  } else {
-    const monthParam = selectedMonthOnly === 0 ? 'all' : selectedMonthOnly.toString().padStart(2, '0');
-    monthStr = selectedMonthOnly === 0 ? `${selectedYear}-all` : `${selectedYear}-${monthParam}`;
-  }
-  setCustomMonth(monthStr);
-  fetchReturns(monthStr);
-  }, [selectedYear, selectedMonthOnly, mainTab, useDateRange, dateRange]);
+          const startDateStr = dateRange.from.toISOString().split('T')[0];
+          monthStr = startDateStr.slice(0, 7);
+        } else {
+          const monthParam = selectedMonthOnly === 0 ? 'all' : selectedMonthOnly.toString().padStart(2, '0');
+          monthStr = selectedMonthOnly === 0 ? `${selectedYear}-all` : `${selectedYear}-${monthParam}`;
+        }
+        setCustomMonth(monthStr);
+        fetchReturns(monthStr);
+      }
+    }, [selectedYear, selectedMonthOnly, mainTab, useDateRange, dateRange]);
     // Auto-trigger insider analysis when date changes
     useEffect(() => {
       if (mainTab === 'insider') {
