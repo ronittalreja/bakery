@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
-import { Clock, Filter, User, Receipt, TrendingUp, Calendar, AlertCircle, ArrowLeft } from "lucide-react"
+import { Clock, Filter, User, Receipt, TrendingUp, Calendar, AlertCircle, ArrowLeft, CheckCircle, XCircle } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
@@ -30,6 +30,14 @@ interface SaleTransaction {
   customerType?: "walk-in" | "delivery"
 }
 
+interface CrdrStatus {
+  available: boolean
+  extraItems: Array<{ name: string; quantity: number; mrpValue: number }>
+  extraItemsTotalValue: number
+  grossSales: number
+  netSales: number
+}
+
 interface SalesTimelinePageProps {
   onBack: () => void;
   storeId?: number;
@@ -47,6 +55,9 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const [filterBy, setFilterBy] = usePersistedState('todays_sales_filter', "all")
   const [sortBy, setSortBy] = usePersistedState('todays_sales_sort', "time-desc")
   const [error, setError] = useState("")
+  const [invoiceAvailable, setInvoiceAvailable] = useState(false)
+  const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null)
+  const bothAvailable = invoiceAvailable && !!crdrStatus?.available
 
   useEffect(() => {
     const fetchSalesData = async () => {
@@ -66,6 +77,15 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
         const salesData = await salesResponse.json()
         if (!salesResponse.ok || !salesData.success) {
           throw new Error(salesData.error || "Failed to fetch sales transactions")
+        }
+
+        // Sales not uploaded for this date (no invoice) - backend returns success with a message
+        if (salesData.message) {
+          setTransactions([])
+          setInvoiceAvailable(false)
+          setCrdrStatus(salesData.crdrStatus || null)
+          setSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+          return
         }
 
         // Map API -> UI model (backend returns { success, data: [{ id, sale_date, total_amount, payment_type, items: [...] }] })
@@ -105,6 +125,14 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           } as SaleTransaction
         })
         setTransactions(mappedTransactions)
+        setInvoiceAvailable(mappedTransactions.length > 0)
+        setCrdrStatus(salesData.crdrStatus || {
+          available: false,
+          extraItems: [],
+          extraItemsTotalValue: 0,
+          grossSales: 0,
+          netSales: 0,
+        })
 
         // Fetch summary
         const summaryResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/summary/${selectedDate}`, {
@@ -125,6 +153,9 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
       } catch (err: any) {
         setError(err.message)
         setTimeout(() => setError(""), 3000)
+        setTransactions([])
+        setInvoiceAvailable(false)
+        setCrdrStatus(null)
       }
     }
     fetchSalesData()
@@ -227,6 +258,108 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+
+        {/* Invoice / CRDR Status Card */}
+        <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {/* Invoice */}
+            <div
+              className={`flex items-center gap-3 p-3 rounded-lg border ${
+                invoiceAvailable ? "border-green-500 bg-green-50" : "border-red-500 bg-red-50"
+              }`}
+            >
+              {invoiceAvailable ? (
+                <CheckCircle className="h-5 w-5 text-green-600" />
+              ) : (
+                <XCircle className="h-5 w-5 text-red-600" />
+              )}
+              <div>
+                <div className="text-sm text-slate-600">Invoice</div>
+                <div className={`font-semibold ${invoiceAvailable ? "text-green-700" : "text-red-700"}`}>
+                  {invoiceAvailable ? "AVAILABLE" : "NOT AVAILABLE"}
+                </div>
+              </div>
+            </div>
+
+            {/* CRDR */}
+            <div
+              className={`flex items-center gap-3 p-3 rounded-lg border ${
+                crdrStatus?.available ? "border-green-500 bg-green-50" : "border-red-500 bg-red-50"
+              }`}
+            >
+              {crdrStatus?.available ? (
+                <CheckCircle className="h-5 w-5 text-green-600" />
+              ) : (
+                <XCircle className="h-5 w-5 text-red-600" />
+              )}
+              <div>
+                <div className="text-sm text-slate-600">CRDR (Credit Note)</div>
+                <div className={`font-semibold ${crdrStatus?.available ? "text-green-700" : "text-red-700"}`}>
+                  {crdrStatus?.available ? "AVAILABLE" : "NOT AVAILABLE"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {!bothAvailable && (
+            <Alert variant="destructive" className="mt-4">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="font-semibold">
+                  {!invoiceAvailable && !crdrStatus?.available
+                    ? `Invoice and credit note not found for ${selectedDate}`
+                    : !invoiceAvailable
+                    ? `Invoice not found for ${selectedDate}`
+                    : `Credit note not found for ${selectedDate}`}
+                </div>
+                <div className="text-sm mt-1">
+                  Sales details will be shown once both are uploaded.
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {/* Net sales calculation: only when CRDR is available */}
+          {crdrStatus?.available && (
+            <div className="space-y-3 mt-4">
+              {crdrStatus.extraItems.length > 0 && (
+                <div>
+                  <div className="text-sm font-medium text-slate-600 mb-2">
+                    Extra items in credit notes (not in invoice):
+                  </div>
+                  <div className="space-y-2">
+                    {crdrStatus.extraItems.map((item, index) => (
+                      <div key={index} className="flex justify-between items-center text-sm p-2 bg-white/60 rounded">
+                        <span>{item.name} × {item.quantity}</span>
+                        <span className="font-medium">
+                          ₹{item.mrpValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex justify-between items-center font-semibold pt-2 border-t mt-2">
+                    <span>Total extra items value:</span>
+                    <span className="text-red-600">
+                      -₹{crdrStatus.extraItemsTotalValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center text-sm p-3 bg-blue-50 rounded border border-blue-200">
+                <div>
+                  <div className="font-medium">Net Sales Calculation:</div>
+                  <div className="text-slate-600">
+                    Gross Sales ({crdrStatus.grossSales.toLocaleString("en-IN")}) - Extra Items ({crdrStatus.extraItemsTotalValue.toLocaleString("en-IN")}) = Net Sales
+                  </div>
+                </div>
+                <div className="font-bold text-lg text-blue-700">
+                  ₹{crdrStatus.netSales.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">

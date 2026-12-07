@@ -47,15 +47,20 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
   const { selectedDate, setSelectedDate } = useDateContext();
   const { setRefreshSales } = useSaleContext();
   const [transactions, setTransactions] = useState<SaleTransaction[]>([]);
-  const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null);
   const [filterBy, setFilterBy] = usePersistedState('sales_timeline_filter', "all");
   const [sortBy, setSortBy] = useState<string>("time-desc");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null);
+  const [invoiceAvailable, setInvoiceAvailable] = useState(false);   // NEW
+  const bothAvailable = invoiceAvailable && !!crdrStatus?.available; // NEW
+  console.log("RENDER sales-timeline-page", { invoiceAvailable, crdr: crdrStatus, bothAvailable, isLoading });
 
   const fetchSalesData = useCallback(async () => {
     setIsLoading(true);
     setError("");
+    setInvoiceAvailable(false);  
+setCrdrStatus(null); 
     try {
       if (!selectedDate || !/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
         throw new Error(`Invalid or missing selectedDate: ${selectedDate}`);
@@ -112,6 +117,8 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
           : salesData.message;
         setError(errorMessage);
         setTransactions([]);
+        setInvoiceAvailable(false);                          // NEW
+        setCrdrStatus(salesData.crdrStatus || null); 
         setIsLoading(false);
         return;
       }
@@ -147,6 +154,7 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
 
       const mappedTransactions = Object.values(salesById);
       setTransactions(mappedTransactions);
+      setInvoiceAvailable(mappedTransactions.length > 0); 
       
       // Set CRDR status - always set it, even if not available
       const crdrData = salesData.crdrStatus || {
@@ -162,6 +170,8 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
       setError(err.message || "Failed to fetch sales transactions");
       setTimeout(() => setError(""), 3000);
       setTransactions([]);
+      setInvoiceAvailable(false);   // NEW
+setCrdrStatus(null);          // NEW
     } finally {
       setIsLoading(false);
     }
@@ -271,80 +281,109 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
           </CardHeader>
         </Card>
 
-        {/* CRDR Status Card */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3 mb-3">
-              {crdrStatus?.available ? (
-                <CheckCircle className="h-5 w-5 text-green-600" />
-              ) : (
-                <XCircle className="h-5 w-5 text-red-600" />
-              )}
-              <div className="font-semibold">
-                {crdrStatus?.available ? "CRDR ADJUSTED" : "CRDR NOT AVAILABLE"}
-              </div>
+       {/* Invoice / CRDR Status Card */}
+<Card>
+  <CardContent className="p-4 space-y-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {/* Invoice */}
+      <div
+        className={`flex items-center gap-3 p-3 rounded-lg border ${
+          invoiceAvailable ? "border-green-500 bg-green-50" : "border-red-500 bg-red-50"
+        }`}
+      >
+        {invoiceAvailable ? (
+          <CheckCircle className="h-5 w-5 text-green-600" />
+        ) : (
+          <XCircle className="h-5 w-5 text-red-600" />
+        )}
+        <div>
+          <div className="text-sm text-muted-foreground">Invoice</div>
+          <div className={`font-semibold ${invoiceAvailable ? "text-green-700" : "text-red-700"}`}>
+            {invoiceAvailable ? "AVAILABLE" : "NOT AVAILABLE"}
+          </div>
+        </div>
+      </div>
+
+      {/* CRDR */}
+      <div
+        className={`flex items-center gap-3 p-3 rounded-lg border ${
+          crdrStatus?.available ? "border-green-500 bg-green-50" : "border-red-500 bg-red-50"
+        }`}
+      >
+        {crdrStatus?.available ? (
+          <CheckCircle className="h-5 w-5 text-green-600" />
+        ) : (
+          <XCircle className="h-5 w-5 text-red-600" />
+        )}
+        <div>
+          <div className="text-sm text-muted-foreground">CRDR (Credit Note)</div>
+          <div className={`font-semibold ${crdrStatus?.available ? "text-green-700" : "text-red-700"}`}>
+            {crdrStatus?.available ? "AVAILABLE" : "NOT AVAILABLE"}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {!isLoading && !bothAvailable && (
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>
+          <div className="font-semibold">
+            {!invoiceAvailable && !crdrStatus?.available
+              ? `Invoice and credit note not found for ${selectedDate}`
+              : !invoiceAvailable
+              ? `Invoice not found for ${selectedDate}`
+              : `Credit note not found for ${selectedDate}`}
+          </div>
+          <div className="text-sm mt-1">
+            Sales details will be shown once both are uploaded.
+          </div>
+        </AlertDescription>
+      </Alert>
+    )}
+
+    {/* Net sales calculation: only when CRDR is available */}
+    {crdrStatus?.available && (
+      <div className="space-y-3">
+        {crdrStatus.extraItems.length > 0 && (
+          <div>
+            <div className="text-sm font-medium text-muted-foreground mb-2">
+              Extra items in credit notes (not in invoice):
             </div>
-            
-            {(!crdrStatus || !crdrStatus.available) && (
-              <Alert variant="destructive" className="mb-3">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  <div className="font-semibold">CREDIT NOTE NOT FOUND for {selectedDate}</div>
-                  <div className="text-sm mt-1">All items in invoice marked sold</div>
-                </AlertDescription>
-              </Alert>
-            )}
-            
-            {crdrStatus?.available && (
-              <div className="space-y-3">
-                {crdrStatus.extraItems.length > 0 && (
-                  <div>
-                    <div className="text-sm font-medium text-muted-foreground mb-2">
-                      Extra items in credit notes (not in invoice):
-                    </div>
-                    <div className="space-y-2">
-                      {crdrStatus.extraItems.map((item, index) => (
-                        <div key={index} className="flex justify-between items-center text-sm p-2 bg-muted/20 rounded">
-                          <span>{item.name} × {item.quantity}</span>
-                          <span className="font-medium">
-                            ₹{item.mrpValue.toLocaleString("en-IN", {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex justify-between items-center font-semibold pt-2 border-t">
-                      <span>Total extra items value:</span>
-                      <span className="text-red-600">
-                        -₹{crdrStatus.extraItemsTotalValue.toLocaleString("en-IN", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                )}
-                
-                <div className="flex justify-between items-center text-sm p-3 bg-blue-50 rounded border border-blue-200">
-                  <div>
-                    <div className="font-medium">Net Sales Calculation:</div>
-                    <div className="text-muted-foreground">
-                      Gross Sales ({crdrStatus.grossSales.toLocaleString("en-IN")}) - Extra Items ({crdrStatus.extraItemsTotalValue.toLocaleString("en-IN")}) = Net Sales
-                    </div>
-                  </div>
-                  <div className="font-bold text-lg text-blue-700">
-                    ₹{crdrStatus.netSales.toLocaleString("en-IN", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </div>
+            <div className="space-y-2">
+              {crdrStatus.extraItems.map((item, index) => (
+                <div key={index} className="flex justify-between items-center text-sm p-2 bg-muted/20 rounded">
+                  <span>{item.name} × {item.quantity}</span>
+                  <span className="font-medium">
+                    ₹{item.mrpValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
                 </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              ))}
+            </div>
+            <div className="flex justify-between items-center font-semibold pt-2 border-t">
+              <span>Total extra items value:</span>
+              <span className="text-red-600">
+                -₹{crdrStatus.extraItemsTotalValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-between items-center text-sm p-3 bg-blue-50 rounded border border-blue-200">
+          <div>
+            <div className="font-medium">Net Sales Calculation:</div>
+            <div className="text-muted-foreground">
+              Gross Sales ({crdrStatus.grossSales.toLocaleString("en-IN")}) - Extra Items ({crdrStatus.extraItemsTotalValue.toLocaleString("en-IN")}) = Net Sales
+            </div>
+          </div>
+          <div className="font-bold text-lg text-blue-700">
+            ₹{crdrStatus.netSales.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+      </div>
+    )}
+  </CardContent>
+</Card>
 
         {error && (
           <Alert variant="destructive">
@@ -357,7 +396,7 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
           <Card>
             <CardContent className="text-center py-8 text-muted-foreground">Loading sales data...</CardContent>
           </Card>
-        ) : (
+        ) : bothAvailable ? (
           <>
             {/* Transaction History - Moved Up */}
             <Card>
@@ -608,7 +647,7 @@ export function SalesTimelinePage({ onBack }: SalesTimelinePageProps) {
               </CardContent>
             </Card>
           </>
-        )}
+        ) : null}
       </div>
     </main>
   );
