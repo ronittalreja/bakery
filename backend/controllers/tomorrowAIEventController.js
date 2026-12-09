@@ -53,18 +53,18 @@ async function getNextEvent(req, res) {
 async function getUpcomingEvents(req, res) {
   try {
     const today = new Date().toISOString().split('T')[0];
-    const limit = req.query.limit ? parseInt(req.query.limit) : 10;
-    const safeLimit = isNaN(limit) ? 10 : limit;
+    const limit = req.query.limit ? parseInt(req.query.limit) : null;
+    const safeLimit = limit !== null && !isNaN(limit) ? Math.min(Math.max(limit, 1), 500) : null;
 
     if (!today) {
       return res.status(400).json({ success: false, error: 'Invalid date' });
     }
 
-    console.log('getUpcomingEvents - today:', today, 'limit:', safeLimit);
+    console.log('getUpcomingEvents - today:', today, 'limit:', safeLimit ?? 'all');
 
-    // Use hardcoded LIMIT to avoid parameter binding issues
-    const safeLimitInt = Math.min(Math.max(safeLimit, 1), 100); // Clamp between 1 and 100
-    const query = `SELECT id, event_name, event_type, event_date, year, description FROM tomorrow_ai_events WHERE event_date >= ? AND status = 'approved' ORDER BY event_date ASC LIMIT ${safeLimitInt}`;
+    // Use hardcoded LIMIT to avoid parameter binding issues; no LIMIT when limit not provided
+    const limitClause = safeLimit !== null ? ` LIMIT ${safeLimit}` : '';
+    const query = `SELECT id, event_name, event_type, event_date, year, description FROM tomorrow_ai_events WHERE event_date >= ? AND status = 'approved' ORDER BY event_date ASC${limitClause}`;
     const [events] = await db.execute(query, [String(today)]);
 
     const eventsWithDays = events.map(event => {
@@ -158,43 +158,40 @@ async function getEventForecast(req, res) {
       // For historical years, fetch events with same name and use their dates
       
       let dateConditions = [];
-      
-      // For target year - use all selected event dates
+
+      // Format a Date as YYYY-MM-DD using local components (avoids UTC day-shift)
+      const fmtLocal = (d) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+      // For target year - use all selected event dates (event date only, no prior-day window)
       if (eventDates.length > 0) {
         const targetYearDateConditions = eventDates.map(eventDate => {
-          const startDate = new Date(eventDate);
-          startDate.setDate(startDate.getDate() - 1); // 1 day before
-          const endDate = new Date(eventDate);
-          return `(YEAR(ds.sale_date) = ${targetYear} AND ds.sale_date BETWEEN '${startDate.toISOString().split('T')[0]}' AND '${endDate.toISOString().split('T')[0]}')`;
+          const eventDay = fmtLocal(eventDate);
+          return `(YEAR(ds.sale_date) = ${targetYear} AND ds.sale_date = '${eventDay}')`;
         }).join(' OR ');
         dateConditions.push(targetYearDateConditions);
       }
-      
+
       // For historical years - fetch events with same name and use their dates
       for (const historicalYear of historicalYears) {
         const [historicalEvents] = await db.execute(`
-          SELECT event_date FROM tomorrow_ai_events 
+          SELECT event_date FROM tomorrow_ai_events
           WHERE event_name = ? AND year = ? AND store_id = ?
         `, [event.event_name, historicalYear, storeId]);
-        
+
         if (historicalEvents.length > 0) {
           const historicalDateConditions = historicalEvents.map(e => {
-            const eventDate = new Date(e.event_date);
-            const startDate = new Date(eventDate);
-            startDate.setDate(startDate.getDate() - 1);
-            const endDate = new Date(eventDate);
-            return `(YEAR(ds.sale_date) = ${historicalYear} AND ds.sale_date BETWEEN '${startDate.toISOString().split('T')[0]}' AND '${endDate.toISOString().split('T')[0]}')`;
+            const eventDay = fmtLocal(new Date(e.event_date));
+            return `(YEAR(ds.sale_date) = ${historicalYear} AND ds.sale_date = '${eventDay}')`;
           }).join(' OR ');
           dateConditions.push(historicalDateConditions);
         } else if (isFixedDate && eventDates.length > 0) {
           // For fixed events, if no event exists for historical year, use same month/day from target year
           const historicalDateConditions = eventDates.map(eventDate => {
-            const startDate = new Date(eventDate);
-            startDate.setFullYear(historicalYear);
-            startDate.setDate(startDate.getDate() - 1);
-            const endDate = new Date(eventDate);
-            endDate.setFullYear(historicalYear);
-            return `(YEAR(ds.sale_date) = ${historicalYear} AND ds.sale_date BETWEEN '${startDate.toISOString().split('T')[0]}' AND '${endDate.toISOString().split('T')[0]}')`;
+            const shifted = new Date(eventDate);
+            shifted.setFullYear(historicalYear);
+            const eventDay = fmtLocal(shifted);
+            return `(YEAR(ds.sale_date) = ${historicalYear} AND ds.sale_date = '${eventDay}')`;
           }).join(' OR ');
           dateConditions.push(historicalDateConditions);
           console.log(`No event found for ${historicalYear}, using fixed date pattern from target year`);

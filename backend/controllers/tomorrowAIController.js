@@ -4,6 +4,122 @@
 
 const db = require('../config/database');
 
+// ---------- Shared credit-note deduction helpers (same logic as salesController) ----------
+
+// Credit note dates are stored as UTC timestamps (18:30Z = midnight IST next day).
+// Convert to the business (IST) date. Item-level returnDate is already 'YYYY-MM-DD'.
+function toBusinessDate(v) {
+  if (!v) return null;
+  const s = v.toString();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (isNaN(d)) return s.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(d);
+}
+
+function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (isNaN(d)) return dateStr;
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function isValidDateStr(s) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(new Date(`${s}T00:00:00`));
+}
+
+// Product lookups for matching CN itemCodes/descriptions to invoice item names
+async function getProductLookups(connection, storeId) {
+  let sql = `SELECT item_code, name, shelf_life_days FROM products WHERE is_active = 1`;
+  const params = [];
+  if (storeId) { sql += ` AND store_id = ?`; params.push(storeId); }
+  const [products] = await connection.execute(sql, params);
+
+  const byName = new Map();
+  const byCode = new Map();
+  products.forEach(p => {
+    const info = { item_code: p.item_code, name: p.name, shelf_life_days: p.shelf_life_days };
+    byName.set(p.name, info);
+    if (p.item_code) byCode.set(p.item_code, info);
+  });
+  return { byName, byCode };
+}
+
+// Build credit note deduction entries attributed to their ORIGINAL invoice date:
+// originalDate = credit note return date - shelf life (item.sl, else product shelf_life_days)
+// Returns Map<originalDate, Array<{key, itemName, quantity}>>
+function buildCreditNoteDeductions(creditNotes, productsByName, productsByCode) {
+  const byDate = new Map();
+
+  for (const cn of creditNotes) {
+    let cnItems;
+    try {
+      cnItems = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
+    } catch (e) {
+      continue;
+    }
+    if (!Array.isArray(cnItems)) continue;
+
+    const cnReturnDate = toBusinessDate(cn.return_date || cn.date || cn.returnDate || cn.cn_date);
+
+    for (const item of cnItems) {
+      const key = item.itemCode || item.description || item.item_name || item.name;
+      if (!key) continue;
+
+      const productInfo = productsByName.get(key) || productsByCode.get(key)
+        || productsByName.get(item.description) || productsByCode.get(item.description);
+
+      const itemSL = Number(item.sl);
+      const prodSL = productInfo ? Number(productInfo.shelf_life_days) : NaN;
+      const shelfLife = Number.isFinite(itemSL) && itemSL > 0
+        ? itemSL
+        : (Number.isFinite(prodSL) && prodSL > 0 ? prodSL : NaN);
+
+      const returnDate = isValidDateStr(item.returnDate) ? item.returnDate : cnReturnDate;
+
+      let originalDate = returnDate;
+      if (Number.isFinite(shelfLife) && isValidDateStr(returnDate)) {
+        try {
+          originalDate = addDays(returnDate, -shelfLife);
+        } catch (e) {
+          originalDate = returnDate;
+        }
+      }
+      if (!isValidDateStr(originalDate)) continue;
+
+      if (!byDate.has(originalDate)) byDate.set(originalDate, []);
+      byDate.get(originalDate).push({
+        key,
+        itemName: item.description || item.name || item.item_name || key,
+        quantity: Number(item.quantity) || 0
+      });
+    }
+  }
+
+  return byDate;
+}
+
+// Total credit qty for an invoice item on a given sale date.
+// Matches CN entries by invoice item name, CN item name, or product item_code.
+function creditQtyForItem(itemName, saleDate, deductionsByDate, productsByName) {
+  const entries = deductionsByDate.get(saleDate);
+  if (!entries || entries.length === 0) return 0;
+
+  const productInfo = productsByName.get(itemName);
+  const itemCode = productInfo ? productInfo.item_code : null;
+
+  let qty = 0;
+  for (const e of entries) {
+    if (e.key === itemName || e.itemName === itemName || (itemCode && e.key === itemCode)) {
+      qty += e.quantity;
+    }
+  }
+  return qty;
+}
+
 /**
  * Sync invoice/CRDR data to Tomorrow AI daily_sales table
  * This reads from existing tables and writes to separate Tomorrow AI tables
@@ -35,53 +151,41 @@ async function syncSalesToTomorrowAI(req, res) {
 
     console.log(`Found ${invoiceItems.length} invoice items for ${syncDate}`);
 
-    // 2. Fetch credit notes for the date from existing credit_notes table - filter by store_id
+    // 2. Fetch credit notes that could map to this date (return date on/after it) - filter by store_id
     const [creditNotes] = await connection.execute(
       `SELECT 
         id,
         items,
-        DATE(return_date) as return_date,
-        DATE(date) as cn_date
+        return_date,
+        date as cn_date
        FROM credit_notes
-       WHERE (DATE(return_date) = ? OR DATE(date) = ?) AND store_id = ?`,
-      [syncDate, syncDate, storeId]
+       WHERE store_id = ? AND (DATE(COALESCE(return_date, date)) >= ? OR DATE(date) = ?)`,
+      [storeId, syncDate, syncDate]
     );
 
     console.log(`Found ${creditNotes.length} credit notes for ${syncDate}`);
 
-    // 3. Parse credit note items and create a map for deduction
-    const creditNoteMap = new Map();
-    for (const cn of creditNotes) {
-      try {
-        const items = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
-        if (Array.isArray(items)) {
-          for (const item of items) {
-            const key = item.itemCode || item.description || item.item_name || item.name;
-            if (key) {
-              const existing = creditNoteMap.get(key) || { quantity: 0 };
-              creditNoteMap.set(key, {
-                quantity: existing.quantity + (item.quantity || 0)
-              });
-            }
-          }
-        }
-      } catch (e) {
-        console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
-      }
-    }
+    // 3. Product lookups for item_code/name matching
+    const { byName: productsByName, byCode: productsByCode } = await getProductLookups(connection, storeId);
 
-    // 4. Calculate net sales (invoice - credit notes)
-    const netSalesMap = new Map();
+    // 4. Build credit note deductions attributed to their ORIGINAL invoice dates
+    const deductionsByDate = buildCreditNoteDeductions(creditNotes, productsByName, productsByCode);
+    console.log(`Credit note entries for ${syncDate}: ${(deductionsByDate.get(syncDate) || []).length}`);
+
+    // 5. Calculate net sales (invoice - credit notes on their original invoice date)
+    // Aggregate invoice qty per item across ALL invoices for the date first,
+    // then subtract the credit qty once - items on multiple invoices must all count
+    const invoiceQtyByItem = new Map();
     for (const invoiceItem of invoiceItems) {
       const itemName = invoiceItem.item_name;
-      const invoiceQty = invoiceItem.qty;
-      
-      // Try to match credit note by item name
-      const creditNoteItem = creditNoteMap.get(itemName);
-      const creditNoteQty = creditNoteItem ? creditNoteItem.quantity : 0;
-      
+      invoiceQtyByItem.set(itemName, (invoiceQtyByItem.get(itemName) || 0) + (Number(invoiceItem.qty) || 0));
+    }
+
+    const netSalesMap = new Map();
+    for (const [itemName, invoiceQty] of invoiceQtyByItem) {
+      const creditNoteQty = creditQtyForItem(itemName, syncDate, deductionsByDate, productsByName);
       const netQty = Math.max(0, invoiceQty - creditNoteQty);
-      
+
       if (netQty > 0) {
         netSalesMap.set(itemName, netQty);
       }
@@ -306,57 +410,55 @@ async function fullHistoricalSync(req, res) {
 
     console.log(`Fetched ${invoiceItems.length} invoice items`);
 
-    // Fetch all credit notes for these dates - filter by store_id
+    // Fetch ALL credit notes for the store - deductions are attributed to the
+    // original invoice date (return date - shelf life), which can precede the
+    // credit note's own date, so we cannot filter by the synced dates
     console.log('Fetching all credit notes in bulk...');
     const [creditNotes] = await connection.execute(
-      `SELECT id, items, DATE(return_date) as return_date, DATE(date) as cn_date
+      `SELECT id, items, return_date, date as cn_date
        FROM credit_notes
-       WHERE (DATE(return_date) IN (${placeholders}) OR DATE(date) IN (${placeholders})) AND store_id = ?`,
-      [...dateStrings, ...dateStrings, storeId]
+       WHERE store_id = ?`,
+      [storeId]
     );
 
     console.log(`Fetched ${creditNotes.length} credit notes`);
 
-    // Parse all credit notes
-    const creditNoteMap = new Map();
-    for (const cn of creditNotes) {
-      try {
-        const items = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
-        if (Array.isArray(items)) {
-          for (const item of items) {
-            const key = item.itemCode || item.description || item.item_name || item.name;
-            if (key) {
-              const existing = creditNoteMap.get(key) || { quantity: 0 };
-              creditNoteMap.set(key, {
-                quantity: existing.quantity + (item.quantity || 0)
-              });
-            }
-          }
-        }
-      } catch (e) {
-        // Skip invalid credit notes
-      }
-    }
+    // Product lookups for item_code/name matching
+    const { byName: productsByName, byCode: productsByCode } = await getProductLookups(connection, storeId);
 
-    // Calculate net sales by date
-    const netSalesByDate = new Map();
+    // Build credit note deductions keyed by ORIGINAL invoice date
+    const deductionsByDate = buildCreditNoteDeductions(creditNotes, productsByName, productsByCode);
+    console.log(`Credit note deduction dates: ${deductionsByDate.size}`);
+
+    // Aggregate invoice qty per item per date across ALL invoices first,
+    // then subtract credit qty once per item per date
+    const invoiceQtyByDate = new Map(); // dateStr -> Map(itemName -> qty)
     for (const invoiceItem of invoiceItems) {
       const dateStr = invoiceItem.sale_date instanceof Date
         ? invoiceItem.sale_date.toISOString().split('T')[0]
         : String(invoiceItem.sale_date).split(' ')[0];
       const itemName = invoiceItem.item_name;
-      const invoiceQty = invoiceItem.qty;
 
-      if (!netSalesByDate.has(dateStr)) {
-        netSalesByDate.set(dateStr, new Map());
+      if (!invoiceQtyByDate.has(dateStr)) {
+        invoiceQtyByDate.set(dateStr, new Map());
       }
+      const dateMap = invoiceQtyByDate.get(dateStr);
+      dateMap.set(itemName, (dateMap.get(itemName) || 0) + (Number(invoiceItem.qty) || 0));
+    }
 
-      const creditNoteItem = creditNoteMap.get(itemName);
-      const creditNoteQty = creditNoteItem ? creditNoteItem.quantity : 0;
-      const netQty = Math.max(0, invoiceQty - creditNoteQty);
+    // Calculate net sales by date
+    const netSalesByDate = new Map();
+    for (const [dateStr, itemQtyMap] of invoiceQtyByDate) {
+      for (const [itemName, invoiceQty] of itemQtyMap) {
+        const creditNoteQty = creditQtyForItem(itemName, dateStr, deductionsByDate, productsByName);
+        const netQty = Math.max(0, invoiceQty - creditNoteQty);
 
-      if (netQty > 0) {
-        netSalesByDate.get(dateStr).set(itemName, netQty);
+        if (netQty > 0) {
+          if (!netSalesByDate.has(dateStr)) {
+            netSalesByDate.set(dateStr, new Map());
+          }
+          netSalesByDate.get(dateStr).set(itemName, netQty);
+        }
       }
     }
 
@@ -468,57 +570,42 @@ async function fullHistoricalSync(req, res) {
 /**
  * Helper function to sync a single date
  */
-async function syncSingleDate(connection, syncDate) {
+async function syncSingleDate(connection, syncDate, storeId) {
   // Fetch invoice items
   const [invoiceItems] = await connection.execute(
-    `SELECT 
+    `SELECT
       DATE(i.invoice_date) as sale_date,
       ii.item_name,
       ii.qty
      FROM invoices i
      JOIN invoice_items ii ON i.id = ii.invoice_id
-     WHERE DATE(i.invoice_date) = ?`,
-    [syncDate]
+     WHERE DATE(i.invoice_date) = ? AND i.store_id = ?`,
+    [syncDate, storeId]
   );
 
-  // Fetch credit notes
+  // Fetch credit notes that could map to this date
   const [creditNotes] = await connection.execute(
-    `SELECT id, items
+    `SELECT id, items, return_date, date as cn_date
      FROM credit_notes
-     WHERE DATE(return_date) = ? OR DATE(date) = ?`,
-    [syncDate, syncDate]
+     WHERE store_id = ? AND (DATE(COALESCE(return_date, date)) >= ? OR DATE(date) = ?)`,
+    [storeId, syncDate, syncDate]
   );
 
-  // Parse credit notes
-  const creditNoteMap = new Map();
-  for (const cn of creditNotes) {
-    try {
-      const items = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const key = item.itemCode || item.description || item.item_name || item.name;
-          if (key) {
-            const existing = creditNoteMap.get(key) || { quantity: 0 };
-            creditNoteMap.set(key, {
-              quantity: existing.quantity + (item.quantity || 0)
-            });
-          }
-        }
-      }
-    } catch (e) {
-      // Skip invalid credit notes
-    }
-  }
+  const { byName: productsByName, byCode: productsByCode } = await getProductLookups(connection, storeId);
+  const deductionsByDate = buildCreditNoteDeductions(creditNotes, productsByName, productsByCode);
 
-  // Calculate net sales
-  const netSalesMap = new Map();
+  // Calculate net sales - aggregate invoice qty per item across all invoices first
+  const invoiceQtyByItem = new Map();
   for (const invoiceItem of invoiceItems) {
     const itemName = invoiceItem.item_name;
-    const invoiceQty = invoiceItem.qty;
-    const creditNoteItem = creditNoteMap.get(itemName);
-    const creditNoteQty = creditNoteItem ? creditNoteItem.quantity : 0;
+    invoiceQtyByItem.set(itemName, (invoiceQtyByItem.get(itemName) || 0) + (Number(invoiceItem.qty) || 0));
+  }
+
+  const netSalesMap = new Map();
+  for (const [itemName, invoiceQty] of invoiceQtyByItem) {
+    const creditNoteQty = creditQtyForItem(itemName, syncDate, deductionsByDate, productsByName);
     const netQty = Math.max(0, invoiceQty - creditNoteQty);
-    
+
     if (netQty > 0) {
       netSalesMap.set(itemName, netQty);
     }
@@ -563,13 +650,13 @@ async function syncSingleDate(connection, syncDate) {
     }
 
     await connection.execute(
-      `INSERT INTO tomorrow_ai_daily_sales 
-       (sale_date, ml_group_id, actual_sales, is_shop_open)
-       VALUES (?, ?, ?, TRUE)
+      `INSERT INTO tomorrow_ai_daily_sales
+       (sale_date, ml_group_id, actual_sales, is_shop_open, store_id)
+       VALUES (?, ?, ?, TRUE, ?)
        ON DUPLICATE KEY UPDATE
        actual_sales = VALUES(actual_sales),
        updated_at = CURRENT_TIMESTAMP`,
-      [syncDate, mlGroupId, netQty]
+      [syncDate, mlGroupId, netQty, storeId]
     );
     recordsInserted++;
   }

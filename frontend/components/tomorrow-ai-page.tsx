@@ -84,7 +84,7 @@ export default function TomorrowAIPage() {
   const fetchUpcomingEvents = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/upcoming?limit=3`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/upcoming?limit=10`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
@@ -286,7 +286,7 @@ export default function TomorrowAIPage() {
               </CardHeader>
               <CardContent>
                 {upcomingEvents.length > 0 ? (
-                  <div className="space-y-3">
+                  <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                     {upcomingEvents.map((event) => (
                       <div
                         key={event.id}

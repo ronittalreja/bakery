@@ -820,28 +820,115 @@ const getSalesByDate = async (req, res) => {
       [date, storeId]
     );
 
-    // Fetch credit notes with return date matching the invoice date - filter by store_id
+    // Fetch credit notes returned on/after this date - a credit note's deduction is
+    // attributed to the ORIGINAL invoice date (return_date - shelf_life_days), which
+    // can be this date even when the credit note itself is dated later.
     const [creditNotes] = await db.execute(
-      `SELECT id, credit_note_number, date, return_date, items FROM credit_notes 
-       WHERE (DATE(return_date) = ? OR DATE(date) = ?) AND store_id = ?`,
-      [date, date, storeId]
+      `SELECT id, credit_note_number, date, return_date, items FROM credit_notes
+       WHERE store_id = ? AND (DATE(COALESCE(return_date, date)) >= ? OR DATE(date) = ?)`,
+      [storeId, date, date]
     );
 
-    // Fetch all products to get categories and MRP (sale_price) - filter by store_id
+    // Fetch all products to get categories, MRP (sale_price) and shelf life - filter by store_id
     const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1 AND store_id = ?`,
+      `SELECT id, item_code, name, category, sale_price, shelf_life_days FROM products WHERE is_active = 1 AND store_id = ?`,
       [storeId]
     );
 
-    // Create a map of product name to product info (for category and MRP)
+    // Create maps of product info by name and by item_code (for category, MRP, shelf life)
     const productMap = new Map();
+    const productByCode = new Map();
     products.forEach(p => {
-      productMap.set(p.name, {
+      const info = {
         category: p.category,
         mrp: p.sale_price,
-        item_code: p.item_code
+        item_code: p.item_code,
+        shelf_life_days: p.shelf_life_days
+      };
+      productMap.set(p.name, info);
+      if (p.item_code) productByCode.set(p.item_code, info);
+    });
+
+    // Credit note dates are stored as UTC timestamps (18:30Z = midnight IST next day).
+    // Convert to the business (IST) date. Item-level returnDate is already 'YYYY-MM-DD'.
+    const toBusinessDate = (v) => {
+      if (!v) return null;
+      const s = v.toString();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (isNaN(d)) return s.slice(0, 10);
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(d);
+    };
+
+    const isValidDateStr = (s) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(new Date(`${s}T00:00:00`));
+
+    const addDays = (dateStr, days) => {
+      const d = new Date(`${dateStr}T00:00:00`);
+      if (isNaN(d)) return dateStr;
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+
+    // Build credit note item entries, each attributed to its ORIGINAL invoice date:
+    // originalDate = credit note return date - shelf life (item.sl, else product shelf_life_days)
+    // (falls back to the return date itself when shelf life is unknown)
+    const creditNoteEntries = [];
+    creditNotes.forEach(cn => {
+      let cnItems;
+      try {
+        cnItems = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
+      } catch (e) {
+        return;
+      }
+      if (!Array.isArray(cnItems)) return;
+
+      const cnReturnDate = toBusinessDate(cn.return_date || cn.date);
+
+      cnItems.forEach(item => {
+        const key = item.itemCode || item.description || item.item_name || item.name;
+        if (!key) return;
+
+        const productInfo = productMap.get(key) || productByCode.get(key)
+          || productMap.get(item.description) || productByCode.get(item.description);
+        const itemShelfLife = Number(item.sl);
+        const productShelfLife = productInfo ? Number(productInfo.shelf_life_days) : NaN;
+        const shelfLife = Number.isFinite(itemShelfLife) && itemShelfLife > 0
+          ? itemShelfLife
+          : (Number.isFinite(productShelfLife) && productShelfLife > 0 ? productShelfLife : NaN);
+
+        const returnDate = isValidDateStr(item.returnDate)
+          ? item.returnDate
+          : (isValidDateStr(cnReturnDate) ? cnReturnDate : null);
+
+        let originalDate = returnDate;
+        if (Number.isFinite(shelfLife) && isValidDateStr(returnDate)) {
+          try {
+            originalDate = addDays(returnDate, -shelfLife);
+          } catch (e) {
+            originalDate = returnDate;
+          }
+        }
+        if (!isValidDateStr(originalDate)) return;
+
+        creditNoteEntries.push({
+          key,
+          itemName: item.description || item.name || item.item_name || key,
+          originalDate,
+          quantity: item.quantity || 0,
+          rate: item.rate || 0,
+          total: item.total || 0,
+          matched: false
+        });
       });
     });
+
+    // Only entries whose original invoice date is THIS date affect this date's sales
+    const relevantEntries = creditNoteEntries.filter(e => e.originalDate === date);
+    console.log(`Credit note entries for original date ${date}: ${relevantEntries.length} (of ${creditNoteEntries.length} total)`);
 
     // Check if we have invoices
     if (invoices.length === 0) {
@@ -856,7 +943,7 @@ const getSalesByDate = async (req, res) => {
         message: `Sales not Available for ${date}`,
         reason: 'Invoice not available',
         crdrStatus: {
-          available: creditNotes.length > 0,
+          available: relevantEntries.length > 0,
           extraItems: [],
           extraItemsTotalValue: 0,
           grossSales: 0,
@@ -870,46 +957,12 @@ const getSalesByDate = async (req, res) => {
     let totalQuantity = 0;
     let totalValue = 0;
 
-    // Track credit note status and extra items
+    // Credit note entries were already built above (creditNoteEntries / relevantEntries),
+    // each attributed to its original invoice date (return_date - shelf_life_days)
     const crdrStatus = {
-      available: creditNotes.length > 0,
+      available: relevantEntries.length > 0,
       extraItems: []
     };
-
-    // Parse credit note items into a map for easy lookup
-    const creditNoteItemsMap = new Map();
-    console.log(`Found ${creditNotes.length} credit notes for date ${date}`);
-    creditNotes.forEach(cn => {
-      console.log(`Processing credit note ${cn.id}, date: ${cn.date}, return_date: ${cn.return_date}`);
-      let items;
-      try {
-        items = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
-        console.log(`Credit note ${cn.id} items:`, items);
-        if (Array.isArray(items)) {
-          items.forEach(item => {
-            // Try multiple field names for matching
-            const key = item.itemCode || item.description || item.item_name || item.name;
-            console.log(`Credit note item key: ${key}, item:`, item);
-            if (key) {
-              const existing = creditNoteItemsMap.get(key) || { quantity: 0, rate: item.rate || 0 };
-              creditNoteItemsMap.set(key, {
-                quantity: existing.quantity + (item.quantity || 0),
-                total: (existing.total || 0) + (item.total || 0),
-                rate: item.rate || existing.rate
-              });
-              console.log(`Credit note item: ${key}, qty: ${item.quantity}`);
-            }
-          });
-        }
-      } catch (e) {
-        console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
-      }
-    });
-
-    console.log('Credit note items map:', Array.from(creditNoteItemsMap.entries()));
-
-    // Track which credit note items were matched against invoices
-    const matchedCreditNoteItems = new Set();
 
     // Process each invoice
     for (const invoice of invoices) {
@@ -941,33 +994,35 @@ const getSalesByDate = async (req, res) => {
           return;
         }
         
-        // Try matching by name first, then by item_code
-        let creditNoteItem = creditNoteItemsMap.get(key);
-        let matchedKey = key;
-        if (!creditNoteItem && productInfo.item_code) {
-          creditNoteItem = creditNoteItemsMap.get(productInfo.item_code);
-          matchedKey = productInfo.item_code;
+        // Match credit note entries by name first, then by item_code.
+        // Only entries whose original invoice date == this date are relevant.
+        let matchingEntries = relevantEntries.filter(e => e.key === key);
+        if (matchingEntries.length === 0 && productInfo.item_code) {
+          matchingEntries = relevantEntries.filter(e => e.key === productInfo.item_code);
           console.log(`Trying item_code match for ${key}: ${productInfo.item_code}`);
         }
-        
-        const creditNoteQty = creditNoteItem ? creditNoteItem.quantity : 0;
-        console.log(`Credit note match for ${key}:`, creditNoteItem ? `qty ${creditNoteQty}` : 'none');
-        
-        // Mark this credit note item as matched
-        if (creditNoteItem && creditNoteQty > 0) {
-          matchedCreditNoteItems.add(matchedKey);
+
+        const creditNoteQty = matchingEntries.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
+        const creditedQty = Math.min(creditNoteQty, Number(item.qty) || 0);
+        console.log(`Credit note match for ${key}:`, matchingEntries.length ? `qty ${creditNoteQty}` : 'none');
+
+        // Mark these credit note entries as matched
+        if (creditNoteQty > 0) {
+          matchingEntries.forEach(e => { e.matched = true; });
         }
         
         const soldQty = Math.max(0, item.qty - creditNoteQty);
         console.log(`Sold qty for ${key}: ${item.qty} - ${creditNoteQty} = ${soldQty}`);
         
-        if (soldQty > 0) {
+        // Emit the item when it has sales OR a credit adjustment - fully-returned
+        // items (soldQty = 0) must still show so the credit is visible
+        if (soldQty > 0 || creditedQty > 0) {
           // Compute MRP - first try to use product's MRP from products table, fallback to *1.33
           const roundUpToNearest5 = (value) => {
             const remainder = value % 5;
             return remainder === 0 ? value : value + (5 - remainder);
           };
-          
+
           const computeMrp = (invoicePrice, productMrp) => {
             // Use product MRP if available, otherwise calculate from invoice rate
             if (productMrp && productMrp > 0) {
@@ -976,11 +1031,11 @@ const getSalesByDate = async (req, res) => {
             const increased = invoicePrice * 1.33; // +33%
             return roundUpToNearest5(Math.ceil(increased));
           };
-          
+
           const mrp = computeMrp(item.rate, productInfo.mrp);
           const soldTotal = mrp * soldQty;
           console.log(`Using MRP: ${mrp} (product MRP: ${productInfo.mrp}, invoice rate: ${item.rate})`);
-          
+
           saleItems.push({
             id: item.item_name,
             product_id: null,
@@ -993,10 +1048,14 @@ const getSalesByDate = async (req, res) => {
             hsn_code: null,
             decoration_sku: null,
             decoration_category: null,
-            is_decoration: false
+            is_decoration: false,
+            creditedQty: creditedQty > 0 ? creditedQty : 0,
+            invoicedQty: Number(item.qty) || 0
           });
-          invoiceTotal += soldTotal;
-          totalQuantity += soldQty;
+          if (soldQty > 0) {
+            invoiceTotal += soldTotal;
+            totalQuantity += soldQty;
+          }
         }
       });
 
@@ -1028,18 +1087,17 @@ const getSalesByDate = async (req, res) => {
     };
 
     let extraItemsTotalValue = 0;
-    creditNoteItemsMap.forEach((item, key) => {
-      if (!matchedCreditNoteItems.has(key)) {
-        // This credit note item was not matched against any invoice
-        // Try to find product info for MRP
-        const productInfo = productMap.get(key);
+    relevantEntries.forEach((entry) => {
+      if (!entry.matched) {
+        // This credit note item was not matched against any invoice on its original date
+        const productInfo = productMap.get(entry.key) || productByCode.get(entry.key);
         const productMrp = productInfo ? productInfo.mrp : null;
-        const mrp = computeMrp(item.rate || 0, productMrp);
-        const mrpValue = mrp * item.quantity;
+        const mrp = computeMrp(entry.rate || 0, productMrp);
+        const mrpValue = mrp * entry.quantity;
         extraItemsTotalValue += mrpValue;
         crdrStatus.extraItems.push({
-          name: key,
-          quantity: item.quantity,
+          name: entry.itemName || entry.key,
+          quantity: entry.quantity,
           mrpValue: mrpValue
         });
       }

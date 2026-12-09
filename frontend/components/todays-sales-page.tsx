@@ -23,6 +23,8 @@ interface SaleTransaction {
     quantity: number
     price: number
     isDecoration?: boolean
+    creditedQty?: number
+    invoicedQty?: number
   }[]
   totalAmount: number
   paymentMethod: string
@@ -116,6 +118,8 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
                 quantity: Number(item.quantity || 0),
                 price: Number(item.unit_price ?? item.unitPrice ?? 0),
                 isDecoration: isDecoration,
+                creditedQty: Number(item.creditedQty) || 0,
+                invoicedQty: Number(item.invoicedQty) || 0,
               };
             }),
             totalAmount: Number(total),
@@ -472,28 +476,42 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
                     <div className="space-y-2">
                       <div className="text-sm font-medium text-muted-foreground">Items:</div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <div className="space-y-2">
                         {transaction.items.map((item, index) => (
-                          <div 
-                            key={index} 
-                            className={`flex justify-between items-center rounded p-2 ${
-                              item.isDecoration 
-                                ? 'bg-blue-50 border border-blue-200' 
-                                : 'bg-muted/20'
+                          <div
+                            key={index}
+                            className={`flex justify-between items-center rounded p-2 border ${
+                              item.isDecoration
+                                ? 'bg-blue-50 border-blue-200'
+                                : 'bg-slate-100 border-slate-200'
                             }`}
                           >
-                            <div className="flex items-center gap-2">
-                              {item.isDecoration && (
-                                <span className="text-blue-600">🎨</span>
-                              )}
-                              <span className={`text-sm ${item.isDecoration ? 'font-medium' : ''}`}>
-                                {item.name}
-                              </span>
-                              {item.isDecoration && (
-                                <Badge variant="outline" className="text-xs">
-                                  Decoration
-                                </Badge>
-                              )}
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                                  (item.creditedQty ?? 0) > 0 ? "bg-green-500" : "bg-slate-300"
+                                }`}
+                              />
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  {item.isDecoration && (
+                                    <span className="text-blue-600">🎨</span>
+                                  )}
+                                  <span className={`text-sm ${item.isDecoration ? 'font-medium' : ''}`}>
+                                    {item.name}
+                                  </span>
+                                  {item.isDecoration && (
+                                    <Badge variant="outline" className="text-xs">
+                                      Decoration
+                                    </Badge>
+                                  )}
+                                </div>
+                                {(item.creditedQty ?? 0) > 0 && (
+                                  <div className="text-xs text-green-700 mt-0.5">
+                                    Invoice {item.invoicedQty} − Credit {item.creditedQty} = Sold {item.quantity}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <span className="text-sm font-medium">
                               {item.quantity} × ₹{item.price.toLocaleString()}
