@@ -527,7 +527,7 @@ async function deleteEvent(req, res) {
 
     // Get the event details first to find all related events
     const [events] = await db.execute(`
-      SELECT event_name, year, store_id
+      SELECT event_name, year, store_id, is_fixed_date
       FROM tomorrow_ai_events
       WHERE id = ?
     `, [eventId]);
@@ -538,11 +538,19 @@ async function deleteEvent(req, res) {
 
     const event = events[0];
 
-    // Delete ALL events with the same name, year, and store_id
-    await db.execute(`
-      DELETE FROM tomorrow_ai_events
-      WHERE event_name = ? AND year = ? AND store_id = ?
-    `, [event.event_name, event.year, event.store_id]);
+    if (event.is_fixed_date) {
+      // Fixed-date events recur every year - delete across ALL years for this store
+      await db.execute(`
+        DELETE FROM tomorrow_ai_events
+        WHERE event_name = ? AND store_id = ?
+      `, [event.event_name, event.store_id]);
+    } else {
+      // Non-fixed events are year-specific - delete same name/year/store only
+      await db.execute(`
+        DELETE FROM tomorrow_ai_events
+        WHERE event_name = ? AND year = ? AND store_id = ?
+      `, [event.event_name, event.year, event.store_id]);
+    }
 
     res.json({ success: true, message: 'Event deleted' });
   } catch (error) {

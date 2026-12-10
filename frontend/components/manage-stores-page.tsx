@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Plus, Edit2, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Settings, Layers } from "lucide-react"
+import { ArrowLeft, Plus, Edit2, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
 import { usePersistedState } from "@/hooks/use-persisted-state"
 
@@ -36,6 +36,7 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
   const [stores, setStores] = useState<Store[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [searchTerm, setSearchTerm] = useState("")
   const [showCreateForm, setShowCreateForm] = usePersistedState('manage_stores_show_create', false)
   const [editingStore, setEditingStore] = useState<Store | null>(propEditingStore || null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -181,6 +182,14 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
     setEditPassword("")
   }
 
+  // Username == store_code for store logins, so matching code/name covers both
+  const filteredStores = stores.filter((store) => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return true;
+    return (store.store_code || '').toLowerCase().includes(term)
+      || (store.store_name || '').toLowerCase().includes(term);
+  });
+
   if (loading) {
     return (
       <div className="h-full bg-white flex items-center justify-center">
@@ -207,13 +216,24 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
               <p className="text-sm text-slate-600">Create and manage bakery stores</p>
             </div>
           </div>
-          <Button 
-            onClick={() => setShowCreateForm(true)}
-            className="flex items-center gap-2 bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary"
-          >
-            <Plus className="h-4 w-4" />
-            Create Store
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search by store ID / username..."
+                className="pl-9 w-64"
+              />
+            </div>
+            <Button 
+              onClick={() => setShowCreateForm(true)}
+              className="flex items-center gap-2 bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary"
+            >
+              <Plus className="h-4 w-4" />
+              Create Store
+            </Button>
+          </div>
         </div>
 
         {error && (
@@ -325,15 +345,19 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
 
         {/* Stores List */}
         <div className="grid gap-4">
-          {stores.length === 0 ? (
+          {filteredStores.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12">
                 <Store className="h-12 w-12 text-slate-400 mb-4" />
-                <p className="text-slate-600">No stores found. Create your first store to get started.</p>
+                <p className="text-slate-600">
+                  {searchTerm.trim()
+                    ? `No stores matching "${searchTerm.trim()}"`
+                    : 'No stores found. Create your first store to get started.'}
+                </p>
               </CardContent>
             </Card>
           ) : (
-            stores.map((store) => (
+            filteredStores.map((store) => (
               <Card key={store.id} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between mb-4">
@@ -429,21 +453,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
                     >
                       <Package className="h-5 w-5 text-amber-600" />
                       <span className="text-sm font-medium">Returns</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="h-20 flex flex-col items-center justify-center gap-2 hover:bg-slate-50"
-                      onClick={() => {
-                        localStorage.setItem('selectedStoreId', store.id.toString());
-                        if (onNavigateToStore) {
-                          onNavigateToStore(store.id, 'manage-products');
-                        } else {
-                          window.location.href = '/manage-products';
-                        }
-                      }}
-                    >
-                      <Settings className="h-5 w-5 text-violet-600" />
-                      <span className="text-sm font-medium">Manage Products</span>
                     </Button>
                     <Button
                       variant="outline"

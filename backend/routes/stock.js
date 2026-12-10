@@ -8,13 +8,16 @@ const { v4: uuidv4 } = require('uuid');
 const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
 const { addDays: addDaysIST } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 router.get('/', async (req, res) => {
   try {
-    const { date, productId, expired, group } = req.query;
+    const { date, productId, expired, group, store_id: queryStoreId } = req.query;
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ success: false, error: 'Invalid date format' });
     }
+    // Admins may view another store's stock via ?store_id=
+    const storeId = resolveStoreId(req, queryStoreId);
 
     console.log("Received /api/stock request with date:", date, "productId:", productId, "expired:", expired, "group:", group);
 
@@ -56,13 +59,13 @@ router.get('/', async (req, res) => {
     }
 
     if (group && String(group).toLowerCase() === 'product') {
-      const rows = await StockBatch.getAggregatedAvailableStockByProduct({ date });
+      const rows = await StockBatch.getAggregatedAvailableStockByProduct({ date, storeId });
       const totalQuantity = rows.reduce((sum, r) => sum + Number(r.total_available || 0), 0);
       const totalValue = rows.reduce((sum, r) => sum + Number(r.total_available || 0) * Number(r.sale_price || 0), 0);
       return res.json({ success: true, data: rows, totalQuantity, totalValue });
     }
 
-    const stock = await StockBatch.getAvailableStock({ date, productId, expired: String(expired).toLowerCase() === 'true' });
+    const stock = await StockBatch.getAvailableStock({ date, productId, expired: String(expired).toLowerCase() === 'true', storeId });
     console.log("Stock query result:", JSON.stringify(stock, null, 2));
 
     if (!stock.length) {
@@ -92,10 +95,11 @@ router.delete('/batch/:batchId', deleteStockBatch);
 // Aggregated available stock per product for Record Sale page
 router.get('/aggregated', async (req, res) => {
   try {
-    const { date } = req.query;
+    const { date, store_id: queryStoreId } = req.query;
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ success: false, error: 'Invalid date format' });
     }
+    const storeId = resolveStoreId(req, queryStoreId);
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -120,7 +124,7 @@ router.get('/aggregated', async (req, res) => {
       return res.json({ success: true, data: rows, totalQuantity, totalValue });
     }
 
-    const rows = await StockBatch.getAggregatedAvailableStockByProduct({ date });
+    const rows = await StockBatch.getAggregatedAvailableStockByProduct({ date, storeId });
 
     const totalQuantity = rows.reduce((sum, r) => sum + Number(r.total_available || 0), 0);
     const totalValue = rows.reduce((sum, r) => sum + Number(r.total_available || 0) * Number(r.sale_price || 0), 0);
@@ -173,10 +177,11 @@ router.post('/add-cake', async (req, res) => {
 
 router.get('/items', async (req, res) => {
   try {
-    const { date } = req.query;
+    const { date, store_id: queryStoreId } = req.query;
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ success: false, error: 'Invalid date format' });
     }
+    const storeId = resolveStoreId(req, queryStoreId);
 
     console.log("Received /api/invoices/items request with date:", date);
 
@@ -186,6 +191,11 @@ router.get('/items', async (req, res) => {
       WHERE ii.qty > 0
     `;
     const params = [];
+
+    if (storeId) {
+      query += ' AND ii.store_id = ?';
+      params.push(storeId);
+    }
 
     if (date) {
       query += ' AND ii.invoice_date <= ?';

@@ -99,8 +99,9 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
 
   const fetchStores = async () => {
     try {
-      const response = await apiClient("/api/stores") as Store[]
-      setStores(response.filter((s) => s.status === "active"))
+      const response = await apiClient("/api/stores") as { success?: boolean; stores?: Store[] } | Store[]
+      const list = Array.isArray(response) ? response : (response.stores || [])
+      setStores(list.filter((s) => s.status === "active"))
     } catch (err) {
       console.error("Failed to fetch stores", err)
     }
@@ -198,6 +199,14 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       color: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-300",
       disabled: false,
     },
+    {
+      title: "Manage Products",
+      description: "Manage products (common catalog for all stores)",
+      icon: Settings,
+      page: "manage-products" as StaffPage,
+      color: "bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-200",
+      disabled: false,
+    },
   ]
 
   const storeFunctionItems = [
@@ -231,14 +240,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       icon: RotateCcw,
       page: "returns" as StaffPage,
       color: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-200",
-      disabled: false,
-    },
-    {
-      title: "Manage Products",
-      description: "Manage store products",
-      icon: Settings,
-      page: "manage-products" as StaffPage,
-      color: "bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-200",
       disabled: false,
     },
     {

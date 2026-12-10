@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, AlertTriangle, Check, ArrowLeft, Eye, FileText, Receipt, CreditCard } from "lucide-react";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
@@ -60,12 +61,15 @@ interface CreditNoteItem {
 interface CreditNoteData {
   creditNoteNumber: string;
   date: string;
-  receiver: { name: string; gstin?: string };
+  returnDate?: string;
+  receiver: { name: string; gstin?: string; address?: string };
   items: CreditNoteItem[];
-  totals: { grossValue?: number; netValue?: number; totalQuantity?: number; grossTotal?: number; taxableTotal?: number; amountTotal?: number };
+  totals: { grossValue?: number; netValue?: number; totalQuantity?: number; grossTotal?: number; taxableTotal?: number; amountTotal?: number; quantity?: number; taxableValue?: number; taxAmount?: number };
+  docTotals?: { grossQty?: number; grossTotal?: number; taxableTotal?: number; taxTotal?: number; grossValue?: number; returnCharges?: number; roundOff?: number; netValue?: number };
   reason: string;
+  type?: string;
   totalItems: number;
-  index: number;
+  index: number | string;
 }
 
 interface CreditPreviewData {
@@ -937,55 +941,93 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
           </div>
           <div>
             <div className="space-y-6">
-              {creditPreviewData.creditNotes?.map((creditNote: CreditNoteData, index: number) => (
-                <div key={index} className="border rounded-lg p-4">
-                  <div className="mb-4">
-                    <h3 className="font-semibold">Credit Note #{creditNote.creditNoteNumber}</h3>
-                    <p className="text-sm text-muted-foreground">Date: {creditNote.date || 'N/A'}</p>
-                    <p className="text-sm text-muted-foreground">Receiver: {creditNote.receiver?.name || 'Unknown'}</p>
-                    <p className="text-sm text-muted-foreground">Reason: {creditNote.reason}</p>
-                    <p className="text-sm text-muted-foreground">Total Items: {creditNote.totalItems}</p>
-                    <p className="text-sm text-muted-foreground">Net Value: ₹{creditNote.totals?.netValue?.toFixed(2) || '0.00'}</p>
+              {Object.entries(
+                (creditPreviewData.creditNotes || []).reduce((acc, cn) => {
+                  const key = cn.creditNoteNumber || `cn-${cn.index}`;
+                  (acc[key] = acc[key] || []).push(cn);
+                  return acc;
+                }, {} as Record<string, CreditNoteData[]>)
+              ).map(([cnNumber, entries]) => {
+                const head = entries[0];
+                const docNet = head.docTotals?.netValue ?? entries.reduce((s, e) => s + (e.totals?.grossValue || 0), 0);
+                const docItems = head.docTotals?.grossQty ?? entries.reduce((s, e) => s + (e.totalItems || 0), 0);
+                return (
+                  <div key={cnNumber} className="border rounded-lg p-4">
+                    {/* Credit note header: CN date + receiver + doc totals */}
+                    <div className="mb-4 pb-4 border-b">
+                      <h3 className="font-semibold">Credit Note #{head.creditNoteNumber}</h3>
+                      <p className="text-sm text-muted-foreground">Credit Note Date: {head.date || 'N/A'}</p>
+                      <p className="text-sm text-muted-foreground">Receiver: {head.receiver?.name || 'Unknown'}</p>
+                      {head.receiver?.gstin && <p className="text-sm text-muted-foreground">GSTIN: {head.receiver.gstin}</p>}
+                      {head.receiver?.address && <p className="text-sm text-muted-foreground">Address: {head.receiver.address}</p>}
+                      <div className="flex flex-wrap gap-4 mt-2 text-sm">
+                        <span className="font-medium">Net Value: ₹{Number(docNet || 0).toFixed(2)}</span>
+                        <span className="text-muted-foreground">Total Items: {docItems}</span>
+                        {head.docTotals?.grossTotal != null && <span className="text-muted-foreground">Gross: ₹{Number(head.docTotals.grossTotal).toFixed(2)}</span>}
+                      </div>
+                    </div>
+
+                    {/* One section per return-date split */}
+                    <div className="space-y-4">
+                      {entries.map((creditNote: CreditNoteData, index: number) => {
+                        const splitValue = creditNote.totals?.grossValue ?? creditNote.items?.reduce((s: number, i: any) => s + (i.total || 0), 0) ?? 0;
+                        const typeColor = creditNote.type === 'GRM' ? 'bg-red-100 text-red-800'
+                          : creditNote.type === 'GVN' ? 'bg-orange-100 text-orange-800'
+                          : 'bg-gray-100 text-gray-800';
+                        return (
+                          <div key={`${creditNote.creditNoteNumber}-${creditNote.returnDate}-${index}`} className="border rounded-lg p-4 bg-slate-50/50">
+                            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <span className="font-medium">Return Date: {creditNote.returnDate || creditNote.date || 'N/A'}</span>
+                              <Badge className={`${typeColor} border-0`} variant="secondary">{creditNote.type || 'EXTRA'}</Badge>
+                              <Badge className="bg-blue-100 text-blue-800 border-0" variant="secondary">{creditNote.reason || 'N/A'}</Badge>
+                              <span className="text-sm text-muted-foreground">Items: {creditNote.totalItems}</span>
+                              <span className="text-sm font-medium">Net Value: ₹{Number(splitValue || 0).toFixed(2)}</span>
+                            </div>
+                            <div className="overflow-x-auto">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead>Item Code</TableHead>
+                                    <TableHead>Description</TableHead>
+                                    <TableHead>HSN</TableHead>
+                                    <TableHead>Qty</TableHead>
+                                    <TableHead>Rate</TableHead>
+                                    <TableHead>Total</TableHead>
+                                    <TableHead>Type</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {creditNote.items?.map((item: CreditNoteItem & { type?: string }, itemIndex: number) => {
+                                    const itemType = item.type || creditNote.type || 'EXTRA';
+                                    const itemTypeColor = itemType === 'GRM' ? 'bg-red-100 text-red-800'
+                                      : itemType === 'GVN' ? 'bg-green-100 text-green-800'
+                                      : 'bg-gray-100 text-gray-800';
+                                    return (
+                                      <TableRow key={`${creditNote.creditNoteNumber}-${item.itemCode}-${itemIndex}`}>
+                                        <TableCell className="font-mono">{item.itemCode}</TableCell>
+                                        <TableCell>{item.description}</TableCell>
+                                        <TableCell>{item.hsnCode}</TableCell>
+                                        <TableCell>{item.quantity}</TableCell>
+                                        <TableCell>₹{item.rate?.toFixed(2) || '0.00'}</TableCell>
+                                        <TableCell>₹{item.total?.toFixed(2) || '0.00'}</TableCell>
+                                        <TableCell>
+                                          <span className={`px-2 py-1 rounded text-xs font-semibold ${itemTypeColor}`}>
+                                            {itemType} ({item.rtd ?? 0}%)
+                                          </span>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                </TableBody>
+                              </Table>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Item Code</TableHead>
-                          <TableHead>Description</TableHead>
-                          <TableHead>HSN</TableHead>
-                          <TableHead>Qty</TableHead>
-                          <TableHead>Rate</TableHead>
-                          <TableHead>Total</TableHead>
-                          <TableHead>RTD</TableHead>
-                          <TableHead>Return Date</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {creditNote.items?.map((item: CreditNoteItem, itemIndex: number) => (
-                          <TableRow key={`${creditNote.creditNoteNumber}-${item.itemCode}-${itemIndex}`}>
-                            <TableCell className="font-mono">{item.itemCode}</TableCell>
-                            <TableCell>{item.description}</TableCell>
-                            <TableCell>{item.hsnCode}</TableCell>
-                            <TableCell>{item.quantity}</TableCell>
-                            <TableCell>₹{item.rate?.toFixed(2) || '0.00'}</TableCell>
-                            <TableCell>₹{item.total?.toFixed(2) || '0.00'}</TableCell>
-                            <TableCell>
-                              <span className={`px-2 py-1 rounded text-xs font-semibold ${
-                                item.rtd === 15.00 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
-                              }`}>
-                                {item.rtd}% {item.rtd === 15.00 ? 'GRM' : 'GVN'}
-                              </span>
-                            </TableCell>
-                            <TableCell>{item.returnDate || 'N/A'}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

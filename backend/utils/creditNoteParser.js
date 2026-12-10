@@ -409,9 +409,12 @@ class CreditNoteParser {
   }
 
   calculateGroupTotals(items) {
+    const grossValue = Math.round(items.reduce((s, i) => s + i.total, 0) * 100) / 100;
     return {
       quantity: items.reduce((s, i) => s + i.quantity, 0),
-      grossValue: Math.round(items.reduce((s, i) => s + i.total, 0) * 100) / 100,
+      grossValue,
+      // item.total already includes tax, so gross == net payable for the split
+      netValue: grossValue,
       taxableValue: Math.round(items.reduce((s, i) => s + i.taxable, 0) * 100) / 100,
       taxAmount: Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100,
     };
