@@ -3,28 +3,18 @@
 // Does NOT modify existing invoice/CRDR tables
 
 const db = require('../config/database');
+const { istDateString, addDays: addDaysIST } = require('../utils/businessDates');
 
 // ---------- Shared credit-note deduction helpers (same logic as salesController) ----------
 
 // Credit note dates are stored as UTC timestamps (18:30Z = midnight IST next day).
 // Convert to the business (IST) date. Item-level returnDate is already 'YYYY-MM-DD'.
 function toBusinessDate(v) {
-  if (!v) return null;
-  const s = v.toString();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  if (isNaN(d)) return s.slice(0, 10);
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric', month: '2-digit', day: '2-digit'
-  }).format(d);
+  return istDateString(v);
 }
 
 function addDays(dateStr, days) {
-  const d = new Date(`${dateStr}T00:00:00`);
-  if (isNaN(d)) return dateStr;
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return addDaysIST(dateStr, days);
 }
 
 function isValidDateStr(s) {
@@ -49,7 +39,8 @@ async function getProductLookups(connection, storeId) {
 }
 
 // Build credit note deduction entries attributed to their ORIGINAL invoice date:
-// originalDate = credit note return date - shelf life (item.sl, else product shelf_life_days)
+// originalDate = credit note return date - shelf life (products.shelf_life_days only;
+// item.sl in credit note JSON is a line number, not shelf life)
 // Returns Map<originalDate, Array<{key, itemName, quantity}>>
 function buildCreditNoteDeductions(creditNotes, productsByName, productsByCode) {
   const byDate = new Map();
@@ -72,11 +63,9 @@ function buildCreditNoteDeductions(creditNotes, productsByName, productsByCode) 
       const productInfo = productsByName.get(key) || productsByCode.get(key)
         || productsByName.get(item.description) || productsByCode.get(item.description);
 
-      const itemSL = Number(item.sl);
+      // NOTE: item.sl is a line number, NOT shelf life - only products.shelf_life_days counts
       const prodSL = productInfo ? Number(productInfo.shelf_life_days) : NaN;
-      const shelfLife = Number.isFinite(itemSL) && itemSL > 0
-        ? itemSL
-        : (Number.isFinite(prodSL) && prodSL > 0 ? prodSL : NaN);
+      const shelfLife = Number.isFinite(prodSL) && prodSL > 0 ? prodSL : NaN;
 
       const returnDate = isValidDateStr(item.returnDate) ? item.returnDate : cnReturnDate;
 
@@ -131,7 +120,7 @@ async function syncSalesToTomorrowAI(req, res) {
     await connection.beginTransaction();
 
     const { date } = req.body;
-    const syncDate = date || new Date().toISOString().split('T')[0];
+    const syncDate = date || toBusinessDate(new Date());
     const storeId = req.user?.store_id;
 
     console.log(`Starting sync for date: ${syncDate}, store_id: ${storeId}`);
@@ -280,7 +269,7 @@ async function syncSalesToTomorrowAI(req, res) {
         `INSERT INTO tomorrow_ai_sync_log 
          (sync_date, sync_type, records_processed, status, error_message, completed_at)
          VALUES (?, 'INCREMENTAL', 0, 'FAILED', ?, NOW())`,
-        [syncDate || new Date().toISOString().split('T')[0], error.message]
+        [syncDate || toBusinessDate(new Date()), error.message]
       );
     }
     
@@ -345,15 +334,7 @@ async function fullHistoricalSync(req, res) {
       );
 
       allSyncedDates.forEach(d => {
-        let dateStr;
-        if (d.sale_date instanceof Date) {
-          dateStr = d.sale_date.toISOString().split('T')[0];
-        } else if (typeof d.sale_date === 'string') {
-          dateStr = d.sale_date.split(' ')[0];
-        } else {
-          dateStr = String(d.sale_date);
-        }
-        fullSyncedDateSet.add(dateStr);
+        fullSyncedDateSet.add(toBusinessDate(d.sale_date));
       });
 
       console.log(`Found ${fullSyncedDateSet.size} total dates already synced`);
@@ -361,12 +342,7 @@ async function fullHistoricalSync(req, res) {
 
       // Filter out already synced dates
       datesToSync = dates.filter(
-        d => {
-          const dateStr = d.sale_date instanceof Date
-            ? d.sale_date.toISOString().split('T')[0]
-            : String(d.sale_date).split(' ')[0];
-          return !fullSyncedDateSet.has(dateStr);
-        }
+        d => !fullSyncedDateSet.has(toBusinessDate(d.sale_date))
       );
     }
 
@@ -389,12 +365,7 @@ async function fullHistoricalSync(req, res) {
 
     // BULK SYNC: Fetch all data at once
     console.log('Fetching all invoice items in bulk...');
-    const dateStrings = datesToSync.map(d => {
-      const dateStr = d.sale_date instanceof Date
-        ? d.sale_date.toISOString().split('T')[0]
-        : String(d.sale_date).split(' ')[0];
-      return dateStr;
-    });
+    const dateStrings = datesToSync.map(d => toBusinessDate(d.sale_date));
 
     const placeholders = dateStrings.map(() => '?').join(',');
     const [invoiceItems] = await connection.execute(
@@ -434,9 +405,7 @@ async function fullHistoricalSync(req, res) {
     // then subtract credit qty once per item per date
     const invoiceQtyByDate = new Map(); // dateStr -> Map(itemName -> qty)
     for (const invoiceItem of invoiceItems) {
-      const dateStr = invoiceItem.sale_date instanceof Date
-        ? invoiceItem.sale_date.toISOString().split('T')[0]
-        : String(invoiceItem.sale_date).split(' ')[0];
+      const dateStr = toBusinessDate(invoiceItem.sale_date);
       const itemName = invoiceItem.item_name;
 
       if (!invoiceQtyByDate.has(dateStr)) {

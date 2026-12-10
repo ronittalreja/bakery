@@ -5,6 +5,7 @@ const StockBatch = require('../models/StockBatch');
 const { updateDecorationStock, getDecorationForSale } = require('./decorationsController');
 const db = require('../config/database');
 const { getDemoData, demoData } = require('../middleware/demoMode');
+const { istDateString, istDateTimeString, istMonth, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
 // Record a Sale (supports FEFO allocation when batchId not provided)
 const recordSale = async (req, res) => {
@@ -155,9 +156,9 @@ const recordSale = async (req, res) => {
       // Create sale record in demo data
       let saleDateTime;
       if (isHistorical) {
-        saleDateTime = new Date(saleDate).toISOString().slice(0, 19).replace('T', ' ');
+        saleDateTime = istDateTimeString(saleDate);
       } else {
-        saleDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        saleDateTime = istDateTimeString();
       }
 
       const newSaleId = 5000 + demoData.sales.length;
@@ -261,7 +262,7 @@ const recordSale = async (req, res) => {
     }
 
     // Prepare allocation list using FEFO (earliest expiry first) when batchId not provided
-    const referenceDate = new Date(saleDate).toISOString().split('T')[0];
+    const referenceDate = istDateString(saleDate);
     const allocatedItems = [];
     const decorationItems = [];
 
@@ -428,10 +429,10 @@ const recordSale = async (req, res) => {
     // For historical sales, use the provided saleDate; for regular sales, use current time
     let saleDateTime;
     if (isHistorical) {
-      // Frontend sends ISO string, convert to MySQL datetime format
-      saleDateTime = new Date(saleDate).toISOString().slice(0, 19).replace('T', ' ');
+      // Frontend sends ISO string, convert to MySQL datetime format (IST)
+      saleDateTime = istDateTimeString(saleDate);
     } else {
-      saleDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      saleDateTime = istDateTimeString();
     }
     
     const [saleResult] = await connection.execute(
@@ -509,7 +510,7 @@ const recordSale = async (req, res) => {
     if (isHistorical) {
       for (const item of allocatedItems) {
         // Check if this item exists in returns for the same date
-        const saleDate = new Date(saleDateTime).toISOString().split('T')[0];
+        const saleDate = istDateString(saleDateTime);
         const [returnRows] = await connection.execute(
           `SELECT id, quantity FROM returns 
            WHERE product_id = ? AND return_date = ? AND type IN ('GRM', 'GVN')
@@ -570,7 +571,7 @@ const getSalesSummary = async (req, res) => {
     // Return demo data if demo user
     if (req.isDemo) {
       const demoSales = getDemoData('sales');
-      const filteredSales = demoSales.filter(sale => new Date(sale.sale_date).toISOString().split('T')[0] === date);
+      const filteredSales = demoSales.filter(sale => istDateString(sale.sale_date) === date);
       
       const totalTransactions = filteredSales.length;
       const totalSales = filteredSales.reduce((sum, sale) => sum + sale.total_amount, 0);
@@ -763,7 +764,7 @@ const getSalesByDate = async (req, res) => {
     if (req.isDemo) {
       const demoSales = getDemoData('sales');
       const filteredSales = demoSales.filter(sale => {
-        const saleDate = new Date(sale.sale_date).toISOString().split('T')[0];
+        const saleDate = istDateString(sale.sale_date);
         return saleDate === date;
       });
       
@@ -851,30 +852,16 @@ const getSalesByDate = async (req, res) => {
 
     // Credit note dates are stored as UTC timestamps (18:30Z = midnight IST next day).
     // Convert to the business (IST) date. Item-level returnDate is already 'YYYY-MM-DD'.
-    const toBusinessDate = (v) => {
-      if (!v) return null;
-      const s = v.toString();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      const d = new Date(s);
-      if (isNaN(d)) return s.slice(0, 10);
-      return new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
-        year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(d);
-    };
+    const toBusinessDate = (v) => istDateString(v) || (v ? v.toString().slice(0, 10) : null);
 
     const isValidDateStr = (s) =>
       /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(new Date(`${s}T00:00:00`));
 
-    const addDays = (dateStr, days) => {
-      const d = new Date(`${dateStr}T00:00:00`);
-      if (isNaN(d)) return dateStr;
-      d.setDate(d.getDate() + days);
-      return d.toISOString().slice(0, 10);
-    };
+    const addDays = (dateStr, days) => addDaysIST(dateStr, days);
 
     // Build credit note item entries, each attributed to its ORIGINAL invoice date:
-    // originalDate = credit note return date - shelf life (item.sl, else product shelf_life_days)
+    // originalDate = credit note return date - shelf life (products.shelf_life_days only;
+    // item.sl in credit note JSON is a line number, not shelf life)
     // (falls back to the return date itself when shelf life is unknown)
     const creditNoteEntries = [];
     creditNotes.forEach(cn => {
@@ -894,11 +881,9 @@ const getSalesByDate = async (req, res) => {
 
         const productInfo = productMap.get(key) || productByCode.get(key)
           || productMap.get(item.description) || productByCode.get(item.description);
-        const itemShelfLife = Number(item.sl);
+        // NOTE: item.sl is a line number, NOT shelf life - only products.shelf_life_days counts
         const productShelfLife = productInfo ? Number(productInfo.shelf_life_days) : NaN;
-        const shelfLife = Number.isFinite(itemShelfLife) && itemShelfLife > 0
-          ? itemShelfLife
-          : (Number.isFinite(productShelfLife) && productShelfLife > 0 ? productShelfLife : NaN);
+        const shelfLife = Number.isFinite(productShelfLife) && productShelfLife > 0 ? productShelfLife : NaN;
 
         const returnDate = isValidDateStr(item.returnDate)
           ? item.returnDate
@@ -1439,7 +1424,7 @@ const getMonthlySales = async (req, res) => {
         const demoProducts = getDemoData('products');
         
         const filteredSales = demoSales.filter(sale => {
-          const saleYear = new Date(sale.sale_date).getFullYear().toString();
+          const saleYear = (istDateString(sale.sale_date) || '').slice(0, 4);
           return saleYear === year;
         });
         
@@ -1637,7 +1622,7 @@ const getMonthlySales = async (req, res) => {
       const demoProducts = getDemoData('products');
       
       const filteredSales = demoSales.filter(sale => {
-        const saleMonth = new Date(sale.sale_date).toISOString().slice(0, 7);
+        const saleMonth = istMonth(sale.sale_date);
         return saleMonth === month;
       });
       
@@ -1881,7 +1866,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       if (req.isDemo) {
         const demoSales = getDemoData('sales');
         const filteredSales = demoSales.filter(sale => {
-          const saleYear = new Date(sale.sale_date).getFullYear().toString();
+          const saleYear = (istDateString(sale.sale_date) || '').slice(0, 4);
           return saleYear === year;
         });
         
@@ -1954,7 +1939,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       const demoProducts = getDemoData('products');
       
       const filteredSales = demoSales.filter(sale => {
-        const saleMonth = new Date(sale.sale_date).toISOString().slice(0, 7);
+        const saleMonth = istMonth(sale.sale_date);
         return saleMonth === month;
       });
       
@@ -2042,7 +2027,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
     }
     
     // Default to previous year if year not provided
-    const comparisonYear = year ? parseInt(year) : new Date().getFullYear() - 1;
+    const comparisonYear = year ? parseInt(year) : parseInt(istToday().slice(0, 4)) - 1;
 
     // Parse month correctly (month is in YYYY-MM format)
     const [currentYear, monthNum] = month.split('-');
@@ -2062,7 +2047,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
     }
     
     const lastMonth = new Date(lastMonthYear, lastMonthIndex, 1);
-    const lastMonthStr = lastMonth.toISOString().slice(0, 7);
+    const lastMonthStr = `${lastMonthYear}-${String(lastMonthIndex + 1).padStart(2, '0')}`;
     
     // Debug: Let's also try a simpler approach
     const currentYear2 = parseInt(month.split('-')[0]);
@@ -2336,9 +2321,10 @@ const getSalesAnalytics = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid date format. Use YYYY-MM-DD' });
     }
 
-    const currentDate = new Date(date);
-    const previousYear = new Date(currentDate.getFullYear() - 1, currentDate.getMonth(), currentDate.getDate());
-    const previousYearStr = previousYear.toISOString().split('T')[0];
+    // 'YYYY-MM-DD' -> previous year's same date, computed on the string to stay timezone-safe
+    const [py, pm, pd] = date.split('-').map(Number);
+    const prevMonthDay = (pm === 2 && pd === 29) ? '02-28' : `${String(pm).padStart(2, '0')}-${String(pd).padStart(2, '0')}`;
+    const previousYearStr = `${py - 1}-${prevMonthDay}`;
 
     // Get current year sales summary - filter by store_id
     const [currentSummary] = await db.execute(`
@@ -2363,7 +2349,7 @@ const getSalesAnalytics = async (req, res) => {
     `, [previousYearStr, storeId]);
 
     // Get most sold items for current month - filter by store_id
-    const currentMonth = currentDate.toISOString().slice(0, 7); // YYYY-MM format
+    const currentMonth = date.slice(0, 7); // YYYY-MM format (date is validated YYYY-MM-DD)
     const [mostSoldItems] = await db.execute(`
       SELECT 
         si.name as productName,
@@ -2441,13 +2427,13 @@ const getYTDMTDComparison = async (req, res) => {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
 
-    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    const currentYear = year ? parseInt(year) : parseInt(istToday().slice(0, 4));
     const previousYear = currentYear - 1;
     
-    // Use current date for YTD and MTD calculations
-    const currentDate = new Date();
-    const currentMonth = currentDate.getMonth() + 1; // 1-12
-    const currentDay = currentDate.getDate();
+    // Use current date (IST) for YTD and MTD calculations
+    const [istY, istM, istD] = istToday().split('-').map(Number);
+    const currentMonth = istM; // 1-12
+    const currentDay = istD;
     
     // YTD: January 1st of current year to today
     const ytdStartDate = `${currentYear}-01-01`;
