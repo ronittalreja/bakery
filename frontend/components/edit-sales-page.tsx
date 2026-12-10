@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { useSaleContext } from "@/contexts/SaleContext";
+import { istToday } from "@/lib/businessDates";
 
 const iconMap = {
   cake: () => <span>🎂</span>,
@@ -74,8 +75,7 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
 
   // Simple manual date selection - bypass complex date context
   const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
+    return istToday();
   });
   
   // Convert 24hr time to 12hr format for display

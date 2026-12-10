@@ -1,6 +1,7 @@
 const Expense = require('../models/Expense');
 const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
+const { istDateString } = require('../utils/businessDates');
 
 const getExpenses = async (req, res) => {
   try {
@@ -27,8 +28,7 @@ const getExpenses = async (req, res) => {
       if (req.isDemo) {
         const demoExpenses = getDemoData('expenses');
         const filteredExpenses = demoExpenses.filter(exp => {
-          const expDate = new Date(exp.expense_date);
-          return expDate.getFullYear().toString() === yearToUse;
+          return (istDateString(exp.expense_date) || '').slice(0, 4) === yearToUse;
         });
         return res.json({ success: true, expenses: filteredExpenses });
       }

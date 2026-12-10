@@ -3,6 +3,7 @@ const Damage = require('../models/Damage');
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
+const { istDateString, istToday } = require('../utils/businessDates');
 
 const getGrmReturns = async (req, res) => {
   try {
@@ -33,18 +34,10 @@ const getGrmReturns = async (req, res) => {
       return res.json({ success: true, data: demoGrmReturns });
     }
 
-    const toLocalYMD = (d) => {
-      const dt = new Date(d);
-      const year = dt.getFullYear();
-      const month = String(dt.getMonth() + 1).padStart(2, '0');
-      const day = String(dt.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    };
-    const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : toLocalYMD(new Date());
+    const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : istToday();
 
     // Get items that expire exactly today (only items expiring today can be processed)
-    const today = new Date(targetDate);
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = targetDate;
 
     const query = `
       SELECT 
@@ -224,7 +217,7 @@ const processGrmReturn = async (req, res) => {
 const getGvnDamages = async (req, res) => {
   try {
     const { date, store_id: queryStoreId } = req.query;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
     const storeId = queryStoreId || req.user?.store_id;
 
     if (!storeId) {
@@ -429,7 +422,7 @@ const processGvnDamage = async (req, res) => {
 const getReturnsSummary = async (req, res) => {
   try {
     const { date } = req.params;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -504,7 +497,7 @@ const getReturnsSummary = async (req, res) => {
 const getReturnsDetails = async (req, res) => {
   try {
     const { date } = req.params;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -639,7 +632,7 @@ const getReturnsDetails = async (req, res) => {
 const getProcessedReturnsByExpiry = async (req, res) => {
   try {
     const { date } = req.params;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Get GRM returns where items had expiry_date = targetDate (regardless of when processed)
     const [grmReturns] = await db.execute(
@@ -730,7 +723,7 @@ const getProcessedReturnsByExpiry = async (req, res) => {
 const getItemsByExpiryDate = async (req, res) => {
   try {
     const { date } = req.params;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Get all items (stock batches) that expire on the target date
     const [itemsWithExpiry] = await db.execute(
@@ -781,7 +774,7 @@ const getItemsByExpiryDate = async (req, res) => {
 const getProcessedReturnsForCreditNote = async (req, res) => {
   try {
     const { date } = req.query;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Get all processed returns (both GRM and GVN) for the specific date
     const [processedReturns] = await db.execute(
@@ -886,7 +879,7 @@ const processCreditNote = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Date is required' });
     }
 
-    const targetDate = new Date(date).toISOString().split('T')[0];
+    const targetDate = istDateString(date);
 
     // Get processed returns for the date range (we'll filter by item-specific dates)
     const [processedReturns] = await db.execute(
@@ -925,11 +918,11 @@ const processCreditNote = async (req, res) => {
         let dateMatch = false;
         if (rtd === 15.00) {
           // GRM: match expiry_date with returnDate
-          const expiryDate = returnItem.expiry_date ? new Date(returnItem.expiry_date).toISOString().split('T')[0] : null;
+          const expiryDate = returnItem.expiry_date ? istDateString(returnItem.expiry_date) : null;
           dateMatch = expiryDate === returnDate;
         } else {
           // GVN: match return_date with returnDate
-          const returnDateFormatted = new Date(returnItem.return_date).toISOString().split('T')[0];
+          const returnDateFormatted = istDateString(returnItem.return_date);
           dateMatch = returnDateFormatted === returnDate;
         }
         

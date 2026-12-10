@@ -2,6 +2,7 @@
 // Generates features for ML training from daily sales data
 
 const db = require('../config/database');
+const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
 /**
  * Generate features for a specific date range
@@ -86,13 +87,14 @@ async function generateFeaturesForDate(date, mlGroupId) {
     const actualSales = salesData.length > 0 ? salesData[0].actual_sales : null;
     const isShopOpen = salesData.length > 0 ? salesData[0].is_shop_open : true;
 
-    // Calendar features
-    const dateObj = new Date(date);
+    // Calendar features - parse the 'YYYY-MM-DD' string directly (timezone-independent)
+    const [calY, calM, calD] = date.split('-').map(Number);
+    const dateObj = new Date(Date.UTC(calY, calM - 1, calD));
     const calendarFeatures = {
-      day_of_week: dateObj.getDay(), // 0 = Sunday, 6 = Saturday
-      is_weekend: dateObj.getDay() === 0 || dateObj.getDay() === 6 ? 1 : 0,
-      day_of_month: dateObj.getDate(),
-      month: dateObj.getMonth() + 1, // 1-12
+      day_of_week: dateObj.getUTCDay(), // 0 = Sunday, 6 = Saturday
+      is_weekend: dateObj.getUTCDay() === 0 || dateObj.getUTCDay() === 6 ? 1 : 0,
+      day_of_month: calD,
+      month: calM, // 1-12
       week_of_year: getWeekNumber(dateObj)
     };
 
@@ -199,10 +201,10 @@ async function getRollingAverage(date, mlGroupId, days) {
  */
 async function getHistoricalSameDateFeatures(date, mlGroupId) {
   const features = {};
-  const dateObj = new Date(date);
-  const month = dateObj.getMonth() + 1;
-  const day = dateObj.getDate();
-  const currentYear = dateObj.getFullYear();
+  const [hY, hM, hD] = date.split('-').map(Number);
+  const month = hM;
+  const day = hD;
+  const currentYear = hY;
 
   // Same date in previous year
   const [salesPrevYear] = await db.execute(`
@@ -264,12 +266,12 @@ async function getEventFeatures(date) {
  */
 function getDateRange(startDate, endDate) {
   const dates = [];
-  let current = new Date(startDate);
-  const end = new Date(endDate);
+  let current = istDateString(startDate);
+  const end = istDateString(endDate);
 
-  while (current <= end) {
-    dates.push(current.toISOString().split('T')[0]);
-    current.setDate(current.getDate() + 1);
+  while (current && end && current <= end) {
+    dates.push(current);
+    current = addDaysIST(current, 1);
   }
 
   return dates;
@@ -279,7 +281,7 @@ function getDateRange(startDate, endDate) {
  * Get week number (ISO 8601)
  */
 function getWeekNumber(date) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
@@ -313,8 +315,8 @@ async function getFeatureData(req, res) {
     const dates = startDate && endDate 
       ? getDateRange(startDate, endDate)
       : getDateRange(
-          new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          new Date().toISOString().split('T')[0]
+          istDateString(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+          istToday()
         );
 
     const featureData = [];

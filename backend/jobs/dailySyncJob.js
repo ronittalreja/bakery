@@ -3,6 +3,7 @@
 // Runs daily at 2 AM
 
 const db = require('../config/database');
+const { addDays: addDaysIST, istToday } = require('../utils/businessDates');
 
 async function dailySyncJob() {
   let connection;
@@ -12,10 +13,8 @@ async function dailySyncJob() {
 
     console.log('Starting daily sync job...');
 
-    // Get yesterday's date
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const syncDate = yesterday.toISOString().split('T')[0];
+    // Get yesterday's date (IST)
+    const syncDate = addDaysIST(istToday(), -1);
 
     console.log(`Syncing data for: ${syncDate}`);
 
@@ -120,9 +119,7 @@ async function dailySyncJob() {
     console.error('Error in daily sync job:', error);
     
     if (connection) {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const syncDate = yesterday.toISOString().split('T')[0];
+      const syncDate = addDaysIST(istToday(), -1);
       
       await connection.execute(
         `INSERT INTO tomorrow_ai_sync_log 

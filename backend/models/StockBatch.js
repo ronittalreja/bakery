@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { istToday } = require('../utils/businessDates');
 
 class StockBatch {
   static async create(batchData, connection = db) {
@@ -60,7 +61,7 @@ class StockBatch {
       // Reference date defaults to today; used only for expiry filtering
       const referenceDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? date
-        : new Date().toISOString().split('T')[0];
+        : istToday();
 
       // Build query that aggregates all batches (across all invoice dates) and computes available quantity
       let query = `
@@ -133,7 +134,7 @@ class StockBatch {
     try {
       const referenceDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? date
-        : new Date().toISOString().split('T')[0];
+        : istToday();
 
       let query = `
         SELECT 

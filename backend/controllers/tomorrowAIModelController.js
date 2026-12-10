@@ -2,6 +2,7 @@
 // Handles ML model training and prediction generation
 
 const db = require('../config/database');
+const { istToday } = require('../utils/businessDates');
 
 /**
  * Train ML model with historical data
@@ -169,7 +170,7 @@ function trainLinearRegression(features) {
 async function generatePrediction(req, res) {
   try {
     const { predictionDate } = req.body;
-    const targetDate = predictionDate || new Date().toISOString().split('T')[0];
+    const targetDate = predictionDate || istToday();
     const storeId = req.user?.store_id;
 
     if (!storeId) {
@@ -285,7 +286,7 @@ async function predictForProduct(product, targetDate) {
 async function getPredictions(req, res) {
   try {
     const { predictionDate } = req.query;
-    const targetDate = predictionDate || new Date().toISOString().split('T')[0];
+    const targetDate = predictionDate || istToday();
     const storeId = req.user?.store_id;
 
     if (!storeId) {

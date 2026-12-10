@@ -1,4 +1,5 @@
   // File: components/returns-summary-page.tsx
+import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
   "use client";
 
   import { useState, useEffect, useCallback } from "react";
@@ -57,7 +58,7 @@
     });
     const [error, setError] = useState("");
     const [isLoading, setIsLoading] = useState(false);
-    const [customMonth, setCustomMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
+    const [customMonth, setCustomMonth] = useState(istMonth()); // YYYY-MM format
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
     const [selectedMonthOnly, setSelectedMonthOnly] = useState(new Date().getMonth() + 1);
     
@@ -66,7 +67,7 @@
     const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
     // Insider tab states
-    const [insiderDate, setInsiderDate] = useState(new Date().toISOString().split('T')[0]);
+    const [insiderDate, setInsiderDate] = useState(istToday());
     const [grmAvailableItems, setGrmAvailableItems] = useState<any[]>([]);
     const [grmProcessedItems, setGrmProcessedItems] = useState<any[]>([]);
     const [insiderLoading, setInsiderLoading] = useState(false);
@@ -333,7 +334,7 @@
       if (mainTab === 'summary') {
         let monthStr;
         if (useDateRange && dateRange?.from) {
-          const startDateStr = dateRange.from.toISOString().split('T')[0];
+          const startDateStr = localDateStr(dateRange.from);
           monthStr = startDateStr.slice(0, 7);
         } else {
           const monthParam = selectedMonthOnly === 0 ? 'all' : selectedMonthOnly.toString().padStart(2, '0');
@@ -352,7 +353,7 @@
 
     // Reset month to current when leaving Returns Summary page
     useEffect(() => {
-      const currentMonth = new Date().toISOString().slice(0, 7);
+      const currentMonth = istMonth();
       return () => {
         setCustomMonth(currentMonth);
       };

@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ShoppingCart, Plus, Minus, Check, Sparkles, Percent, AlertCircle, Search, Package, Menu, X, ArrowLeft, Clock, Calendar as CalendarIcon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiClient } from "@/lib/apiClient";
+import { istToday } from "@/lib/businessDates";
 
 const iconMap = {
   cake: () => <span>🎂</span>,
@@ -56,7 +57,7 @@ export function AddSalesPage({ onBack }: EditSalesPageProps) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    istToday()
   );
   const [selectedTime, setSelectedTime] = useState<string>(
     new Date().toTimeString().slice(0, 5)
@@ -125,7 +126,7 @@ export function AddSalesPage({ onBack }: EditSalesPageProps) {
   ];
 
   // Get max date (today)
-  const maxDate = new Date().toISOString().split('T')[0];
+  const maxDate = istToday();
 
   const fetchProducts = useCallback(async (date: string) => {
     try {

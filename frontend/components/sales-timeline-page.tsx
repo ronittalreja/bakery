@@ -14,6 +14,7 @@ import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatTime } from "@/lib/dateUtils";
 import { useSaleContext } from "@/contexts/SaleContext";
+import { istToday } from "@/lib/businessDates";
 
 interface SaleTransaction {
   id: string;
@@ -185,7 +186,7 @@ setCrdrStatus(null);          // NEW
 
   // Reset date to today when leaving this page (admin view convenience)
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = istToday();
     return () => {
       setSelectedDate(today);
     };

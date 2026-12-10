@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { CreditCard, Calendar, Search, Eye, FileText, ArrowLeft, AlertCircle } from "lucide-react";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { istMonth } from "@/lib/businessDates";
 
 interface CreditNoteItem {
   itemCode: string;
@@ -241,7 +242,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="h-9 w-[160px] bg-white border-slate-300 focus:border-slate-500"
-              max={new Date().toISOString().slice(0, 7)}
+              max={istMonth()}
               placeholder="All Months"
             />
           </div>

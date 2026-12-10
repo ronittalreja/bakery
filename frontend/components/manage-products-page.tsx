@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDate } from "@/lib/dateUtils";
+import { istToday, istDateString } from "@/lib/businessDates";
 
 interface Product {
   id: string;
@@ -356,9 +357,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
 
   const daysUntil = (dateStr?: string | null) => {
     if (!dateStr) return null;
-    const today = new Date();
-    const d = new Date(dateStr);
-    const diff = Math.ceil((d.getTime() - new Date(today.toISOString().split('T')[0]).getTime()) / (1000 * 60 * 60 * 24));
+    const diff = Math.round((Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${istToday()}T00:00:00Z`)) / (1000 * 60 * 60 * 24));
     return diff;
   };
 
@@ -498,7 +497,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                           <TableCell>₹{(product.sale_price || 0).toLocaleString()}</TableCell>
                           <TableCell>₹{(product.invoice_price || 0).toLocaleString()}</TableCell>
                           <TableCell className="font-bold">{stock}</TableCell>
-                          <TableCell className="font-mono text-sm">{dte ? dte.toISOString().split("T")[0] : "-"}</TableCell>
+                          <TableCell className="font-mono text-sm">{product.next_expiry ? istDateString(product.next_expiry) : "-"}</TableCell>
                           <TableCell>{
                             product.shelf_life_days != null
                               ? `${product.shelf_life_days} days`

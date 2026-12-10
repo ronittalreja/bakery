@@ -119,52 +119,34 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
     }
   };
 
+  // Convert a stored event_date (ISO timestamp or YYYY-MM-DD) to a YYYY-MM-DD
+  // key in IST so it matches the calendar date strings
+  const toDateKey = (value: string) => {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return (value || '').slice(0, 10);
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(d);
+  };
+
   const updateEventDates = async (eventId: number, dates: string[]) => {
     try {
       const token = localStorage.getItem('token');
-      // Delete existing events with same name, year, and store_id for that year only
-      const eventToUpdate = events.find(e => e.id === eventId);
-      if (eventToUpdate) {
-        // Delete events with same name, year, and store_id for the specific year only
-        for (const event of events) {
-          if (event.event_name === eventToUpdate.event_name && 
-              event.year === eventToUpdate.year && 
-              event.store_id === eventToUpdate.store_id) {
-            await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/${event.id}`, {
-              method: 'DELETE',
-              headers: { Authorization: `Bearer ${token}` }
-            });
-          }
-        }
-        
-        // Create new events for selected dates for that year only
-        for (const date of dates) {
-          const dateObj = new Date(date);
-          const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-          const day = String(dateObj.getDate()).padStart(2, '0');
-          const year = eventToUpdate.year; // Use the year of the event being edited
-          const eventDate = `${year}-${month}-${day}`;
-          
-          const eventData = {
-            event_name: eventToUpdate.event_name,
-            event_type: eventToUpdate.event_type,
-            event_date: eventDate,
-            year: year,
-            description: eventToUpdate.description || `${eventToUpdate.event_name} event`,
-            status: eventToUpdate.status || 'approved'
-          };
-
-          await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(eventData)
-          });
-        }
+      // Backend endpoint deletes all rows for this event name+year+store and
+      // re-inserts the selected dates - scoped to this year only
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/${eventId}/dates`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ dates })
+      });
+      const data = await response.json();
+      if (!data.success) {
+        console.error('Error updating event dates:', data.error);
       }
-      
+
       setEditingEvent(null);
       setSelectedDates([]);
       fetchEvents();
@@ -298,11 +280,13 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
       const dates = [];
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       for (let day = 1; day <= daysInMonth; day++) {
-        const date = new Date(year, month, day);
+        // Build the date string from local components - toISOString() would
+        // shift the date back one day in IST (local midnight = 18:30 UTC prev day)
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         dates.push({
-          date: date.toISOString().split('T')[0],
-          day: date.getDate(),
-          month: date.toLocaleString('default', { month: 'short' })
+          date: dateStr,
+          day: day,
+          month: new Date(year, month, day).toLocaleString('default', { month: 'short' })
         });
       }
       months.push({ monthName: new Date(year, month).toLocaleString('default', { month: 'long' }), dates });
@@ -344,7 +328,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   };
 
   return (
@@ -695,7 +679,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
                           variant="outline"
                           onClick={() => {
                             setEditingEvent(group);
-                            setSelectedDates(group.dates);
+                            setSelectedDates(group.dates.map(toDateKey));
                           }}
                         >
                           <Edit className="h-4 w-4" />

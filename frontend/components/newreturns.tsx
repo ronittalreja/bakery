@@ -14,6 +14,7 @@ import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate, formatDate } from "@/lib/dateUtils";
 import { useAuth } from "@/hooks/use-auth";
+import { istMonth } from "@/lib/businessDates";
 
 interface StockItem {
   id: string;
@@ -93,7 +94,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
   const [pendingGvn, setPendingGvn] = useState<any[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingError, setPendingError] = useState("");
-  const [pendingMonth, setPendingMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
+  const [pendingMonth, setPendingMonth] = useState(istMonth()); // YYYY-MM format
 
   const fetchStock = useCallback(async () => {
     // fetchStock implementation will be added here
@@ -1380,7 +1381,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setPendingMonth(new Date().toISOString().slice(0, 7))}
+            onClick={() => setPendingMonth(istMonth())}
             className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
           >
             Current Month

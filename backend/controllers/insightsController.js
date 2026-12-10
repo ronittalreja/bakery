@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
+const { istDateString } = require('../utils/businessDates');
 
 const router = express.Router();
 
@@ -31,8 +32,7 @@ const getMonthlyInsights = async (req, res) => {
         const demoExpenses = getDemoData('expenses');
         
         const filteredSales = demoSales.filter(sale => {
-          const saleYear = new Date(sale.sale_date).getFullYear().toString();
-          return saleYear === year;
+          return (istDateString(sale.sale_date) || '').slice(0, 4) === year;
         });
         
         const totalSales = filteredSales.reduce((sum, sale) => sum + sale.total_amount, 0);

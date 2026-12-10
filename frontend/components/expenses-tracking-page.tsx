@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { Receipt, Plus, Edit, Trash2, Check, Filter, Calendar, TrendingDown, DollarSign, ChevronDown } from "lucide-react";
 import { formatDate } from "@/lib/dateUtils";
+import { istToday } from "@/lib/businessDates";
 
 interface Expense {
   id: string;
@@ -218,7 +219,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
 
   const openAddDialog = () => {
     resetForm();
-    setFormData({ ...formData, date: new Date().toISOString().split("T")[0] });
+    setFormData({ ...formData, date: istToday() });
     setIsDialogOpen(true);
   };
 

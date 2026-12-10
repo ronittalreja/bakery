@@ -1,13 +1,14 @@
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
 const { demoData } = require('../middleware/demoMode');
+const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
 
 const getStock = async (req, res) => {
   try {
     const { date, store_id: queryStoreId } = req.query;
     const storeId = queryStoreId || req.store_id || req.user?.store_id;
-    const targetDate = date ? new Date(date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const targetDate = date ? istDateString(date) : istToday();
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -116,7 +117,7 @@ const updateStockQuantity = async (req, res) => {
     if (expiryDate) {
       updateFields.push('expiry_date = ?');
       // Convert datetime string to date format (YYYY-MM-DD)
-      const formattedDate = new Date(expiryDate).toISOString().split('T')[0];
+      const formattedDate = istDateString(expiryDate);
       updateValues.push(formattedDate);
     }
     
@@ -228,9 +229,8 @@ const addStockBatch = async (req, res) => {
 
     // Calculate expiry date based on shelf life
     if (productData.shelf_life_days && productData.shelf_life_days > 0) {
-      const invoiceDateObj = new Date(invoiceDate);
-      invoiceDateObj.setDate(invoiceDateObj.getDate() + productData.shelf_life_days);
-      expiryDate = invoiceDateObj.toISOString().split('T')[0];
+      const invoiceDateStr = istDateString(invoiceDate);
+      expiryDate = invoiceDateStr ? addDaysIST(invoiceDateStr, productData.shelf_life_days) : null;
     }
 
     // Create stock batch

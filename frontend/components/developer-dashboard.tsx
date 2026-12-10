@@ -39,6 +39,7 @@ import { AddSalesPage } from "@/components/edit-sales-page";
 import { MLGroupsPage } from "@/components/ml-groups-page";
 import { ManageEventsPage } from "@/components/manage-events-page";
 import { ManageStoresPage } from "@/components/manage-stores-page";
+import { istMonth } from "@/lib/businessDates";
 
 type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "credit-notes" | "credit-note-details" | "developer" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores";
 
@@ -52,7 +53,7 @@ export function DeveloperDashboard({ onSwitchToUser }: DeveloperDashboardProps) 
   const { selectedDate, isToday, isDayEnded } = useDateContext();
   const [currentPage, setCurrentPage] = usePersistedState<StaffPage>('developer_current_page', "dashboard");
   const [selectedCreditNoteId, setSelectedCreditNoteId] = useState<number | null>(null);
-  const [selectedCreditNoteMonth, setSelectedCreditNoteMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [selectedCreditNoteMonth, setSelectedCreditNoteMonth] = useState<string>(istMonth());
 
 
   const dashboardItems = [

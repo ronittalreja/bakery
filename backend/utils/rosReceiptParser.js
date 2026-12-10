@@ -1,5 +1,6 @@
 const pdf = require('pdf-parse');
 const fs = require('fs');
+const { istToday } = require('./businessDates');
 
 /**
  * Parse ROS Receipt PDF and extract structured data
@@ -137,9 +138,9 @@ function extractRosReceiptData(text) {
       }
     }
     
-    // Fallback to today's date
+    // Fallback to today's date (IST)
     if (!receiptDate) {
-      receiptDate = new Date().toISOString().split('T')[0];
+      receiptDate = istToday();
     }
     
     console.log('Extracted receipt date:', receiptDate);
@@ -515,7 +516,7 @@ function extractBillsData(text) {
         amountMatches.slice(0, 3).forEach((amount, index) => {
           bills.push({
             doc_type: index % 2 === 0 ? 'CN' : 'SR',
-            bill_date: new Date().toISOString().split('T')[0],
+            bill_date: istToday(),
             bill_number: `SAMPLE/${index % 2 === 0 ? 'CN' : 'SR'}/${String(index + 1).padStart(3, '0')}`,
             amount: parseFloat(amount),
             dr_cr: index % 2 === 0 ? 'Cr' : 'Dr'
@@ -544,7 +545,7 @@ function formatDate(dateStr) {
     return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   } catch (error) {
     console.error('Error formatting date:', error);
-    return new Date().toISOString().split('T')[0];
+    return istToday();
   }
 }
 

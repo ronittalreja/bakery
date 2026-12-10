@@ -1,4 +1,5 @@
 // File: backend/middleware/demoMode.js
+const { istDateString, istDateTimeString } = require('../utils/businessDates');
 
 // Demo data - mock data for demo mode
 const demoData = {
@@ -516,10 +517,10 @@ const generateDemoSales = () => {
   for (let i = 0; i < 30; i++) {
     const saleDate = new Date(today);
     saleDate.setDate(saleDate.getDate() - i);
-    const saleDateTime = saleDate.toISOString().slice(0, 16).replace('T', ' ');
+    const saleDateTime = istDateTimeString(saleDate).slice(0, 16);
     
     // Generate varying number of transactions per day (more on weekends)
-    const dayOfWeek = saleDate.getDay();
+    const dayOfWeek = new Date(`${istDateString(saleDate)}T00:00:00Z`).getUTCDay();
     const numTransactions = (dayOfWeek === 0 || dayOfWeek === 6) ? 
       Math.floor(Math.random() * 8) + 5 : // 5-12 transactions on weekends
       Math.floor(Math.random() * 5) + 2;  // 2-6 transactions on weekdays

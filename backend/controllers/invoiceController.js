@@ -9,6 +9,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
+const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
 // Parse multiple invoices from a single PDF
 const parseMultipleInvoices = async (req, res) => {
@@ -236,8 +237,7 @@ const uploadInvoice = async (req, res) => {
     if (isNaN(invoiceDate.getTime())) {
       return res.status(400).json({ success: false, error: 'Invalid invoice date' });
     }
-    const today = new Date(req.body.invoiceDate || new Date());
-    const isToday = invoiceDate.toDateString() === today.toDateString();
+    const isToday = istDateString(invoiceDate) === istDateString(req.body.invoiceDate || new Date());
     const isCorrectStore = parsedData.store === 'YOUR_STORE_NAME'; // Replace with actual store name
     const isValid = isToday && isCorrectStore;
 
@@ -306,10 +306,10 @@ const uploadInvoice = async (req, res) => {
 
       // Determine if this is a historical invoice (more than 30 days old or before 2024)
       const invoiceDate = new Date(parsedData.invoiceDate);
-      const today = new Date();
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(today.getDate() - 30);
-      const isHistorical = invoiceDate < thirtyDaysAgo || invoiceDate.getFullYear() < 2024;
+      const today = new Date(`${istToday()}T00:00:00Z`);
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setUTCDate(today.getUTCDate() - 30);
+      const isHistorical = invoiceDate < thirtyDaysAgo || (istDateString(invoiceDate) || '').slice(0, 4) < '2024';
       
       console.log(`Invoice date: ${parsedData.invoiceDate}, Is historical: ${isHistorical}`);
 
@@ -385,14 +385,10 @@ const uploadInvoice = async (req, res) => {
         // Compute expiry using product shelf_life_days (0 means no expiry)
         const [[productRow]] = await connection.execute('SELECT shelf_life_days FROM products WHERE id = ?', [productId]);
         const shelfLifeDays = productRow ? Number(productRow.shelf_life_days ?? 0) : 0;
-        const invDate = new Date(parsedData.invoiceDate);
-        let expiryDateStr;
-        if (!shelfLifeDays) {
-          expiryDateStr = '2099-12-31';
-        } else {
-          const exp = new Date(invDate);
-          exp.setDate(exp.getDate() + shelfLifeDays);
-          expiryDateStr = exp.toISOString().split('T')[0];
+        const invDateStr = istDateString(parsedData.invoiceDate);
+        let expiryDateStr = '2099-12-31';
+        if (shelfLifeDays && invDateStr) {
+          expiryDateStr = addDaysIST(invDateStr, shelfLifeDays);
         }
 
         // Always store the invoice prices in stock batches (historical or current)
@@ -666,8 +662,7 @@ const getInvoicesByMonth = async (req, res) => {
       if (req.isDemo) {
         const demoInvoices = getDemoData('invoices');
         const filteredInvoices = demoInvoices.filter(invoice => {
-          const invoiceDate = new Date(invoice.invoice_date);
-          return invoiceDate.getFullYear().toString() === yearToUse;
+          return (istDateString(invoice.invoice_date) || '').slice(0, 4) === yearToUse;
         });
         
         return res.json({ 
@@ -697,8 +692,8 @@ const getInvoicesByMonth = async (req, res) => {
     if (req.isDemo) {
       const demoInvoices = getDemoData('invoices');
       const filteredInvoices = demoInvoices.filter(invoice => {
-        const invoiceDate = new Date(invoice.invoice_date);
-        return invoiceDate.getMonth() + 1 === parseInt(month) && invoiceDate.getFullYear() === parseInt(year);
+        const invDateStr = istDateString(invoice.invoice_date) || '';
+        return invDateStr.slice(5, 7) === String(parseInt(month)).padStart(2, '0') && invDateStr.slice(0, 4) === year;
       });
       
       return res.json({ 

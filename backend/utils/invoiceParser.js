@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const pdf = require('pdf-parse');
+const { istDateString, istToday } = require('./businessDates');
 
 class InvoiceParser {
   constructor() {
@@ -518,9 +519,7 @@ class InvoiceParser {
    */
   isToday(dateStr) {
     if (!dateStr) return false;
-    const today = new Date();
-    const invoiceDate = new Date(dateStr);
-    return invoiceDate.toDateString() === today.toDateString();
+    return istDateString(dateStr) === istToday();
   }
 
   /**

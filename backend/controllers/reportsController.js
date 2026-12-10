@@ -3,6 +3,7 @@ const Return = require('../models/Return');
 const Damage = require('../models/Damage');
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
+const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
 const getSalesReport = async (req, res) => {
   try {
@@ -177,7 +178,7 @@ const getStockReport = async (req, res) => {
       sale_price: Number(row.sale_price),
       stock_value: Number((row.available_quantity * row.invoice_price).toFixed(2)),
       is_low_stock: Number(row.available_quantity) <= Number(lowStockThreshold),
-      is_expired: new Date(row.expiry_date) < new Date()
+      is_expired: (istDateString(row.expiry_date) || '9999-12-31') < istToday()
     }));
 
     const summary = stockData.reduce((acc, item) => ({
@@ -211,9 +212,7 @@ const getExpiredStockReport = async (req, res) => {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
 
-    const targetDate = new Date();
-    targetDate.setDate(targetDate.getDate() + parseInt(days));
-    const targetDateStr = targetDate.toISOString().split('T')[0];
+    const targetDateStr = addDaysIST(istToday(), parseInt(days));
     
     const query = `
       SELECT 

@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Package, Plus, Edit, Trash2, Check, AlertTriangle, Search, X } from "lucide-react";
 import { formatDate } from "@/lib/dateUtils";
+import { istToday, addDays } from "@/lib/businessDates";
 
 interface StockItem {
   id: string;
@@ -149,7 +150,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
           throw new Error("No authentication token found");
         }
         // Fetch batch-level stock for admin edits
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${new Date().toISOString().split('T')[0]}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${istToday()}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
@@ -182,7 +183,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
             mrp: Number(row.sale_price || 0),
             expiryDate: row.expiry_date || undefined,
             batchNumber: row.invoice_reference || undefined,
-            addedDate: row.invoice_date || new Date().toISOString().split('T')[0],
+            addedDate: row.invoice_date || istToday(),
             invoiceDate: row.invoice_date || undefined,
           }));
           setStockItems(mapped);
@@ -229,7 +230,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
       mrp: product.sale_price.toString(),
       expiryDate: "",
       batchNumber: "",
-      invoiceDate: new Date().toISOString().split('T')[0],
+      invoiceDate: istToday(),
     });
     setIsProductSelectionOpen(false);
     setIsDialogOpen(true);
@@ -237,9 +238,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
 
   const calculateExpiryDate = (invoiceDate: string, shelfLifeDays: number | null) => {
     if (!shelfLifeDays || shelfLifeDays <= 0) return "";
-    const invoiceDateObj = new Date(invoiceDate);
-    invoiceDateObj.setDate(invoiceDateObj.getDate() + shelfLifeDays);
-    return invoiceDateObj.toISOString().split('T')[0];
+    return addDays(invoiceDate, shelfLifeDays);
   };
 
   const openEditDialog = (item: StockItem) => {
@@ -304,7 +303,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
           throw new Error("Please select a product");
         }
 
-        const invoiceDate = formData.invoiceDate || new Date().toISOString().split('T')[0];
+        const invoiceDate = formData.invoiceDate || istToday();
         const expiryDate = calculateExpiryDate(invoiceDate, selectedProduct.shelf_life_days ?? null);
 
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock/add-batch`, {
@@ -337,7 +336,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
       await new Promise((r) => setTimeout(r, 200));
       const token2 = getAuthToken();
       if (token2) {
-        const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${new Date().toISOString().split('T')[0]}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
+        const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${istToday()}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
           headers: { Authorization: `Bearer ${token2}` },
         });
         const refData = await ref.json();
@@ -352,7 +351,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
           mrp: Number(row.sale_price || 0),
           expiryDate: row.expiry_date || undefined,
           batchNumber: row.invoice_reference || undefined,
-          addedDate: row.invoice_date || new Date().toISOString().split('T')[0],
+          addedDate: row.invoice_date || istToday(),
           invoiceDate: row.invoice_date || undefined,
         })) : [];
         setStockItems(mapped);
@@ -400,7 +399,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
       }
       
       // Refetch stock data
-      const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${new Date().toISOString().split('T')[0]}&t=${Date.now()}`, {
+      const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${istToday()}&t=${Date.now()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const refData = await ref.json();
@@ -415,7 +414,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
         mrp: Number(row.sale_price || 0),
         expiryDate: row.expiry_date || undefined,
         batchNumber: row.invoice_reference || undefined,
-        addedDate: row.invoice_date || new Date().toISOString().split('T')[0],
+        addedDate: row.invoice_date || istToday(),
         invoiceDate: row.invoice_date || undefined,
       })) : [];
       setStockItems(mapped);
@@ -878,7 +877,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
                       }}
                     required
                     disabled={isLoading}
-                      max={new Date().toISOString().split('T')[0]}
+                      max={istToday()}
                       className="bg-white border-slate-300 focus:border-slate-500"
                   />
                 </div>

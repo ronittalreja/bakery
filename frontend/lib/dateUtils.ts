@@ -1,31 +1,49 @@
 /**
  * Utility functions for consistent date formatting across the application
+ * All business dates are IST (Asia/Kolkata).
  */
 
+import { istDateString } from "./businessDates";
+
+const IST = 'Asia/Kolkata';
+
+const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
+  timeZone: IST, day: '2-digit', month: '2-digit', year: 'numeric'
+});
+
+const time24 = new Intl.DateTimeFormat('en-GB', {
+  timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false
+});
+
+const timeOnly = new Intl.DateTimeFormat('en-US', {
+  timeZone: IST, hour: 'numeric', minute: '2-digit', hour12: true
+});
+
 /**
- * Format a date to DD/MM/YYYY format
+ * Format a date to DD/MM/YYYY format (IST)
  * @param date - Date object, date string, or timestamp
  * @returns Formatted date string in DD/MM/YYYY format
  */
 export const formatDate = (date: Date | string | number): string => {
   try {
+    // 'YYYY-MM-DD' strings are already business dates - format directly
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const [y, m, d] = date.split('-');
+      return `${d}/${m}/${y}`;
+    }
     const dateObj = new Date(date);
     if (isNaN(dateObj.getTime())) {
       return '-';
     }
-    
-    const day = dateObj.getDate().toString().padStart(2, '0');
-    const month = (dateObj.getMonth() + 1).toString().padStart(2, '0');
-    const year = dateObj.getFullYear();
-    
-    return `${day}/${month}/${year}`;
+    // en-GB gives DD/MM/YYYY
+    return dayMonthYear.format(dateObj);
   } catch (error) {
     return '-';
   }
 };
 
 /**
- * Format a date to DD/MM/YYYY HH:MM format for timestamps
+ * Format a date to DD/MM/YYYY HH:MM format for timestamps (IST)
  * @param date - Date object, date string, or timestamp
  * @returns Formatted date string in DD/MM/YYYY HH:MM format
  */
@@ -35,43 +53,37 @@ export const formatDateTime = (date: Date | string | number): string => {
     if (isNaN(dateObj.getTime())) {
       return '-';
     }
-    
-    const day = dateObj.getDate().toString().padStart(2, '0');
-    const month = (dateObj.getMonth() + 1).toString().padStart(2, '0');
-    const year = dateObj.getFullYear();
-    const hours = dateObj.getHours().toString().padStart(2, '0');
-    const minutes = dateObj.getMinutes().toString().padStart(2, '0');
-    
-    return `${day}/${month}/${year} ${hours}:${minutes}`;
+    // DD/MM/YYYY HH:MM in IST
+    const t = time24.format(dateObj).replace('24:', '00:');
+    return `${dayMonthYear.format(dateObj)} ${t}`;
   } catch (error) {
     return '-';
   }
 };
 
 /**
- * Format a date to DD/MM/YYYY format for display in cards and headers
+ * Format a date to DD/MM/YYYY format for display in cards and headers (IST)
  * @param date - Date object, date string, or timestamp
  * @returns Formatted date string in DD/MM/YYYY format
  */
 export const formatDisplayDate = (date: Date | string | number): string => {
   try {
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const [y, m, d] = date.split('-');
+      return `${d}/${m}/${y}`;
+    }
     const dateObj = new Date(date);
     if (isNaN(dateObj.getTime())) {
       return 'Invalid Date';
     }
-    
-    const day = dateObj.getDate().toString().padStart(2, '0');
-    const month = (dateObj.getMonth() + 1).toString().padStart(2, '0');
-    const year = dateObj.getFullYear();
-    
-    return `${day}/${month}/${year}`;
+    return dayMonthYear.format(dateObj);
   } catch (error) {
     return 'Invalid Date';
   }
 };
 
 /**
- * Format time to 12-hour format (HH:MM AM/PM)
+ * Format time to 12-hour format (HH:MM AM/PM) in IST
  * @param date - Date object, date string, or timestamp
  * @returns Formatted time string in 12-hour format
  */
@@ -81,14 +93,11 @@ export const formatTime = (date: Date | string | number): string => {
     if (isNaN(dateObj.getTime())) {
       return '-';
     }
-    
-    const hours = dateObj.getHours();
-    const minutes = dateObj.getMinutes().toString().padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    const displayHours = hours % 12 || 12; // Convert 0 to 12 for 12 AM
-    
-    return `${displayHours}:${minutes} ${ampm}`;
+    return timeOnly.format(dateObj);
   } catch (error) {
     return '-';
   }
 };
+
+// Re-export for convenience
+export { istDateString };

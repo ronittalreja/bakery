@@ -122,6 +122,9 @@ app.use("/api/birthdays", birthdayRoutes);
 // setInterval(dailySyncJob, 24 * 60 * 60 * 1000); // Run every 24 hours
 // dailySyncJob(); // Run once on startup
 
+// Fixed events roll-forward - every Oct 31 creates next year's fixed event dates
+require('./jobs/rollForwardFixedEvents').start();
+
 // Migration endpoint
 app.post('/api/migrate', async (req, res) => {
   try {

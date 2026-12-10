@@ -4,6 +4,7 @@ const returnsController = require('./returnsController');
 const db = require('../config/database');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
 const { getDemoData } = require('../middleware/demoMode');
+const { istDateString, istToday } = require('../utils/businessDates');
 
 // Middleware for file upload using Cloudinary
 const uploadMiddleware = creditNoteUpload.single('file');
@@ -710,7 +711,7 @@ const getCreditNoteHistory = async (req, res) => {
     const { date } = req.query;
     
     const reqObj = {
-      query: { date: date || new Date().toISOString().split('T')[0] }
+      query: { date: date || istToday() }
     };
     
     const resData = await returnsController.getProcessedReturnsForCreditNote(reqObj, res);
@@ -773,7 +774,7 @@ const getMissingReturnDates = async (req, res) => {
     const [creditNoteDates] = await db.execute(query, params);
     
     const creditNoteDateSet = new Set(
-      creditNoteDates.map(d => d.return_date.toISOString().split('T')[0])
+      creditNoteDates.map(d => istDateString(d.return_date))
     );
     
     // Generate all calendar dates for the month
@@ -888,7 +889,7 @@ const getAllCreditNotes = async (req, res) => {
       if (month.includes('-all')) {
         yearToUse = month.split('-')[0];
       } else {
-        yearToUse = new Date().getFullYear().toString();
+        yearToUse = istToday().slice(0, 4);
       }
       
       if (!yearToUse || !/^\d{4}$/.test(yearToUse)) {
@@ -902,8 +903,7 @@ const getAllCreditNotes = async (req, res) => {
       if (req.isDemo) {
         const demoCreditNotes = getDemoData('creditNotes');
         const filteredCreditNotes = demoCreditNotes.filter(cn => {
-          const cnDate = new Date(cn.date || cn.return_date);
-          return cnDate.getFullYear().toString() === yearToUse;
+          return (istDateString(cn.date || cn.return_date) || '').slice(0, 4) === yearToUse;
         });
         
         const transformedCreditNotes = filteredCreditNotes.map(cn => ({

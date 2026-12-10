@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
 import { usePersistedState } from "@/hooks/use-persisted-state"
 import { formatTime } from "@/lib/dateUtils"
+import { istToday } from "@/lib/businessDates";
 
 interface SaleTransaction {
   id: string
@@ -167,7 +168,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
   // Reset admin date back to today when leaving this page
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0]
+    const today = istToday()
     return () => {
       setSelectedDate(today)
       setAdminMainDate(today)

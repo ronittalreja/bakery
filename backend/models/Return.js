@@ -1,5 +1,6 @@
 // File: backend/models/Return.js
 const db = require('../config/database');
+const { addDays: addDaysIST } = require('../utils/businessDates');
 
 class Return {
   static async createGrmReturn(data, connection = db) {
@@ -51,9 +52,7 @@ class Return {
 
   static async getGrmReturns(targetDate, storeId = null, connection = db) {
     try {
-      const yesterday = new Date(targetDate);
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split('T')[0];
+      const yesterdayStr = addDaysIST(targetDate, -1);
 
       let query = `
         SELECT r.*, p.name, p.item_code, p.invoice_price

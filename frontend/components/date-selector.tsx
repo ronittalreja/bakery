@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { CalendarIcon } from "lucide-react"
 import { formatDisplayDate } from "@/lib/dateUtils"
 import { cn } from "@/lib/utils"
+import { localDateStr } from "@/lib/businessDates";
 
 interface DateSelectorProps {
   selectedDate: string
@@ -19,7 +20,7 @@ export function DateSelector({ selectedDate, onDateChange, disabled }: DateSelec
 
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
-      onDateChange(date.toISOString().split("T")[0])
+      onDateChange(localDateStr(date))
       setOpen(false)
     }
   }

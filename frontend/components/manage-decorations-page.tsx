@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sparkles, Plus, Edit, Trash2, Check, ArrowLeft, AlertTriangle, Package, RefreshCw, History, Calendar } from "lucide-react";
+import { istMonth } from "@/lib/businessDates";
 
 interface Decoration {
   id: string;
@@ -73,7 +74,7 @@ export function ManageDecorationsPage({ onBack, storeId }: ManageDecorationsPage
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "history">("inventory");
   const [stockHistory, setStockHistory] = useState<StockHistoryEntry[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
+  const [selectedMonth, setSelectedMonth] = useState(istMonth()); // YYYY-MM format
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   const categories = [

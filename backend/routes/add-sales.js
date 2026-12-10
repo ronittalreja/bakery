@@ -5,6 +5,7 @@ const StockBatch = require('../models/StockBatch');
 const Sale = require('../models/Sale');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
+const { istDateString } = require('../utils/businessDates');
 
 // Get available stock for add sales (excluding already sold items, including GRM processed items)
 router.get('/available-stock', async (req, res) => {
@@ -24,7 +25,7 @@ router.get('/available-stock', async (req, res) => {
       // Calculate sold quantities from demo sales for the date
       const soldMap = new Map();
       demoSales.forEach(sale => {
-        const saleDate = new Date(sale.sale_date).toISOString().split('T')[0];
+        const saleDate = istDateString(sale.sale_date);
         if (saleDate === date) {
           sale.items.forEach(item => {
             const key = `${item.item_id}-${item.batch_id}`;

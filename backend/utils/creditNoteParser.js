@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const pdf = require('pdf-parse');
+const { istToday } = require('./businessDates');
 
 class CreditNoteParser {
   constructor() {
@@ -409,12 +410,8 @@ class CreditNoteParser {
       }
     }
     console.log('❌ No date found in credit note, using today as fallback');
-    // Fallback to today's date if no date found
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    // Fallback to today's date (IST) if no date found
+    return istToday();
   }
 
   /**

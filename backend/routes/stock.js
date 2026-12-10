@@ -7,6 +7,7 @@ const StockBatch = require('../models/StockBatch');
 const { v4: uuidv4 } = require('uuid');
 const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
+const { addDays: addDaysIST } = require('../utils/businessDates');
 
 router.get('/', async (req, res) => {
   try {
@@ -147,14 +148,11 @@ router.post('/add-cake', async (req, res) => {
     });
 
     const shelfLifeDays = Number(product.shelf_life_days || inferred.shelf_life_days || 0);
-    const invDate = new Date(date);
     let expiryDate;
     if (!shelfLifeDays) {
       expiryDate = '2099-12-31';
     } else {
-      const exp = new Date(invDate);
-      exp.setDate(exp.getDate() + shelfLifeDays);
-      expiryDate = exp.toISOString().split('T')[0];
+      expiryDate = addDaysIST(date, shelfLifeDays);
     }
     const batchData = {
       productId: product.id,

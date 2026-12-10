@@ -15,6 +15,7 @@ import { formatDisplayDate, formatTime } from "@/lib/dateUtils";
 import { Alert, AlertDescription } from "./ui/alert";
 import { DateRangePicker } from "./date-range-picker";
 import { DateRange } from "react-day-picker";
+import { istToday, localDateStr } from "@/lib/businessDates";
 
 interface SaleItem {
   id: string;
@@ -137,8 +138,8 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         let url;
         if (useDateRange && dateRange?.from && dateRange?.to) {
           // Use date range
-          const startDateStr = dateRange.from.toISOString().split('T')[0];
-          const endDateStr = dateRange.to.toISOString().split('T')[0];
+          const startDateStr = localDateStr(dateRange.from);
+          const endDateStr = localDateStr(dateRange.to);
           url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/range/${startDateStr}/${endDateStr}`;
         } else {
           // Use month/year selection
@@ -248,8 +249,8 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         let url;
         if (useDateRange && dateRange?.from && dateRange?.to) {
           // Use date range
-          const startDateStr = dateRange.from.toISOString().split('T')[0];
-          const endDateStr = dateRange.to.toISOString().split('T')[0];
+          const startDateStr = localDateStr(dateRange.from);
+          const endDateStr = localDateStr(dateRange.to);
           url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/summary-accurate-range/${startDateStr}/${endDateStr}`;
         } else {
           // Use month/year selection
@@ -283,7 +284,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
 
   // Reset admin date back to today when leaving Admin Sales page
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = istToday();
     return () => {
       setSelectedDate(today);
       setAdminMainDate(today);

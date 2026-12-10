@@ -46,6 +46,7 @@ import TomorrowAIPage from "@/components/tomorrow-ai-page";
 
 import { BirthdayRegistrationPage } from "@/components/birthday-registration-page";
 import { BirthdayAnniversariesPage } from "@/components/birthday-anniversaries-page";
+import { istMonth } from "@/lib/businessDates";
 
 type AdminPage =
   | "dashboard"
@@ -77,7 +78,7 @@ export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
   const { adminMainDate, setAdminMainDate, isToday } = useDateContext();
   const [currentPage, setCurrentPage] = usePersistedState<AdminPage>('dashboard_currentPage', "dashboard");
   const [selectedCreditNoteId, setSelectedCreditNoteId] = useState<number | null>(null);
-  const [selectedCreditNoteMonth, setSelectedCreditNoteMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [selectedCreditNoteMonth, setSelectedCreditNoteMonth] = useState<string>(istMonth());
 const [birthdayCount, setBirthdayCount] = useState(0);
 const [anniversaryCount, setAnniversaryCount] = useState(0);
 
@@ -320,7 +321,7 @@ useEffect(() => {
               setSelectedCreditNoteMonth(month);
               setCurrentPage("credit-note-details");
             }}
-            initialMonth={new Date().toISOString().slice(0, 7)}
+            initialMonth={istMonth()}
           />
         );
       case "credit-note-details":

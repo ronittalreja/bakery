@@ -1,6 +1,7 @@
 const db = require('../config/database');
 const { parseRosReceiptPDF, parseRosReceiptPDFFromBuffer } = require('../utils/rosReceiptParser');
 const { getDemoData } = require('../middleware/demoMode');
+const { istMonth } = require('../utils/businessDates');
 
 // Get all ROS receipts with optional month filter
 const getAllRosReceipts = async (req, res) => {
@@ -16,8 +17,7 @@ const getAllRosReceipts = async (req, res) => {
     if (req.isDemo) {
       const demoRosReceipts = getDemoData('rosReceipts');
       const filteredReceipts = month ? demoRosReceipts.filter(receipt => {
-        const receiptDate = new Date(receipt.receipt_date);
-        const monthStr = receiptDate.toISOString().slice(0, 7); // YYYY-MM
+        const monthStr = istMonth(receipt.receipt_date); // YYYY-MM
         return monthStr === month;
       }) : demoRosReceipts;
       

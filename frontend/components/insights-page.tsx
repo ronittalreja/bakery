@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
 import { DateRange } from "react-day-picker";
+import { istMonth, localDateStr } from "@/lib/businessDates";
 
 interface InsightsData {
   month: string;
@@ -48,7 +49,7 @@ interface InsightsPageProps {
 }
 
 export function InsightsPage({ onBack }: InsightsPageProps) {
-  const [selectedMonth, setSelectedMonth] = usePersistedState('insights_month', new Date().toISOString().slice(0, 7)); // YYYY-MM format
+  const [selectedMonth, setSelectedMonth] = usePersistedState('insights_month', istMonth()); // YYYY-MM format
   const [selectedYear, setSelectedYear] = usePersistedState('insights_year', new Date().getFullYear());
   const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('insights_month_only', new Date().getMonth() + 1);
   const [insights, setInsights] = useState<InsightsData | null>(null);
@@ -113,7 +114,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
         if (useDateRange && dateRange?.from && dateRange?.to) {
           // Use date range - for now, we'll use the start date's month
           // TODO: Update API to support date range for insights
-          const startDateStr = dateRange.from.toISOString().split('T')[0];
+          const startDateStr = localDateStr(dateRange.from);
           url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/insights/monthly/${startDateStr.slice(0, 7)}`;
         } else {
           // Use month/year selection

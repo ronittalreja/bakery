@@ -2,13 +2,19 @@
 // Handles event-based demand forecasting
 
 const db = require('../config/database');
+const { istDateString, istToday } = require('../utils/businessDates');
+
+// Whole days between two 'YYYY-MM-DD' strings (timezone-independent)
+function daysBetween(dateStr, todayStr) {
+  return Math.round((Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${todayStr}T00:00:00Z`)) / 86400000);
+}
 
 /**
  * Get next upcoming event
  */
 async function getNextEvent(req, res) {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = istToday();
 
     const [events] = await db.execute(`
       SELECT
@@ -29,9 +35,7 @@ async function getNextEvent(req, res) {
     }
     
     const event = events[0];
-    const eventDate = new Date(event.event_date);
-    const todayDate = new Date(today);
-    const daysToGo = Math.ceil((eventDate - todayDate) / (1000 * 60 * 60 * 24));
+    const daysToGo = daysBetween(istDateString(event.event_date), today);
     
     res.json({
       success: true,
@@ -52,7 +56,7 @@ async function getNextEvent(req, res) {
  */
 async function getUpcomingEvents(req, res) {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = istToday();
     const limit = req.query.limit ? parseInt(req.query.limit) : null;
     const safeLimit = limit !== null && !isNaN(limit) ? Math.min(Math.max(limit, 1), 500) : null;
 
@@ -68,9 +72,7 @@ async function getUpcomingEvents(req, res) {
     const [events] = await db.execute(query, [String(today)]);
 
     const eventsWithDays = events.map(event => {
-      const eventDate = new Date(event.event_date);
-      const todayDate = new Date(today);
-      const daysToGo = Math.ceil((eventDate - todayDate) / (1000 * 60 * 60 * 24));
+      const daysToGo = daysBetween(istDateString(event.event_date), today);
       return {
         ...event,
         days_to_go: daysToGo
@@ -102,7 +104,7 @@ async function getEventForecast(req, res) {
       return res.status(400).json({ success: false, error: 'eventId or eventName required' });
     }
 
-    const currentYear = new Date().getFullYear();
+    const currentYear = parseInt(istToday().slice(0, 4));
     const targetYear = year ? parseInt(year) : currentYear;
 
     // Get ALL events with same name, year, and store_id
@@ -119,7 +121,7 @@ async function getEventForecast(req, res) {
     const eventDates = allEvents.map(e => new Date(e.event_date));
     const isFixedDate = event.is_fixed_date === 1 || event.is_fixed_date === true;
 
-    console.log(`Event: ${event.event_name}, is_fixed_date: ${isFixedDate}, store_id: ${storeId}, event_dates: ${eventDates.map(d => d.toISOString().split('T')[0]).join(', ')}`);
+    console.log(`Event: ${event.event_name}, is_fixed_date: ${isFixedDate}, store_id: ${storeId}, event_dates: ${eventDates.map(d => istDateString(d)).join(', ')}`);
 
     // Calculate dynamic year window (current-1, current-2, current-3)
     const historicalYears = [targetYear - 1, targetYear - 2, targetYear - 3];
@@ -159,9 +161,12 @@ async function getEventForecast(req, res) {
       
       let dateConditions = [];
 
-      // Format a Date as YYYY-MM-DD using local components (avoids UTC day-shift)
+      // Format a Date as YYYY-MM-DD in IST (server TZ independent - event_date
+      // is stored as IST midnight which is the previous day in UTC)
       const fmtLocal = (d) =>
-        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(d);
 
       // For target year - use all selected event dates (event date only, no prior-day window)
       if (eventDates.length > 0) {
@@ -438,30 +443,51 @@ async function createEvent(req, res) {
       return res.status(400).json({ success: false, error: 'Missing required fields' });
     }
 
-    // Convert ISO date string to YYYY-MM-DD format if needed
-    const formattedDate = event_date.includes('T') ? event_date.split('T')[0] : event_date;
+    // Normalize to YYYY-MM-DD. ISO timestamps are interpreted in IST (business tz)
+    // so '2026-12-21T18:30:00.000Z' (IST midnight Dec 22) becomes '2026-12-22'.
+    const toDateKey = (v) => {
+      const s = (v || '').toString();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (isNaN(d)) return null;
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(d);
+    };
+
+    const formattedDate = toDateKey(event_date);
+    if (!formattedDate) {
+      return res.status(400).json({ success: false, error: 'Invalid event_date' });
+    }
 
     const storeId = req.user?.store_id || 1;
     const isFixed = event_type === 'fixed';
 
     // For fixed events, create entries for multiple years
     if (isFixed) {
-      // Extract month and day from the provided date
-      const dateObj = new Date(formattedDate);
-      const month = dateObj.getMonth() + 1; // 1-12
-      const day = dateObj.getDate();
+      // Extract month and day directly from the normalized date string
+      const [m, d] = formattedDate.split('-').slice(1).map(Number);
 
-      // Create events for current year and next 10 years (to cover all foreseeable years)
-      const startYear = parseInt(year);
+      // Cover all previous years (sales data starts 2023) through next year.
+      // A cron job (jobs/rollForwardFixedEvents.js) rolls this forward every Oct 31.
+      const currentYear = parseInt(istToday().slice(0, 4));
+      const startYear = 2023;
+      const endYear = Math.max(currentYear + 1, parseInt(year) || 0);
       const yearsToCreate = [];
-      for (let i = 0; i <= 10; i++) {
-        yearsToCreate.push(startYear + i);
+      for (let y = startYear; y <= endYear; y++) {
+        yearsToCreate.push(y);
       }
 
       const insertedIds = [];
       for (const targetYear of yearsToCreate) {
-        // Format the date for this year (YYYY-MM-DD)
-        const yearDate = `${targetYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const yearDate = `${targetYear}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+        // Idempotent: replace any existing row for the same name+store+year+month+day
+        await db.execute(`
+          DELETE FROM tomorrow_ai_events
+          WHERE event_name = ? AND store_id = ? AND year = ?
+            AND MONTH(event_date) = ? AND DAY(event_date) = ?
+        `, [event_name, storeId, targetYear, m, d]);
 
         const [result] = await db.execute(`
           INSERT INTO tomorrow_ai_events (event_name, event_type, event_date, year, description, status, is_fixed_date, store_id)
@@ -473,7 +499,12 @@ async function createEvent(req, res) {
 
       res.json({ success: true, data: { ids: insertedIds, years: yearsToCreate } });
     } else {
-      // For non-fixed events, create single event for the specified year
+      // For non-fixed events, create single event for the specified year (idempotent per date)
+      await db.execute(`
+        DELETE FROM tomorrow_ai_events
+        WHERE event_name = ? AND store_id = ? AND year = ? AND DATE(event_date) = ?
+      `, [event_name, storeId, parseInt(year), formattedDate]);
+
       const [result] = await db.execute(`
         INSERT INTO tomorrow_ai_events (event_name, event_type, event_date, year, description, status, is_fixed_date, store_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -551,15 +582,24 @@ async function updateEventDates(req, res) {
       WHERE event_name = ? AND year = ? AND store_id = ?
     `, [event.event_name, event.year, event.store_id]);
 
-    // Create new events for each selected date
+    // Create new events for each selected date (normalize to YYYY-MM-DD, IST for ISO input)
     for (const date of dates) {
-      // Convert ISO date string to YYYY-MM-DD format if needed
-      const formattedDate = date.includes('T') ? date.split('T')[0] : date;
-      
+      const s = (date || '').toString();
+      let formattedDate;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        formattedDate = s;
+      } else {
+        const d = new Date(s);
+        if (isNaN(d)) continue;
+        formattedDate = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(d);
+      }
+
       await db.execute(`
         INSERT INTO tomorrow_ai_events (event_name, event_type, event_date, year, description, status, is_fixed_date, store_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `, [event.event_name, event.event_type, formattedDate, event.year, event.description, event.status, false, event.store_id]);
+      `, [event.event_name, event.event_type, formattedDate, event.year, event.description, event.status, event.is_fixed_date, event.store_id]);
     }
 
     res.json({ success: true, message: 'Event dates updated' });
