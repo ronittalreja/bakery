@@ -80,6 +80,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const [activeTab, setActiveTab] = usePersistedState<'invoices' | 'credit-notes' | 'ros-receipts'>('payments_active_tab', 'invoices');
   const [invoicesSubTab, setInvoicesSubTab] = usePersistedState<'invoices' | 'others'>('payments_invoices_subtab', 'invoices');
   const [creditNotesSubTab, setCreditNotesSubTab] = usePersistedState<'credit-notes' | 'others'>('payments_credit_notes_subtab', 'credit-notes');
+  const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('payments_cn_type_filter', 'ALL');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
   const [rosReceipts, setRosReceipts] = useState<RosReceipt[]>([]);
@@ -451,6 +452,16 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     }
   };
 
+  // Credit note numbers look like "MU2627/CN/64769" / "MU2627/AC/10375" / "MU2627/EC/12345"
+  const getCreditNoteType = (creditNoteNumber: string): string | null => {
+    const parts = (creditNoteNumber || '').split('/');
+    return parts.length >= 2 ? parts[1].toUpperCase() : null;
+  };
+
+  const activeCreditNotes = creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos;
+  const filteredCreditNotes = cnTypeFilter === 'ALL'
+    ? activeCreditNotes
+    : activeCreditNotes.filter(cn => getCreditNoteType(cn.creditNoteNumber) === cnTypeFilter);
 
   return (
     <>
@@ -675,7 +686,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-bold text-slate-900">
-                      {creditNotesSubTab === 'credit-notes' ? creditNotes.length : creditNotesFromRos.length}
+                      {filteredCreditNotes.length}
                     </div>
                     <div className="text-sm text-slate-600">
                       {creditNotesSubTab === 'credit-notes' ? 'Credit Notes' : 'Credit Notes from ROS'}
@@ -691,7 +702,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   <div>
                     <div className="text-xl sm:text-2xl font-bold text-slate-900">
                       {(() => {
-                        const dataSource = creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos;
+                        const dataSource = filteredCreditNotes;
                         const totalGross = dataSource.reduce((sum, cn) => {
                           // Calculate gross value from items if not available
                           let grossValue = 0;
@@ -719,7 +730,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-bold text-red-600">
-                      {formatCurrency((creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos).reduce((sum, cn) => {
+                      {formatCurrency(filteredCreditNotes.reduce((sum, cn) => {
                         const totalLoss = cn.items?.reduce((loss, item) => {
                           const rtdPercentage = item.rtd || 0;
                           return loss + ((item.total * rtdPercentage) / 100);
@@ -738,7 +749,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-bold text-green-600">
-                      {formatCurrency((creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos).reduce((sum, cn) => {
+                      {formatCurrency(filteredCreditNotes.reduce((sum, cn) => {
                         // Calculate gross value from items if not available
                         let grossValue = 0;
                         if (cn.grossValue && !isNaN(cn.grossValue)) {
@@ -796,6 +807,21 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
               </Button>
             </div>
 
+            {/* Type filter: ALL | CN | AC | EC */}
+            <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
+              {(['ALL', 'CN', 'AC', 'EC'] as const).map((t) => (
+                <Button
+                  key={t}
+                  variant={cnTypeFilter === t ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setCnTypeFilter(t)}
+                  className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
+                >
+                  {t}
+                </Button>
+              ))}
+            </div>
+
             {/* Credit Notes Table */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
               <div className="p-4 sm:p-6 border-b border-slate-200">
@@ -803,7 +829,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   {creditNotesSubTab === 'credit-notes' ? 'All Credit Notes (CRDR Upload)' : 'Credit Notes from ROS Receipts (AC/EC/CN)'}
                 </h2>
                 <p className="text-slate-600 mt-1 text-sm">
-                  {isLoading ? "Loading credit notes..." : `${creditNotesSubTab === 'credit-notes' ? creditNotes.length : creditNotesFromRos.length} credit note(s) found`}
+                  {isLoading ? "Loading credit notes..." : `${filteredCreditNotes.length} credit note(s) found`}
                 </p>
               </div>
               <div className="p-4 sm:p-6">
@@ -811,7 +837,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   <div className="text-center py-8 text-muted-foreground">
                     Loading credit notes...
                   </div>
-                ) : (creditNotesSubTab === 'credit-notes' ? creditNotes.length === 0 : creditNotesFromRos.length === 0) ? (
+                ) : filteredCreditNotes.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     {creditNotesSubTab === 'credit-notes' ? 'No credit notes found for this month' : 'No credit notes from ROS receipts found for this month'}
                   </div>
@@ -831,7 +857,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {(creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos).map((creditNote) => {
+                        {filteredCreditNotes.map((creditNote) => {
                           const StatusIcon = getStatusIcon(creditNote.status || 'pending');
                           
                           // Calculate total loss from items

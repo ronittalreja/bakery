@@ -55,6 +55,13 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [missingDates, setMissingDates] = useState<string[]>([]);
+  const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('credit_notes_type_filter', 'ALL');
+
+  // Credit note numbers look like "MU2627/CN/64769" / "MU2627/AC/10375" / "MU2627/EC/12345"
+  const getCreditNoteType = (creditNoteNumber: string): string | null => {
+    const parts = (creditNoteNumber || '').split('/');
+    return parts.length >= 2 ? parts[1].toUpperCase() : null;
+  };
 
   const fetchCreditNotes = async () => {
     setIsLoading(true);
@@ -145,17 +152,15 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   }, [selectedMonth]);
 
   useEffect(() => {
-    if (searchTerm.trim() === "") {
-      setFilteredCreditNotes(creditNotes);
-    } else {
-      const filtered = creditNotes.filter(
-        (creditNote) =>
-          creditNote.creditNoteNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          creditNote.reason.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredCreditNotes(filtered);
-    }
-  }, [searchTerm, creditNotes]);
+    const term = searchTerm.trim().toLowerCase();
+    const filtered = creditNotes.filter((creditNote) => {
+      if (cnTypeFilter !== 'ALL' && getCreditNoteType(creditNote.creditNoteNumber) !== cnTypeFilter) return false;
+      if (!term) return true;
+      return creditNote.creditNoteNumber.toLowerCase().includes(term) ||
+        (creditNote.reason || '').toLowerCase().includes(term);
+    });
+    setFilteredCreditNotes(filtered);
+  }, [searchTerm, creditNotes, cnTypeFilter]);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -263,6 +268,20 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                 className="pl-10 bg-white border-slate-300 focus:border-slate-500"
               />
             </div>
+          </div>
+          {/* Type filter: ALL | CN | AC | EC */}
+          <div className="flex space-x-1 mt-4 bg-slate-100 p-1 rounded-lg w-fit">
+            {(['ALL', 'CN', 'AC', 'EC'] as const).map((t) => (
+              <Button
+                key={t}
+                variant={cnTypeFilter === t ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setCnTypeFilter(t)}
+                className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
+              >
+                {t}
+              </Button>
+            ))}
           </div>
         </div>
 
