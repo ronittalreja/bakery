@@ -1,6 +1,7 @@
 const Decoration = require('../models/Decoration');
 const db = require('../config/database');
 const { getDemoData, demoData } = require('../middleware/demoMode');
+const { resolveStoreId } = require('../utils/storeScope');
 
 const getAllDecorations = async (req, res) => {
   try {
@@ -205,8 +206,9 @@ const getDecorationForSale = async (decorationId, isDemo = false) => {
 
 const getDecorationsForAddSales = async (req, res) => {
   try {
-    const { date } = req.query;
-    const storeId = req.user?.store_id;
+    const { date, store_id: queryStoreId } = req.query;
+    // Admins may view another store's decorations via ?store_id=
+    const storeId = resolveStoreId(req, queryStoreId);
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });

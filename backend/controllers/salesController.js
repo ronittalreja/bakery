@@ -6,6 +6,7 @@ const { updateDecorationStock, getDecorationForSale } = require('./decorationsCo
 const db = require('../config/database');
 const { getDemoData, demoData } = require('../middleware/demoMode');
 const { istDateString, istDateTimeString, istMonth, istToday, addDays: addDaysIST } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 // Record a Sale (supports FEFO allocation when batchId not provided)
 const recordSale = async (req, res) => {
@@ -22,7 +23,8 @@ const recordSale = async (req, res) => {
     isHistorical = false
   } = req.body;
   const staffId = req.user?.id || 0;
-  const storeId = req.user?.store_id || 1;
+  // Admins may record a sale on behalf of another store via body.store_id
+  const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id || 1;
 
   // Handle demo user separately - use demo data instead of database
   if (req.isDemo) {

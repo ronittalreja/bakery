@@ -1,6 +1,7 @@
 const Product = require('../models/Product');
 const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
+const { resolveStoreId } = require('../utils/storeScope');
 
 // Helper function to sync prices across all related tables
 const syncProductPrices = async (productId, invoicePrice, salePrice) => {
@@ -159,7 +160,7 @@ const getProductByItemCode = async (req, res) => {
 
 const createProduct = async (req, res) => {
   try {
-    const storeId = req.store_id || req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, req.body?.storeId) || req.store_id || req.user?.store_id || 1;
     const { name, itemCode, hsnCode, description, category, shelfLifeDays, invoicePrice, salePrice, grmValue, imageUrl, isActive } = req.body;
     
     // Map incoming camelCase to DB snake_case

@@ -518,6 +518,53 @@ class CreditNoteParser {
       return { success: false, error: error.message };
     }
   }
+
+  /**
+   * Validate parsed credit note data (same contract as the legacy parser).
+   * @returns {{ isValid: boolean, errors: string[] }}
+   */
+  validateParsedData(parsedData) {
+    const errors = [];
+
+    if (!parsedData.creditNotes || parsedData.creditNotes.length === 0) {
+      errors.push('No credit notes found in document');
+      return { isValid: false, errors };
+    }
+
+    parsedData.creditNotes.forEach((creditNote, cnIndex) => {
+      if (!creditNote.date) {
+        errors.push(`Credit Note ${cnIndex + 1}: Date not found`);
+      }
+
+      if (!creditNote.creditNoteNumber) {
+        errors.push(`Credit Note ${cnIndex + 1}: Credit note number not found`);
+      }
+
+      if (!creditNote.items || creditNote.items.length === 0) {
+        errors.push(`Credit Note ${cnIndex + 1}: No items found`);
+      }
+
+      creditNote.items?.forEach((item, index) => {
+        if (!item.itemCode) {
+          errors.push(`Credit Note ${cnIndex + 1}, Item ${index + 1}: Item code missing`);
+        }
+
+        const qty = parseFloat(item.quantity);
+        if (isNaN(qty) || qty < 0) {
+          errors.push(`Credit Note ${cnIndex + 1}, Item ${index + 1}: Invalid quantity (${item.quantity})`);
+        }
+
+        if (item.rtd !== undefined && item.rtd !== null && isNaN(parseFloat(item.rtd))) {
+          errors.push(`Credit Note ${cnIndex + 1}, Item ${index + 1}: Invalid RTD value (${item.rtd})`);
+        }
+      });
+    });
+
+    return {
+      isValid: errors.length === 0,
+      errors
+    };
+  }
 }
 
 module.exports = CreditNoteParser;

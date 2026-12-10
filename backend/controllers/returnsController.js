@@ -4,6 +4,7 @@ const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 const isAdminUser = (req) => ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
 
@@ -140,9 +141,9 @@ const processGrmReturn = async (req, res) => {
   try {
     await connection.beginTransaction();
 
-    const { returnDate, items } = req.body;
+    const { returnDate, items, store_id: bodyStoreId } = req.body;
     const staffId = req.user?.id;
-    const storeId = req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, bodyStoreId) || 1;
 
     if (!returnDate || !items || !Array.isArray(items) || items.length === 0) {
       await connection.rollback();
@@ -353,9 +354,9 @@ const processGvnDamage = async (req, res) => {
   try {
     await connection.beginTransaction();
 
-    const { damageDate, items } = req.body;
+    const { damageDate, items, store_id: bodyStoreId } = req.body;
     const staffId = req.user?.id;
-    const storeId = req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, bodyStoreId) || 1;
 
     if (!damageDate || !items || !Array.isArray(items) || items.length === 0) {
       await connection.rollback();
@@ -636,11 +637,15 @@ const getReturnsDetails = async (req, res) => {
 const getProcessedReturnsByExpiry = async (req, res) => {
   try {
     const { date } = req.params;
+    const { store_id: queryStoreId } = req.query;
     const targetDate = date ? istDateString(date) : istToday();
+    const storeId = resolveStoreId(req, queryStoreId);
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Get GRM returns where items had expiry_date = targetDate (regardless of when processed)
     const [grmReturns] = await db.execute(
-      `SELECT 
+      `SELECT
         r.id,
         r.return_date as date,
         r.quantity,
@@ -656,14 +661,14 @@ const getProcessedReturnsByExpiry = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.type = 'GRM' AND DATE(sb.expiry_date) = ?
+      WHERE r.type = 'GRM' AND DATE(sb.expiry_date) = ? ${storeFilter}
       ORDER BY r.id DESC`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     // Get GVN damages processed on targetDate (same as before)
     const [gvnDamages] = await db.execute(
-      `SELECT 
+      `SELECT
         r.id,
         r.return_date as date,
         r.quantity,
@@ -679,9 +684,9 @@ const getProcessedReturnsByExpiry = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.type = 'GVN' AND r.return_date = ?
+      WHERE r.type = 'GVN' AND r.return_date = ? ${storeFilter}
       ORDER BY r.id DESC`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     res.json({
@@ -1011,8 +1016,11 @@ const processCreditNote = async (req, res) => {
 
 const getPendingReturns = async (req, res) => {
   try {
-    const { month } = req.query;
-    
+    const { month, store_id: queryStoreId } = req.query;
+    const storeId = resolveStoreId(req, queryStoreId);
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
+
     console.log(`Backend received month parameter: ${month}`);
     
     if (!month) {
@@ -1047,8 +1055,9 @@ const getPendingReturns = async (req, res) => {
         WHERE r.type = 'GRM'
           AND r.credit_status = 'pending'
           AND YEAR(r.return_date) = ?
+          ${storeFilter}
         ORDER BY r.return_date DESC, r.id DESC
-      `, [year]);
+      `, [year, ...storeParams]);
 
       const [gvnDamages] = await db.execute(`
         SELECT 
@@ -1064,8 +1073,9 @@ const getPendingReturns = async (req, res) => {
         WHERE r.type = 'GVN'
           AND r.credit_status = 'pending'
           AND YEAR(r.return_date) = ?
+          ${storeFilter}
         ORDER BY r.return_date DESC, r.id DESC
-      `, [year]);
+      `, [year, ...storeParams]);
 
       // Group and aggregate items to remove duplicates
       const groupItems = (items) => {
@@ -1145,8 +1155,9 @@ const getPendingReturns = async (req, res) => {
       WHERE r.type = 'GRM'
         AND r.credit_status = 'pending'
         AND DATE_FORMAT(r.return_date, '%Y-%m') = ?
+        ${storeFilter}
       ORDER BY r.return_date DESC, r.id DESC
-    `, [month]);
+    `, [month, ...storeParams]);
 
     const [gvnDamages] = await db.execute(`
       SELECT 
@@ -1166,11 +1177,12 @@ const getPendingReturns = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.type = 'GVN' 
+      WHERE r.type = 'GVN'
         AND r.credit_status = 'pending'
         AND DATE_FORMAT(r.return_date, '%Y-%m') = ?
+        ${storeFilter}
       ORDER BY r.return_date DESC, r.id DESC
-    `, [month]);
+    `, [month, ...storeParams]);
 
     // Group and aggregate items to remove duplicates
     const groupItems = (items) => {

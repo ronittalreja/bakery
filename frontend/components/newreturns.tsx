@@ -194,7 +194,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
       // Get processed returns with proper filtering logic
 
       // Use the new backend endpoint that filters by expiry date
-      const processedByExpiryResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/processed-by-expiry/${viewDate}?t=${Date.now()}`, {
+      const processedByExpiryResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/processed-by-expiry/${viewDate}?store_id=${effectiveStoreId}&t=${Date.now()}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -314,7 +314,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
       }
 
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/pending?month=${pendingMonth}&t=${Date.now()}`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/pending?month=${pendingMonth}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -489,6 +489,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
         body: JSON.stringify({
           [activeTab === "grm" ? "returnDate" : "damageDate"]: selectedDate,
           items,
+          store_id: effectiveStoreId,
         }),
       });
 

@@ -3,16 +3,6 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
 import { usePersistedState } from "@/hooks/use-persisted-state"
@@ -30,11 +20,8 @@ import {
   Sparkles,
   Layers,
   Store,
-  Plus,
   TrendingUp,
   Play,
-  Edit2,
-  Trash2,
 } from "lucide-react"
 import { UploadInvoicePage } from "@/components/upload-invoice-page"
 import { RecordSalePage } from "@/components/record-sale-page"
@@ -75,10 +62,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
   const [hasInvoice, setHasInvoice] = useState(false)
   const [stores, setStores] = useState<Store[]>([])
   const [selectedStore, setSelectedStore] = useState<Store | null>(null)
-  const [storeHasInvoice, setStoreHasInvoice] = useState(false)
-  const [editingStore, setEditingStore] = useState<Store | null>(null)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [storeToDelete, setStoreToDelete] = useState<number | null>(null)
 
   const handleDemoLogin = async () => {
     const success = await login("demo", "demo123")
@@ -102,22 +85,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
     if (isToday) checkInvoice()
   }, [selectedDate, isToday])
 
-  useEffect(() => {
-    const checkStoreInvoice = async () => {
-      if (!selectedStore) {
-        setStoreHasInvoice(false)
-        return
-      }
-      try {
-        const response = await apiClient(`/api/invoices?date=${selectedDate}&store_id=${selectedStore.id}`) as any[]
-        setStoreHasInvoice(!!response.length)
-      } catch (err) {
-        setStoreHasInvoice(false)
-      }
-    }
-    if (isToday) checkStoreInvoice()
-  }, [selectedDate, isToday, selectedStore])
-
   const handleEndDay = () => {
     endDay()
     toast({
@@ -139,51 +106,9 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
     }
   }
 
-  const handleDeleteStore = async (storeId: number) => {
-    setStoreToDelete(storeId)
-    setDeleteDialogOpen(true)
-  }
-
-  const confirmDeleteStore = async () => {
-    if (!storeToDelete) return
-
-    try {
-      const token = localStorage.getItem("token")
-      const data = await apiClient<{ success: boolean }>(
-        `/api/stores/${storeToDelete}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      )
-
-      if (data.success) {
-        setDeleteDialogOpen(false)
-        setStoreToDelete(null)
-        fetchStores()
-        toast({
-          title: "Store Deleted",
-          description: "Store has been deleted successfully",
-        })
-      }
-    } catch (err: any) {
-      toast({
-        title: "Delete Failed",
-        description: err.message || "Failed to delete store",
-        variant: "destructive"
-      })
-      setDeleteDialogOpen(false)
-    }
-  }
-
-  const openEditForm = (store: Store) => {
-    setEditingStore(store)
-    setCurrentPage("manage-stores")
-  }
-
-  const handleNavigateToStore = (storeId: number, page: StaffPage) => {
+  const handleNavigateToStore = (storeId: number, page: string) => {
     setSelectedStore(stores.find(s => s.id === storeId) || null)
-    setCurrentPage(page)
+    setCurrentPage(page as StaffPage)
   }
 
   const renderStoreView = () => {
@@ -264,6 +189,14 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       color: "bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-blue-200",
       disabled: false,
       isDemo: true,
+    },
+    {
+      title: "Manage Stores",
+      description: "Create and manage bakery stores",
+      icon: Store,
+      page: "manage-stores" as StaffPage,
+      color: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-300",
+      disabled: false,
     },
   ]
 
@@ -401,86 +334,7 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
                 </div>
               </div>
 
-              {/* Manage Stores Section */}
-              <div>
-                <div className="flex items-center justify-between mb-4 max-w-4xl mx-auto">
-                  <h2 className="text-2xl font-bold">Manage Stores ({stores.length})</h2>
-                  <Button
-                    onClick={() => {
-                      setEditingStore(null);
-                      setCurrentPage("manage-stores");
-                    }}
-                    className="flex items-center gap-2"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Create Store
-                  </Button>
-                </div>
-                <div className="grid grid-cols-1 gap-4 max-w-4xl mx-auto">
-                  {stores.map((store) => (
-                    <Card
-                      key={store.id}
-                      className="hover:shadow-lg transition-shadow"
-                    >
-                      <CardHeader>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3 cursor-pointer" onClick={() => {
-                            setSelectedStore(store)
-                            setCurrentPage("store-view")
-                          }}>
-                            <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500 to-violet-600 text-white flex items-center justify-center">
-                              <Store className="h-5 w-5" />
-                            </div>
-                            <div>
-                              <CardTitle className="text-lg">{store.store_name}</CardTitle>
-                              <CardDescription>{store.store_code}</CardDescription>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openEditForm(store)}
-                              className="flex items-center gap-2"
-                            >
-                              <Edit2 className="h-4 w-4" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleDeleteStore(store.id)}
-                              className="flex items-center gap-2 text-red-600 hover:text-red-700 hover:border-red-300"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
-                      </CardHeader>
-                    </Card>
-                  ))}
-                </div>
-              </div>
             </div>
-
-            {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Are you sure you want to delete this store?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone. Deleting this store will permanently remove all associated data including users, products, invoices, and sales records.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel onClick={() => setStoreToDelete(null)}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={confirmDeleteStore} className="bg-red-600 hover:bg-red-700">
-                    Delete Store
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
           </main>
         )
     }

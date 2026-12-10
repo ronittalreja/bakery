@@ -317,6 +317,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
             quantity,
             invoiceDate,
             invoiceReference: formData.batchNumber || `BATCH-${Date.now()}`,
+            store_id: effectiveStoreId,
           }),
         });
 
@@ -399,7 +400,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
       }
       
       // Refetch stock data
-      const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${istToday()}&t=${Date.now()}`, {
+      const ref = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?date=${istToday()}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const refData = await ref.json();

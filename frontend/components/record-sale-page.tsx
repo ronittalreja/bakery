@@ -228,7 +228,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
       const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
       if (!token) return false;
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?group=product&date=${selectedDate}&t=${Date.now()}`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?group=product&date=${selectedDate}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -468,6 +468,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
           productCostTotal,
           decorationCostTotal,
           totalCost,
+          store_id: effectiveStoreId,
         }),
       });
 

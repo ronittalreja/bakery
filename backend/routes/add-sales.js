@@ -6,14 +6,17 @@ const Sale = require('../models/Sale');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istDateTimeString } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 // Get available stock for add sales (excluding already sold items, including GRM processed items)
 router.get('/available-stock', async (req, res) => {
   try {
-    const { date } = req.query;
+    const { date, store_id: queryStoreId } = req.query;
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ success: false, error: 'Valid date is required' });
     }
+    // Admins may view another store's stock via ?store_id=
+    const storeId = resolveStoreId(req, queryStoreId);
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -79,23 +82,25 @@ router.get('/available-stock', async (req, res) => {
     }
 
     // Get available stock for the specific date
-    const availableStock = await StockBatch.getAvailableStock({ date });
-    
+    const availableStock = await StockBatch.getAvailableStock({ date, storeId });
+    const storeFilter = storeId ? ' AND s.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
+
     // Get already sold items for that date to exclude them
     const [soldItems] = await db.execute(`
       SELECT si.item_id as product_id, si.batch_id, SUM(si.quantity) as sold_quantity
       FROM sales s
       JOIN sale_items si ON s.id = si.sale_id
-      WHERE DATE(s.sale_date) = ?
+      WHERE DATE(s.sale_date) = ?${storeFilter}
       GROUP BY si.item_id, si.batch_id
-    `, [date]);
+    `, [date, ...storeParams]);
 
     // Get GRM processed items for that date to include them
     const [grmProcessedItems] = await db.execute(`
       SELECT r.product_id, r.batch_id, r.quantity as grm_quantity
       FROM returns r
-      WHERE r.type = 'GRM' AND r.return_date = ?
-    `, [date]);
+      WHERE r.type = 'GRM' AND r.return_date = ?${storeId ? ' AND r.store_id = ?' : ''}
+    `, storeId ? [date, storeId] : [date]);
 
     // Create maps for quick lookup
     const soldMap = new Map();
@@ -210,7 +215,8 @@ router.post('/record', async (req, res) => {
       totalAmount,
       paymentType,
       staffId,
-      storeId: req.user?.store_id || req.store_id || null
+      // Admins may record on behalf of another store via body.store_id/storeId
+      storeId: resolveStoreId(req, req.body?.storeId ?? req.body?.store_id) || req.user?.store_id || req.store_id || null
     }, connection);
 
     const saleId = saleResult.saleId;

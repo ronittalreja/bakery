@@ -10,6 +10,7 @@ const path = require('path');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 // Parse multiple invoices from a single PDF
 const parseMultipleInvoices = async (req, res) => {
@@ -275,7 +276,8 @@ const uploadInvoice = async (req, res) => {
     try {
       await connection.beginTransaction();
 
-      const storeId = req.store_id || req.user?.store_id || 1;
+      // Admins may upload on behalf of another store via form field store_id
+      const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
 
       // Create invoice
       const invoiceId = await Invoice.create(

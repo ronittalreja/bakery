@@ -390,6 +390,7 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
             productCostTotal: totalCost - decorationCostTotal,
             decorationCostTotal,
             totalCost,
+            store_id: effectiveStoreId,
           }),
         },
         token

@@ -2,6 +2,7 @@ const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
 const { demoData } = require('../middleware/demoMode');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 const isAdminUser = (req) => ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
 const userStoreId = (req) => req.store_id || req.user?.store_id;
@@ -214,7 +215,8 @@ const getLowStockAlerts = async (req, res) => {
 
 const addStockBatch = async (req, res) => {
   try {
-    const storeId = req.store_id || req.user?.store_id;
+    // Admins may add stock on behalf of another store via body.store_id
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'Store ID is required' });
     }
