@@ -61,8 +61,8 @@ class Sale {
   static async create(saleData, connection = db) {
     try {
       const [result] = await connection.execute(
-        'INSERT INTO sales (sale_date, total_amount, payment_type, staff_id) VALUES (?, ?, ?, ?)',
-        [saleData.saleDate, saleData.totalAmount, saleData.paymentType, saleData.staffId || 0]
+        'INSERT INTO sales (sale_date, total_amount, payment_type, staff_id, store_id) VALUES (?, ?, ?, ?, ?)',
+        [saleData.saleDate, saleData.totalAmount, saleData.paymentType, saleData.staffId || 0, saleData.storeId || null]
       );
       return { saleId: result.insertId };
     } catch (error) {

@@ -3,11 +3,18 @@ const db = require('../config/database');
 const { demoData } = require('../middleware/demoMode');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 
+const isAdminUser = (req) => ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
+const userStoreId = (req) => req.store_id || req.user?.store_id;
 
 const getStock = async (req, res) => {
   try {
     const { date, store_id: queryStoreId } = req.query;
-    const storeId = queryStoreId || req.store_id || req.user?.store_id;
+    // Only admins may view another store's data via ?store_id=
+    const isAdmin = ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
+    const storeId = (isAdmin && queryStoreId) ? queryStoreId : (req.store_id || req.user?.store_id);
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store ID is required' });
+    }
     const targetDate = date ? istDateString(date) : istToday();
 
     // Return demo data if demo user
@@ -56,14 +63,12 @@ const getStock = async (req, res) => {
         sb.quantity AS available_quantity
       FROM stock_batches sb
       JOIN products p ON sb.product_id = p.id
-      WHERE sb.invoice_date <= ? AND p.is_active = 1
-      ${storeId ? 'AND sb.store_id = ?' : ''}
+      WHERE sb.invoice_date <= ? AND p.is_active = 1 AND sb.store_id = ?
       HAVING available_quantity > 0
       ORDER BY p.name
     `;
-    
-    const params = [targetDate];
-    if (storeId) params.push(storeId);
+
+    const params = [targetDate, storeId];
     
     const [rows] = await db.execute(query, params);
 
@@ -107,6 +112,9 @@ const updateStockQuantity = async (req, res) => {
     const [batch] = await db.execute('SELECT * FROM stock_batches WHERE id = ?', [batchId]);
     if (batch.length === 0) {
       return res.status(404).json({ success: false, error: 'Stock batch not found' });
+    }
+    if (!isAdminUser(req) && Number(batch[0].store_id) !== Number(userStoreId(req))) {
+      return res.status(403).json({ success: false, error: 'Access denied: batch belongs to another store' });
     }
 
     // Prepare update fields
@@ -165,9 +173,14 @@ const updateStockQuantity = async (req, res) => {
 const getLowStockAlerts = async (req, res) => {
   try {
     const { threshold = 10 } = req.query;
-    
+    const isAdmin = ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
+    const storeId = (isAdmin && req.query.store_id) ? req.query.store_id : (req.store_id || req.user?.store_id);
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store ID is required' });
+    }
+
     const query = `
-      SELECT 
+      SELECT
         sb.id,
         sb.product_id,
         p.name,
@@ -175,13 +188,13 @@ const getLowStockAlerts = async (req, res) => {
         SUM(sb.quantity) AS total_available
       FROM stock_batches sb
       JOIN products p ON sb.product_id = p.id
-      WHERE p.is_active = 1 AND sb.expiry_date > CURDATE()
+      WHERE p.is_active = 1 AND sb.expiry_date > CURDATE() AND sb.store_id = ?
       GROUP BY sb.product_id, p.name, p.item_code
       HAVING total_available <= ? AND total_available > 0
       ORDER BY total_available ASC
     `;
-    
-    const [rows] = await db.execute(query, [threshold]);
+
+    const [rows] = await db.execute(query, [storeId, threshold]);
     
     res.json({
       success: true,
@@ -201,7 +214,10 @@ const getLowStockAlerts = async (req, res) => {
 
 const addStockBatch = async (req, res) => {
   try {
-    const storeId = req.store_id || req.user?.store_id || 1;
+    const storeId = req.store_id || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store ID is required' });
+    }
     const { productId, quantity, invoiceDate, invoiceReference } = req.body;
     
     if (!productId || !quantity || !invoiceDate) {
@@ -269,6 +285,9 @@ const deleteStockBatch = async (req, res) => {
     const [batch] = await db.execute('SELECT * FROM stock_batches WHERE id = ?', [batchId]);
     if (batch.length === 0) {
       return res.status(404).json({ success: false, error: 'Stock batch not found' });
+    }
+    if (!isAdminUser(req) && Number(batch[0].store_id) !== Number(userStoreId(req))) {
+      return res.status(403).json({ success: false, error: 'Access denied: batch belongs to another store' });
     }
 
     // Check if batch has any sales or returns

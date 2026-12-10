@@ -96,7 +96,7 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
-app.use('/api/stores', require('./routes/stores'));
+app.use('/api/stores', authMiddleware(), require('./routes/stores'));
 app.use('/api/invoices', authMiddleware(['store_manager', 'staff', 'admin', 'super_admin']), require('./routes/invoices'));
 app.use('/api/credit-notes', authMiddleware(['store_manager', 'staff', 'admin', 'super_admin']), require('./routes/creditNotes'));
 app.use('/api/stock', authMiddleware(['store_manager', 'staff', 'admin', 'super_admin']), require('./routes/stock'));

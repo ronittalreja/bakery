@@ -22,11 +22,11 @@ function isValidDateStr(s) {
 }
 
 // Product lookups for matching CN itemCodes/descriptions to invoice item names
-async function getProductLookups(connection, storeId) {
-  let sql = `SELECT item_code, name, shelf_life_days FROM products WHERE is_active = 1`;
-  const params = [];
-  if (storeId) { sql += ` AND store_id = ?`; params.push(storeId); }
-  const [products] = await connection.execute(sql, params);
+// Products are a global catalog shared across all stores
+async function getProductLookups(connection) {
+  const [products] = await connection.execute(
+    `SELECT item_code, name, shelf_life_days FROM products WHERE is_active = 1`
+  );
 
   const byName = new Map();
   const byCode = new Map();

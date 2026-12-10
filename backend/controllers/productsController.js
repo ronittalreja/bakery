@@ -18,16 +18,14 @@ const syncProductPrices = async (productId, invoicePrice, salePrice) => {
 
 const getAllProducts = async (req, res) => {
   try {
-    const { store_id: queryStoreId } = req.query;
-    const storeId = queryStoreId || req.store_id || req.user?.store_id;
-    
     // Return demo data if demo user
     if (req.isDemo) {
       const demoProducts = getDemoData('products');
       return res.json({ success: true, products: demoProducts });
     }
-    
-    const products = await Product.findAll(storeId);
+
+    // Products are a global catalog shared across all stores
+    const products = await Product.findAll();
     res.json({ success: true, products });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -130,9 +128,8 @@ const getMasterProducts = async (req, res) => {
 const getProduct = async (req, res) => {
   try {
     const { id } = req.params;
-    const storeId = req.store_id || req.user?.store_id;
-    
-    const product = await Product.findById(id, storeId);
+
+    const product = await Product.findById(id);
     
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });

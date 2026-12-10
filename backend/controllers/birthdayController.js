@@ -11,7 +11,9 @@ const registerBirthday = async (req, res) => {
             eventType,
             whatsappNumber,
             lovedOneName,
-            partnerName
+            partnerName,
+            storeCode,
+            store_id: bodyStoreId
         } = req.body;
 
         // Validate event type
@@ -52,16 +54,29 @@ const registerBirthday = async (req, res) => {
         const secondName =
             eventType === "anniversary" ? partnerName.trim() : null;
 
+        // Resolve which store this registration belongs to (optional)
+        let storeId = null;
+        if (bodyStoreId) {
+            storeId = parseInt(bodyStoreId, 10) || null;
+        } else if (storeCode) {
+            const [stores] = await db.execute(
+                'SELECT id FROM stores WHERE store_code = ?',
+                [storeCode]
+            );
+            storeId = stores.length > 0 ? stores[0].id : null;
+        }
+
         // Insert registration
         const [result] = await db.execute(
             `INSERT INTO birthday_customers
-            (event_type, whatsapp_number, loved_one_name, partner_name)
-            VALUES (?, ?, ?, ?)`,
+            (event_type, whatsapp_number, loved_one_name, partner_name, store_id)
+            VALUES (?, ?, ?, ?, ?)`,
             [
                 eventType,
                 whatsappNumber,
                 firstName,
-                secondName
+                secondName,
+                storeId
             ]
         );
 
@@ -95,6 +110,26 @@ const registerBirthday = async (req, res) => {
 
 const getBirthdayCustomers = async (req, res) => {
     try {
+        // Each store sees its own list; super_admin sees all (or ?store_id=)
+        const role = req.user?.mappedRole || req.user?.role;
+        const isAdmin = role === 'super_admin' || role === 'admin';
+        const params = [];
+        let storeFilter = '';
+
+        if (isAdmin) {
+            if (req.query.store_id) {
+                storeFilter = 'WHERE store_id = ?';
+                params.push(parseInt(req.query.store_id, 10));
+            }
+        } else {
+            const storeId = req.user?.store_id || req.store_id;
+            if (!storeId) {
+                return res.status(400).json({ success: false, message: "Store ID is required" });
+            }
+            storeFilter = 'WHERE store_id = ?';
+            params.push(storeId);
+        }
+
         const [rows] = await db.execute(`
             SELECT
                 id,
@@ -102,6 +137,7 @@ const getBirthdayCustomers = async (req, res) => {
                 whatsapp_number,
                 loved_one_name,
                 partner_name,
+                store_id,
 
                 DATE_FORMAT(
                     CONVERT_TZ(opted_in_at, '+00:00', '+05:30'),
@@ -114,8 +150,9 @@ const getBirthdayCustomers = async (req, res) => {
                 ) AS created_at
 
             FROM birthday_customers
+            ${storeFilter}
             ORDER BY created_at DESC
-        `);
+        `, params);
 
         return res.status(200).json({
             success: true,

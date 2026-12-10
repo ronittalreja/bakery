@@ -1,6 +1,7 @@
-  // File: components/returns-summary-page.tsx
+"use client";
+
+// File: components/returns-summary-page.tsx
 import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
-  "use client";
 
   import { useState, useEffect, useCallback } from "react";
   import { Button } from "@/components/ui/button";

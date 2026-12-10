@@ -24,29 +24,14 @@ class Product {
     }
     return { category: undefined, shelf_life_days: undefined };
   }
-  static async findAll(storeId = null) {
-    let query = 'SELECT * FROM products WHERE is_active = 1';
-    const params = [];
-    
-    if (storeId) {
-      query += ' AND store_id = ?';
-      params.push(storeId);
-    }
-    
-    const [rows] = await db.execute(query, params);
+  // Products are a global catalog shared across all stores
+  static async findAll() {
+    const [rows] = await db.execute('SELECT * FROM products WHERE is_active = 1');
     return rows;
   }
 
-  static async findById(id, storeId = null) {
-    let query = 'SELECT * FROM products WHERE id = ?';
-    const params = [id];
-    
-    if (storeId) {
-      query += ' AND store_id = ?';
-      params.push(storeId);
-    }
-    
-    const [rows] = await db.execute(query, params);
+  static async findById(id) {
+    const [rows] = await db.execute('SELECT * FROM products WHERE id = ?', [id]);
     return rows[0];
   }
 
@@ -67,7 +52,7 @@ class Product {
         'INSERT INTO products (item_code, name, invoice_price, sale_price, grm_value, hsn_code, image_url, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [itemCode, data.name, data.invoice_price, salePrice, grmValue, data.hsn_code || '19059010', imageUrl, category, shelfLifeDays, storeId]
       );
-      return this.findById(result.insertId, storeId);
+      return this.findById(result.insertId);
     } catch (error) {
       console.error('Error in Product.create:', error);
       throw error;

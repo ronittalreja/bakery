@@ -2,7 +2,15 @@
 const express = require('express');
 const router = express.Router();
 const storeController = require('../controllers/storeController');
-const { requireRole } = require('../middleware/storeAccess');
+
+// Mutations are restricted to super_admin (mappedRole covers legacy 'admin' role)
+const superAdminOnly = (req, res, next) => {
+  const role = req.user?.mappedRole || req.user?.role;
+  if (role !== 'super_admin') {
+    return res.status(403).json({ success: false, error: 'Super admin only' });
+  }
+  next();
+};
 
 // Get all stores (filtered by user role)
 router.get('/', storeController.getAllStores);
@@ -11,18 +19,18 @@ router.get('/', storeController.getAllStores);
 router.get('/:id', storeController.getStoreById);
 
 // Create new store (Super admin only)
-router.post('/', storeController.createStore);
+router.post('/', superAdminOnly, storeController.createStore);
 
 // Update store (Super admin only)
-router.put('/:id', storeController.updateStore);
+router.put('/:id', superAdminOnly, storeController.updateStore);
 
 // Delete store (Super admin only)
-router.delete('/:id', storeController.deleteStore);
+router.delete('/:id', superAdminOnly, storeController.deleteStore);
 
 // Get users for a store
 router.get('/:storeId/users', storeController.getStoreUsers);
 
-// Assign user to store
-router.post('/assign-user', storeController.assignUserToStore);
+// Assign user to store (Super admin only)
+router.post('/assign-user', superAdminOnly, storeController.assignUserToStore);
 
 module.exports = router;

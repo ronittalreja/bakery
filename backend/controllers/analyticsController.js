@@ -30,7 +30,7 @@ const getOverallAnalytics = async (req, res) => {
         COUNT(DISTINCT p.id) as total_products
       FROM sales s
       LEFT JOIN sale_items si ON s.id = si.sale_id
-      LEFT JOIN products p ON p.store_id = s.store_id
+      LEFT JOIN products p ON p.is_active = 1
       LEFT JOIN stores st ON st.id = s.store_id
       ${date ? `WHERE DATE(s.sale_date) = ?` : ''}
       GROUP BY s.store_id, st.store_name

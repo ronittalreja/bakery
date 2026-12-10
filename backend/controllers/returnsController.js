@@ -5,10 +5,13 @@ const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday } = require('../utils/businessDates');
 
+const isAdminUser = (req) => ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
+
 const getGrmReturns = async (req, res) => {
   try {
     const { date, store_id: queryStoreId } = req.query;
-    const storeId = queryStoreId || req.store_id || req.user?.store_id;
+    // Only admins may view another store's data via ?store_id=
+    const storeId = (isAdminUser(req) && queryStoreId) ? queryStoreId : (req.store_id || req.user?.store_id);
     
     // Return demo data if demo user
     if (req.isDemo) {
@@ -218,7 +221,8 @@ const getGvnDamages = async (req, res) => {
   try {
     const { date, store_id: queryStoreId } = req.query;
     const targetDate = date ? istDateString(date) : istToday();
-    const storeId = queryStoreId || req.user?.store_id;
+    // Only admins may view another store's data via ?store_id=
+    const storeId = (isAdminUser(req) && queryStoreId) ? queryStoreId : (req.user?.store_id);
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });

@@ -26,12 +26,13 @@ async function trainModel(req, res) {
 
     console.log(`Training model with data from ${startDate} to ${endDate}, store_id: ${storeId}`);
 
-    // Get all DISPLAY products
+    // Get all DISPLAY products (global catalog), one row per ml_group
     const [displayProducts] = await db.execute(`
-      SELECT DISTINCT ml_group_id, name
+      SELECT ml_group_id, MAX(name) as name
       FROM tomorrow_ai_product_master
-      WHERE item_type = 'DISPLAY' AND active = TRUE AND store_id = ?
-    `, [storeId]);
+      WHERE item_type = 'DISPLAY' AND active = TRUE AND ml_group_id IS NOT NULL
+      GROUP BY ml_group_id
+    `);
 
     console.log(`Training models for ${displayProducts.length} products`);
 
@@ -39,7 +40,7 @@ async function trainModel(req, res) {
 
     for (const product of displayProducts) {
       const mlGroupId = product.ml_group_id;
-      const result = await trainProductModel(mlGroupId, startDate, endDate);
+      const result = await trainProductModel(mlGroupId, startDate, endDate, storeId);
       modelResults.push({
         ml_group_id: mlGroupId,
         product_name: product.name,
@@ -69,56 +70,41 @@ async function trainModel(req, res) {
 
 /**
  * Train model for a single product
+ * Computes a baseline forecast from the store's own daily sales.
+ * Replace with a real ML model later - the shape stays the same.
  */
-async function trainProductModel(mlGroupId, startDate, endDate) {
+async function trainProductModel(mlGroupId, startDate, endDate, storeId) {
   try {
-    // Get feature data for this product
-    const [features] = await db.execute(`
-      SELECT 
-        date,
-        ml_group_id,
-        target,
-        day_of_week,
-        is_weekend,
-        day_of_month,
-        month,
-        week_of_year,
-        sales_1_day_ago,
-        sales_7_days_ago,
-        sales_14_days_ago,
-        sales_28_days_ago,
-        rolling_avg_7,
-        rolling_avg_14,
-        rolling_avg_28,
-        sales_same_date_prev_year,
-        sales_same_date_2_years_ago,
-        event_name,
-        is_event_day,
-        days_to_event,
-        days_after_event
-      FROM tomorrow_ai_features
-      WHERE ml_group_id = ? 
-        AND date BETWEEN ? AND ?
-        AND target IS NOT NULL
-      ORDER BY date ASC
-    `, [mlGroupId, startDate, endDate]);
+    const [rows] = await db.execute(`
+      SELECT actual_sales
+      FROM tomorrow_ai_daily_sales
+      WHERE ml_group_id = ? AND store_id = ? AND sale_date BETWEEN ? AND ?
+      ORDER BY sale_date ASC
+    `, [mlGroupId, storeId, startDate, endDate]);
 
-    if (features.length < 30) {
+    if (rows.length < 30) {
       return {
         status: 'skipped',
         reason: 'Insufficient data (need at least 30 records)',
-        records: features.length
+        records: rows.length
       };
     }
 
-    // Simple linear regression model
-    // For production, this should be replaced with Random Forest or XGBoost
-    const model = trainLinearRegression(features);
+    const sales = rows.map(r => Number(r.actual_sales) || 0);
+    const avg = (arr) => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0;
 
     return {
       status: 'success',
-      records: features.length,
-      model: model
+      records: rows.length,
+      model: {
+        type: 'baseline_average',
+        parameters: {
+          avgSales: avg(sales),
+          avgRolling7: avg(sales.slice(-7)),
+          avgRolling14: avg(sales.slice(-14)),
+          avgRolling28: avg(sales.slice(-28))
+        }
+      }
     };
 
   } catch (error) {
@@ -128,40 +114,6 @@ async function trainProductModel(mlGroupId, startDate, endDate) {
       error: error.message
     };
   }
-}
-
-/**
- * Simple linear regression training
- * This is a placeholder - should be replaced with proper ML library
- */
-function trainLinearRegression(features) {
-  // Extract features and target
-  const X = features.map(f => [
-    f.day_of_week / 7,
-    f.is_weekend,
-    f.day_of_month / 31,
-    f.month / 12,
-    f.rolling_avg_7 || 0,
-    f.rolling_avg_14 || 0,
-    f.rolling_avg_28 || 0,
-    f.is_event_day,
-    f.days_to_event !== null ? f.days_to_event / 30 : 0
-  ]);
-
-  const y = features.map(f => f.target);
-
-  // Simple average model (baseline)
-  // In production, use proper regression
-  const avgSales = y.reduce((a, b) => a + b, 0) / y.length;
-  const avgRolling7 = features.reduce((a, b) => a + (b.rolling_avg_7 || 0), 0) / features.length;
-
-  return {
-    type: 'baseline_average',
-    parameters: {
-      avgSales: Math.round(avgSales),
-      avgRolling7: Math.round(avgRolling7)
-    }
-  };
 }
 
 /**
@@ -179,17 +131,17 @@ async function generatePrediction(req, res) {
 
     console.log(`Generating predictions for ${targetDate}, store_id: ${storeId}`);
 
-    // Get all DISPLAY products
+    // Get all DISPLAY products (global catalog)
     const [displayProducts] = await db.execute(`
       SELECT DISTINCT ml_group_id, product_id, name
       FROM tomorrow_ai_product_master
-      WHERE item_type = 'DISPLAY' AND active = TRUE AND store_id = ?
-    `, [storeId]);
+      WHERE item_type = 'DISPLAY' AND active = TRUE
+    `);
 
     const predictions = [];
 
     for (const product of displayProducts) {
-      const prediction = await predictForProduct(product, targetDate);
+      const prediction = await predictForProduct(product, targetDate, storeId);
       predictions.push(prediction);
     }
 
@@ -197,8 +149,8 @@ async function generatePrediction(req, res) {
     for (const pred of predictions) {
       await db.execute(`
         INSERT INTO tomorrow_ai_predictions 
-        (prediction_date, product_id, ml_group_id, predicted_demand, recommended_order, model_version)
-        VALUES (?, ?, ?, ?, ?, 'v1.0')
+        (prediction_date, product_id, ml_group_id, predicted_demand, recommended_order, model_version, store_id)
+        VALUES (?, ?, ?, ?, ?, 'v1.0', ?)
         ON DUPLICATE KEY UPDATE
         predicted_demand = VALUES(predicted_demand),
         recommended_order = VALUES(recommended_order),
@@ -208,7 +160,8 @@ async function generatePrediction(req, res) {
         pred.product_id,
         pred.ml_group_id,
         pred.predicted_demand,
-        pred.recommended_order
+        pred.recommended_order,
+        storeId
       ]);
     }
 
@@ -235,19 +188,19 @@ async function generatePrediction(req, res) {
 /**
  * Predict for a single product
  */
-async function predictForProduct(product, targetDate) {
+async function predictForProduct(product, targetDate, storeId) {
   try {
     const mlGroupId = product.ml_group_id;
     const productId = product.product_id;
 
-    // Get recent sales for this product
+    // Get recent sales for this product (this store's sales only)
     const [recentSales] = await db.execute(`
       SELECT actual_sales
       FROM tomorrow_ai_daily_sales
-      WHERE ml_group_id = ? AND sale_date < ?
+      WHERE ml_group_id = ? AND sale_date < ? AND store_id = ?
       ORDER BY sale_date DESC
       LIMIT 7
-    `, [mlGroupId, targetDate]);
+    `, [mlGroupId, targetDate, storeId]);
 
     // Calculate rolling average
     const sales = recentSales.map(s => s.actual_sales);
@@ -306,7 +259,7 @@ async function getPredictions(req, res) {
         p.actual_sales
       FROM tomorrow_ai_predictions p
       JOIN tomorrow_ai_product_master pm ON p.ml_group_id = pm.ml_group_id
-      WHERE p.prediction_date = ? AND pm.store_id = ?
+      WHERE p.prediction_date = ? AND p.store_id = ?
       ORDER BY p.recommended_order DESC
     `, [targetDate, storeId]);
 

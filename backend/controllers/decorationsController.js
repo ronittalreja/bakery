@@ -5,7 +5,9 @@ const { getDemoData, demoData } = require('../middleware/demoMode');
 const getAllDecorations = async (req, res) => {
   try {
     const { store_id: queryStoreId } = req.query;
-    const storeId = queryStoreId || req.user?.store_id;
+    // Only admins may view another store's data via ?store_id=
+    const isAdmin = ['super_admin', 'admin'].includes(req.user?.mappedRole || req.user?.role);
+    const storeId = (isAdmin && queryStoreId) ? queryStoreId : req.user?.store_id;
     
     // Return demo data if demo user
     if (req.isDemo) {

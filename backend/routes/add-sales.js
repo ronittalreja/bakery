@@ -5,7 +5,7 @@ const StockBatch = require('../models/StockBatch');
 const Sale = require('../models/Sale');
 const db = require('../config/database');
 const { getDemoData } = require('../middleware/demoMode');
-const { istDateString } = require('../utils/businessDates');
+const { istDateString, istDateTimeString } = require('../utils/businessDates');
 
 // Get available stock for add sales (excluding already sold items, including GRM processed items)
 router.get('/available-stock', async (req, res) => {
@@ -200,20 +200,17 @@ router.post('/record', async (req, res) => {
       return res.status(400).json({ success: false, error: 'Missing required fields' });
     }
 
-    // Convert ISO datetime to MySQL DATETIME format (preserve local date/time)
-    // Parse the ISO string directly to avoid timezone conversion issues
-    const isoDate = saleDate; // Expected format: "YYYY-MM-DDTHH:mm:ss.sssZ"
-    const datePart = isoDate.split('T')[0]; // "YYYY-MM-DD"
-    const timePart = isoDate.split('T')[1].split('.')[0]; // "HH:mm:ss"
-    const mysqlDateTime = `${datePart} ${timePart}`;
-    console.log(`🕐 add-sales converting ${saleDate} to ${mysqlDateTime}`);
+    // Convert to MySQL DATETIME in IST (handles ISO-with-Z and naive local input)
+    const mysqlDateTime = istDateTimeString(saleDate);
+    console.log(`add-sales sale_date: ${saleDate} -> ${mysqlDateTime}`);
     
     // Create sale record
     const saleResult = await Sale.create({
       saleDate: mysqlDateTime,
       totalAmount,
       paymentType,
-      staffId
+      staffId,
+      storeId: req.user?.store_id || req.store_id || null
     }, connection);
 
     const saleId = saleResult.saleId;

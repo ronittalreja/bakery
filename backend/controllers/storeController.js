@@ -206,9 +206,10 @@ const updateStore = async (req, res) => {
       }
 
       if (userUpdates.length > 0) {
-        userValues.push(store[0].store_code); // Use store_code as username to find user
+        // Update the store's primary login (oldest store_manager user of this store)
+        userValues.push(store[0].id);
         await connection.execute(
-          `UPDATE users SET ${userUpdates.join(', ')} WHERE username = ?`,
+          `UPDATE users SET ${userUpdates.join(', ')} WHERE store_id = ? ORDER BY id ASC LIMIT 1`,
           userValues
         );
       }
@@ -244,11 +245,20 @@ const deleteStore = async (req, res) => {
       return res.status(404).json({ success: false, error: 'Store not found' });
     }
 
-    // Check if store has any data
-    const [creditNotes] = await connection.execute('SELECT COUNT(*) as count FROM credit_notes WHERE store_id = ?', [id]);
-    if (creditNotes[0].count > 0) {
-      await connection.rollback();
-      return res.status(400).json({ success: false, error: 'Cannot delete store with existing credit notes' });
+    // Check if store has any transactional data - block delete to avoid orphans
+    const dataChecks = [
+      ['credit_notes', 'credit notes'],
+      ['invoices', 'invoices'],
+      ['sales', 'sales'],
+      ['returns', 'returns'],
+      ['stock_batches', 'stock batches']
+    ];
+    for (const [table, label] of dataChecks) {
+      const [rows] = await connection.execute(`SELECT COUNT(*) as count FROM ${table} WHERE store_id = ?`, [id]);
+      if (rows[0].count > 0) {
+        await connection.rollback();
+        return res.status(400).json({ success: false, error: `Cannot delete store: it has existing ${label}. Remove the data first or deactivate the store instead.` });
+      }
     }
 
     // Delete associated user

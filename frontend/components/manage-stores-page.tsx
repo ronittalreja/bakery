@@ -488,7 +488,7 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure you want to delete this store?</AlertDialogTitle>
               <AlertDialogDescription>
-                This action cannot be undone. Deleting this store will permanently remove all associated data including users, products, invoices, and sales records.
+                This action cannot be undone. The store can only be deleted if it has no invoices, sales, returns, credit notes, or stock records. Otherwise, set its status to inactive instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

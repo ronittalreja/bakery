@@ -25,12 +25,12 @@ async function generateFeatures(req, res) {
 
     console.log(`Generating features from ${startDate} to ${endDate}, store_id: ${storeId}`);
 
-    // Get all DISPLAY items
+    // Get all DISPLAY items (global catalog)
     const [displayProducts] = await db.execute(`
       SELECT DISTINCT ml_group_id, name
       FROM tomorrow_ai_product_master
-      WHERE item_type = 'DISPLAY' AND active = TRUE AND store_id = ?
-    `, [storeId]);
+      WHERE item_type = 'DISPLAY' AND active = TRUE
+    `);
 
     console.log(`Found ${displayProducts.length} DISPLAY products`);
 
@@ -44,7 +44,7 @@ async function generateFeatures(req, res) {
       const dates = getDateRange(startDate, endDate);
       
       for (const date of dates) {
-        const features = await generateFeaturesForDate(date, mlGroupId);
+        const features = await generateFeaturesForDate(date, mlGroupId, storeId);
         if (features) {
           featuresGenerated++;
           featureData.push(features);
@@ -75,14 +75,14 @@ async function generateFeatures(req, res) {
 /**
  * Generate features for a specific date and ML group
  */
-async function generateFeaturesForDate(date, mlGroupId) {
+async function generateFeaturesForDate(date, mlGroupId, storeId) {
   try {
-    // Get actual sales for this date
+    // Get actual sales for this date (this store's sales only)
     const [salesData] = await db.execute(`
       SELECT actual_sales, is_shop_open
       FROM tomorrow_ai_daily_sales
-      WHERE sale_date = ? AND ml_group_id = ?
-    `, [date, mlGroupId]);
+      WHERE sale_date = ? AND ml_group_id = ? AND store_id = ?
+    `, [date, mlGroupId, storeId]);
 
     const actualSales = salesData.length > 0 ? salesData[0].actual_sales : null;
     const isShopOpen = salesData.length > 0 ? salesData[0].is_shop_open : true;
@@ -99,13 +99,13 @@ async function generateFeaturesForDate(date, mlGroupId) {
     };
 
     // Recent sales features (lag features)
-    const recentFeatures = await getRecentSalesFeatures(date, mlGroupId);
+    const recentFeatures = await getRecentSalesFeatures(date, mlGroupId, storeId);
 
     // Historical same-date sales
-    const historicalFeatures = await getHistoricalSameDateFeatures(date, mlGroupId);
+    const historicalFeatures = await getHistoricalSameDateFeatures(date, mlGroupId, storeId);
 
     // Event features
-    const eventFeatures = await getEventFeatures(date);
+    const eventFeatures = await getEventFeatures(date, storeId);
 
     // Combine all features
     const features = {
@@ -130,53 +130,53 @@ async function generateFeaturesForDate(date, mlGroupId) {
 /**
  * Get recent sales features (lag and rolling averages)
  */
-async function getRecentSalesFeatures(date, mlGroupId) {
+async function getRecentSalesFeatures(date, mlGroupId, storeId) {
   const features = {};
 
   // Sales 1 day ago
   const [sales1d] = await db.execute(`
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
-    WHERE sale_date < ? AND ml_group_id = ?
+    WHERE sale_date < ? AND ml_group_id = ? AND store_id = ?
     ORDER BY sale_date DESC
     LIMIT 1
-  `, [date, mlGroupId]);
+  `, [date, mlGroupId, storeId]);
   features.sales_1_day_ago = sales1d.length > 0 ? sales1d[0].actual_sales : null;
 
   // Sales 7 days ago
   const [sales7d] = await db.execute(`
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
-    WHERE sale_date < ? AND ml_group_id = ?
+    WHERE sale_date < ? AND ml_group_id = ? AND store_id = ?
     ORDER BY sale_date DESC
     LIMIT 1 OFFSET 6
-  `, [date, mlGroupId]);
+  `, [date, mlGroupId, storeId]);
   features.sales_7_days_ago = sales7d.length > 0 ? sales7d[0].actual_sales : null;
 
   // Sales 14 days ago
   const [sales14d] = await db.execute(`
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
-    WHERE sale_date < ? AND ml_group_id = ?
+    WHERE sale_date < ? AND ml_group_id = ? AND store_id = ?
     ORDER BY sale_date DESC
     LIMIT 1 OFFSET 13
-  `, [date, mlGroupId]);
+  `, [date, mlGroupId, storeId]);
   features.sales_14_days_ago = sales14d.length > 0 ? sales14d[0].actual_sales : null;
 
   // Sales 28 days ago
   const [sales28d] = await db.execute(`
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
-    WHERE sale_date < ? AND ml_group_id = ?
+    WHERE sale_date < ? AND ml_group_id = ? AND store_id = ?
     ORDER BY sale_date DESC
     LIMIT 1 OFFSET 27
-  `, [date, mlGroupId]);
+  `, [date, mlGroupId, storeId]);
   features.sales_28_days_ago = sales28d.length > 0 ? sales28d[0].actual_sales : null;
 
   // Rolling averages
-  features.rolling_avg_7 = await getRollingAverage(date, mlGroupId, 7);
-  features.rolling_avg_14 = await getRollingAverage(date, mlGroupId, 14);
-  features.rolling_avg_28 = await getRollingAverage(date, mlGroupId, 28);
+  features.rolling_avg_7 = await getRollingAverage(date, mlGroupId, 7, storeId);
+  features.rolling_avg_14 = await getRollingAverage(date, mlGroupId, 14, storeId);
+  features.rolling_avg_28 = await getRollingAverage(date, mlGroupId, 28, storeId);
 
   return features;
 }
@@ -184,14 +184,14 @@ async function getRecentSalesFeatures(date, mlGroupId) {
 /**
  * Get rolling average for last N days
  */
-async function getRollingAverage(date, mlGroupId, days) {
+async function getRollingAverage(date, mlGroupId, days, storeId) {
   const [result] = await db.execute(`
     SELECT AVG(actual_sales) as avg_sales
     FROM tomorrow_ai_daily_sales
-    WHERE sale_date < ? AND ml_group_id = ?
+    WHERE sale_date < ? AND ml_group_id = ? AND store_id = ?
     ORDER BY sale_date DESC
     LIMIT ?
-  `, [date, mlGroupId, days]);
+  `, [date, mlGroupId, storeId, days]);
 
   return result[0].avg_sales !== null ? Math.round(result[0].avg_sales * 100) / 100 : null;
 }
@@ -199,7 +199,7 @@ async function getRollingAverage(date, mlGroupId, days) {
 /**
  * Get historical same-date sales (previous years)
  */
-async function getHistoricalSameDateFeatures(date, mlGroupId) {
+async function getHistoricalSameDateFeatures(date, mlGroupId, storeId) {
   const features = {};
   const [hY, hM, hD] = date.split('-').map(Number);
   const month = hM;
@@ -211,8 +211,8 @@ async function getHistoricalSameDateFeatures(date, mlGroupId) {
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
     WHERE MONTH(sale_date) = ? AND DAY(sale_date) = ? 
-      AND YEAR(sale_date) = ? AND ml_group_id = ?
-  `, [month, day, currentYear - 1, mlGroupId]);
+      AND YEAR(sale_date) = ? AND ml_group_id = ? AND store_id = ?
+  `, [month, day, currentYear - 1, mlGroupId, storeId]);
   features.sales_same_date_prev_year = salesPrevYear.length > 0 ? salesPrevYear[0].actual_sales : null;
 
   // Same date 2 years ago
@@ -220,8 +220,8 @@ async function getHistoricalSameDateFeatures(date, mlGroupId) {
     SELECT actual_sales
     FROM tomorrow_ai_daily_sales
     WHERE MONTH(sale_date) = ? AND DAY(sale_date) = ? 
-      AND YEAR(sale_date) = ? AND ml_group_id = ?
-  `, [month, day, currentYear - 2, mlGroupId]);
+      AND YEAR(sale_date) = ? AND ml_group_id = ? AND store_id = ?
+  `, [month, day, currentYear - 2, mlGroupId, storeId]);
   features.sales_same_date_2_years_ago = sales2YearsAgo.length > 0 ? sales2YearsAgo[0].actual_sales : null;
 
   return features;
@@ -230,20 +230,20 @@ async function getHistoricalSameDateFeatures(date, mlGroupId) {
 /**
  * Get event features
  */
-async function getEventFeatures(date) {
+async function getEventFeatures(date, storeId) {
   const features = {};
 
-  // Find nearest event (within 30 days)
+  // Find nearest event (within 30 days) for this store
   const [events] = await db.execute(`
     SELECT 
       event_name,
       event_date,
       DATEDIFF(event_date, ?) as days_diff
     FROM tomorrow_ai_events
-    WHERE ABS(DATEDIFF(event_date, ?)) <= 30
+    WHERE ABS(DATEDIFF(event_date, ?)) <= 30 AND store_id = ?
     ORDER BY ABS(DATEDIFF(event_date, ?)) ASC
     LIMIT 1
-  `, [date, date, date]);
+  `, [date, date, storeId, date]);
 
   if (events.length > 0) {
     const event = events[0];
@@ -308,9 +308,9 @@ async function getFeatureData(req, res) {
       : await db.execute(`
           SELECT DISTINCT ml_group_id
           FROM tomorrow_ai_product_master
-          WHERE item_type = 'DISPLAY' AND active = TRUE AND store_id = ?
+          WHERE item_type = 'DISPLAY' AND active = TRUE
           LIMIT 10
-        `, [storeId]);
+        `);
 
     const dates = startDate && endDate 
       ? getDateRange(startDate, endDate)
@@ -324,7 +324,7 @@ async function getFeatureData(req, res) {
     for (const product of displayProducts) {
       const groupId = product.ml_group_id;
       for (const date of dates) {
-        const features = await generateFeaturesForDate(date, groupId);
+        const features = await generateFeaturesForDate(date, groupId, storeId);
         if (features) {
           featureData.push(features);
         }

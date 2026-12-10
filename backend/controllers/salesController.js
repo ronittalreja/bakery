@@ -613,8 +613,8 @@ const getSalesSummary = async (req, res) => {
 
     // Fetch all products to get categories and MRP (sale_price) - filter by store_id
     const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1 AND store_id = ?`,
-      [storeId]
+      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1`,
+      []
     );
 
     // Create a map of product name to product info (for category and MRP)
@@ -832,8 +832,8 @@ const getSalesByDate = async (req, res) => {
 
     // Fetch all products to get categories, MRP (sale_price) and shelf life - filter by store_id
     const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price, shelf_life_days FROM products WHERE is_active = 1 AND store_id = ?`,
-      [storeId]
+      `SELECT id, item_code, name, category, sale_price, shelf_life_days FROM products WHERE is_active = 1`,
+      []
     );
 
     // Create maps of product info by name and by item_code (for category, MRP, shelf life)
@@ -1203,8 +1203,8 @@ const getSalesByRange = async (req, res) => {
 
     // Fetch all products to get categories and MRP (sale_price) - filter by store_id
     const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1 AND store_id = ?`,
-      [storeId]
+      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1`,
+      []
     );
 
     // Create a map of product name to product info (for category and MRP)
@@ -1392,8 +1392,8 @@ const getSalesSummaryAccurateByRange = async (req, res) => {
 async function getProductName(productId, storeId) {
   try {
     const [products] = await db.execute(
-      'SELECT name FROM products WHERE id = ? AND store_id = ?',
-      [productId, storeId]
+      'SELECT name FROM products WHERE id = ?',
+      [productId]
     );
     return products[0]?.name || 'Unknown Product';
   } catch (error) {
@@ -1483,8 +1483,8 @@ const getMonthlySales = async (req, res) => {
 
       // Fetch all products to get categories and MRP (sale_price) - filter by store_id
       const [products] = await db.execute(
-        `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1 AND store_id = ?`,
-        [storeId]
+        `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1`,
+        []
       );
 
       // Create a map of product name to product info (for category and MRP)
@@ -1681,8 +1681,8 @@ const getMonthlySales = async (req, res) => {
 
     // Fetch all products to get categories and MRP (sale_price) - filter by store_id
     const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1 AND store_id = ?`,
-      [storeId]
+      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1`,
+      []
     );
 
     // Create a map of product name to product info (for category and MRP)

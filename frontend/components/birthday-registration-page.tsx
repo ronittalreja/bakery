@@ -48,6 +48,9 @@ export function BirthdayRegistrationPage() {
             partnerName: eventType === "anniversary"
               ? partnerName.trim()
               : null,
+            storeCode:
+              new URLSearchParams(window.location.search).get("store_code") ||
+              undefined,
           }),
         }
       );

@@ -54,10 +54,11 @@ async function getProducts(req, res) {
         COUNT(DISTINCT pa.id) as alias_count
       FROM tomorrow_ai_product_master pm
       LEFT JOIN tomorrow_ai_product_aliases pa ON pm.product_id = pa.product_id
-      WHERE pm.store_id = ?
+      WHERE 1 = 1
     `;
 
-    const params = [storeId];
+    // Product master is a global catalog shared across all stores
+    const params = [];
 
     if (itemType) {
       query += ` AND pm.item_type = ?`;
@@ -285,11 +286,11 @@ async function getMLGroupSummary(req, res) {
         COUNT(*) as product_count,
         GROUP_CONCAT(name ORDER BY name SEPARATOR ', ') as products
       FROM tomorrow_ai_product_master
-      WHERE active = TRUE AND store_id = ?
+      WHERE active = TRUE
       GROUP BY ml_group_id
       HAVING product_count > 1
       ORDER BY product_count DESC, ml_group_id ASC
-    `, [storeId]);
+    `);
 
     res.json({
       success: true,
@@ -325,18 +326,16 @@ async function getValidationReport(req, res) {
       ORDER BY ii.item_name ASC
     `, [storeId]);
 
-    // Get all mapped items (product master + aliases) - filter by store_id
+    // Get all mapped items (product master + aliases) - global catalog
     const [mappedItems] = await db.execute(`
-      SELECT name FROM tomorrow_ai_product_master WHERE store_id = ?
+      SELECT name FROM tomorrow_ai_product_master
       UNION
       SELECT pa.historical_item_code FROM tomorrow_ai_product_aliases pa
       JOIN tomorrow_ai_product_master pm ON pa.product_id = pm.product_id
-      WHERE pm.store_id = ?
       UNION
       SELECT pa.historical_name FROM tomorrow_ai_product_aliases pa
       JOIN tomorrow_ai_product_master pm ON pa.product_id = pm.product_id
-      WHERE pm.store_id = ?
-    `, [storeId, storeId, storeId]);
+    `);
 
     const mappedSet = new Set(mappedItems.map(m => m.name || m.historical_item_code || m.historical_name));
 
@@ -373,10 +372,9 @@ async function getValidationReport(req, res) {
         GROUP_CONCAT(pm.product_id ORDER BY pm.product_id SEPARATOR ', ') as mapped_to
       FROM tomorrow_ai_product_aliases pa
       JOIN tomorrow_ai_product_master pm ON pa.product_id = pm.product_id
-      WHERE pm.store_id = ?
       GROUP BY pa.historical_item_code, pa.historical_name
       HAVING mapping_count > 1
-    `, [storeId]);
+    `);
 
     // Get ML group statistics - filter by store_id
     const [mlStats] = await db.execute(`
@@ -386,8 +384,8 @@ async function getValidationReport(req, res) {
         SUM(CASE WHEN ml_group_id IS NOT NULL THEN 1 ELSE 0 END) as with_ml_group,
         SUM(CASE WHEN ml_group_id IS NULL THEN 1 ELSE 0 END) as without_ml_group
       FROM tomorrow_ai_product_master
-      WHERE active = TRUE AND store_id = ?
-    `, [storeId]);
+      WHERE active = TRUE
+    `);
 
     res.json({
       success: true,
