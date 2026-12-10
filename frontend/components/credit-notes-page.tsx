@@ -55,12 +55,15 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [missingDates, setMissingDates] = useState<string[]>([]);
-  const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('credit_notes_type_filter', 'ALL');
+  const [categoryFilter, setCategoryFilter] = usePersistedState<'GRM' | 'GVN' | 'OTHERS'>('credit_notes_category_filter', 'GRM');
 
-  // Credit note numbers look like "MU2627/CN/64769" / "MU2627/AC/10375" / "MU2627/EC/12345"
-  const getCreditNoteType = (creditNoteNumber: string): string | null => {
-    const parts = (creditNoteNumber || '').split('/');
-    return parts.length >= 2 ? parts[1].toUpperCase() : null;
+  // Category follows the parser's reason mapping: EXPIRED GOODS -> GRM,
+  // DAMAGED GOODS / SHORT RECEIVE / ADDITIONAL DISCOUNT GIVEN -> GVN, else OTHERS
+  const getCreditNoteCategory = (creditNote: CreditNote): 'GRM' | 'GVN' | 'OTHERS' => {
+    const reason = (creditNote.reason || '').toUpperCase();
+    if (reason.includes('EXPIRED')) return 'GRM';
+    if (reason.includes('DAMAGED') || reason.includes('SHORT RECEIVE') || reason.includes('ADDITIONAL DISCOUNT')) return 'GVN';
+    return 'OTHERS';
   };
 
   const fetchCreditNotes = async () => {
@@ -148,19 +151,23 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
 
   useEffect(() => {
     fetchCreditNotes();
-    fetchMissingDates();
-  }, [selectedMonth]);
+    if (categoryFilter === 'GRM') {
+      fetchMissingDates();
+    } else {
+      setMissingDates([]);
+    }
+  }, [selectedMonth, categoryFilter]);
 
   useEffect(() => {
     const term = searchTerm.trim().toLowerCase();
     const filtered = creditNotes.filter((creditNote) => {
-      if (cnTypeFilter !== 'ALL' && getCreditNoteType(creditNote.creditNoteNumber) !== cnTypeFilter) return false;
+      if (getCreditNoteCategory(creditNote) !== categoryFilter) return false;
       if (!term) return true;
       return creditNote.creditNoteNumber.toLowerCase().includes(term) ||
         (creditNote.reason || '').toLowerCase().includes(term);
     });
     setFilteredCreditNotes(filtered);
-  }, [searchTerm, creditNotes, cnTypeFilter]);
+  }, [searchTerm, creditNotes, categoryFilter]);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -178,10 +185,10 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
     }).format(amount);
   };
 
-  const getReasonColor = (reason: string) => {
-    if (reason.toLowerCase().includes('expired')) {
+  const getCategoryColor = (category: 'GRM' | 'GVN' | 'OTHERS') => {
+    if (category === 'GRM') {
       return 'bg-red-100 text-red-800';
-    } else if (reason.toLowerCase().includes('damaged')) {
+    } else if (category === 'GVN') {
       return 'bg-orange-100 text-orange-800';
     } else {
       return 'bg-gray-100 text-gray-800';
@@ -269,20 +276,6 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
               />
             </div>
           </div>
-          {/* Type filter: ALL | CN | AC | EC */}
-          <div className="flex space-x-1 mt-4 bg-slate-100 p-1 rounded-lg w-fit">
-            {(['ALL', 'CN', 'AC', 'EC'] as const).map((t) => (
-              <Button
-                key={t}
-                variant={cnTypeFilter === t ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setCnTypeFilter(t)}
-                className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-              >
-                {t}
-              </Button>
-            ))}
-          </div>
         </div>
 
         {/* Summary Cards */}
@@ -333,8 +326,8 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
           </div>
         </div>
 
-        {/* Missing Return Dates Card */}
-        {selectedMonth && (
+        {/* Missing Return Dates Card - GRM only (expiry claims need every return date covered) */}
+        {selectedMonth && categoryFilter === 'GRM' && (
           <div className={`bg-gradient-to-br ${missingDates.length > 0 ? 'from-red-50 to-red-100 border-red-300' : 'from-green-50 to-green-100 border-green-300'} rounded-lg border shadow-lg p-4 sm:p-6`}>
             <div className="flex items-center gap-3 mb-3">
               <AlertCircle className={`h-5 w-5 ${missingDates.length > 0 ? 'text-red-600' : 'text-green-600'}`} />
@@ -377,10 +370,28 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
         {/* Credit Notes Table */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
           <div className="p-4 sm:p-6 border-b border-slate-200">
-            <h2 className="text-lg font-bold text-slate-900">Credit Notes List</h2>
-            <p className="text-slate-600 mt-1 text-sm">
-              {isLoading ? "Loading credit notes..." : `${totalCreditNotes} credit note(s) found`}
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Credit Notes List</h2>
+                <p className="text-slate-600 mt-1 text-sm">
+                  {isLoading ? "Loading credit notes..." : `${totalCreditNotes} credit note(s) found`}
+                </p>
+              </div>
+              {/* Category filter: GRM | GVN | OTHERS */}
+              <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
+                {(['GRM', 'GVN', 'OTHERS'] as const).map((c) => (
+                  <Button
+                    key={c}
+                    variant={categoryFilter === c ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setCategoryFilter(c)}
+                    className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
+                  >
+                    {c === 'OTHERS' ? 'OTHERS (AC | EC)' : c}
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="p-4 sm:p-6">
             {isLoading ? (
@@ -422,9 +433,14 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge className={`${getReasonColor(creditNote.reason)} border-0`} variant="secondary">
-                            {creditNote.reason}
-                          </Badge>
+                          <div>
+                            <Badge className={`${getCategoryColor(getCreditNoteCategory(creditNote))} border-0`} variant="secondary">
+                              {getCreditNoteCategory(creditNote)}
+                            </Badge>
+                            <div className="text-xs text-muted-foreground mt-1">
+                              {creditNote.reason}
+                            </div>
+                          </div>
                         </TableCell>
                         <TableCell className="font-medium">{creditNote.totalItems || 0}</TableCell>
                         <TableCell className="font-medium">{formatCurrency(creditNote.netValue || 0)}</TableCell>

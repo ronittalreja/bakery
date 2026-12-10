@@ -290,6 +290,7 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
       const formData = new FormData();
       formData.append("file", creditFile);
       formData.append("date", selectedDate);
+      if (effectiveStoreId) formData.append("store_id", effectiveStoreId.toString());
 
       const token = getAuthToken();
       if (!token) {
@@ -364,6 +365,7 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
     try {
       const formData = new FormData();
       formData.append("file", creditFile); // Use 'file' to match Multer configuration
+      if (effectiveStoreId) formData.append("store_id", effectiveStoreId.toString());
 
       const token = getAuthToken();
       if (!token) {

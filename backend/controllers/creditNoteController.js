@@ -5,6 +5,7 @@ const db = require('../config/database');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
 const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday } = require('../utils/businessDates');
+const { resolveStoreId, isAdminUser } = require('../utils/storeScope');
 
 // Middleware for file upload using Cloudinary
 const uploadMiddleware = creditNoteUpload.single('file');
@@ -38,8 +39,8 @@ const uploadCreditNoteHandler = async (req, res) => {
     console.log('Request user store_id:', req.user?.store_id);
     console.log('Request body store_id:', req.body.store_id);
     
-    // Use store_id from request body if provided, otherwise use from user
-    const effectiveStoreId = req.body.store_id ? parseInt(req.body.store_id) : (req.user?.store_id || 1);
+    // Admins may upload on behalf of another store via body.store_id; store users are locked to their own
+    const effectiveStoreId = resolveStoreId(req, req.body.store_id) || req.user?.store_id || 1;
     console.log('🏪 Effective store_id for credit note:', effectiveStoreId);
     
     if (!req.file) {
@@ -351,7 +352,7 @@ const uploadCreditNoteHandler = async (req, res) => {
             `, [returnDate]);
             
             // Get credit note items for this specific credit note
-            const storeId = req.user?.store_id;
+            const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;
             const [creditNoteData] = await db.execute(`
               SELECT items FROM credit_notes WHERE id = ? AND store_id = ?
             `, [creditNote.id, storeId]);
@@ -745,7 +746,7 @@ const getCreditNoteHistory = async (req, res) => {
 const getMissingReturnDates = async (req, res) => {
   try {
     const { month } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     if (!month || !/^\d{4}-\d{2}$/.test(month)) {
       return res.status(400).json({ 
@@ -756,11 +757,13 @@ const getMissingReturnDates = async (req, res) => {
     
     const [year, monthNum] = month.split('-').map(Number);
     
-    // Get all dates in the month that have credit notes - filter by store_id
+    // Get all dates in the month that have a GRM (expired goods) credit note -
+    // only expired claims satisfy coverage; GVN/OTHERS notes don't count
     let query = `
       SELECT DISTINCT DATE(COALESCE(return_date, date)) as return_date
       FROM credit_notes
       WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?
+      AND UPPER(reason) LIKE '%EXPIRED%'
     `;
     const params = [month];
     
@@ -804,6 +807,7 @@ const getMissingReturnDates = async (req, res) => {
 const storeCreditNote = async (req, res) => {
   try {
     const { creditNoteData, fileName, originalName } = req.body;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id || 1;
     
     if (!creditNoteData || !creditNoteData.creditNotes) {
       return res.status(400).json({ success: false, error: 'Credit note data is required' });
@@ -823,6 +827,7 @@ const storeCreditNote = async (req, res) => {
         net_value: creditNote.totals?.netValue || 0,
         file_name: fileName,
         original_name: originalName,
+        store_id: storeId,
         items: JSON.stringify(creditNote.items),
         created_at: new Date()
       };
@@ -830,8 +835,8 @@ const storeCreditNote = async (req, res) => {
       try {
         const [result] = await db.execute(
           `INSERT INTO credit_notes 
-           (credit_note_number, date, receiver_name, receiver_gstin, reason, total_items, gross_value, net_value, file_name, original_name, items, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (credit_note_number, date, receiver_name, receiver_gstin, reason, total_items, gross_value, net_value, file_name, original_name, store_id, items, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             creditNoteRecord.credit_note_number,
             creditNoteRecord.date,
@@ -843,6 +848,7 @@ const storeCreditNote = async (req, res) => {
             creditNoteRecord.net_value,
             creditNoteRecord.file_name,
             creditNoteRecord.original_name,
+            creditNoteRecord.store_id,
             creditNoteRecord.items,
             creditNoteRecord.created_at
           ]
@@ -881,7 +887,7 @@ const storeCreditNote = async (req, res) => {
 const getAllCreditNotes = async (req, res) => {
   try {
     const { month } = req.query;
-    const storeId = req.store_id || req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     // Handle "all" case for full year data
     if (month && (month === 'all' || month.includes('-all'))) {
@@ -1633,7 +1639,7 @@ const getCreditNotesNotInRos = async (req, res) => {
 const getTotalReturnCharges = async (req, res) => {
   try {
     const { month } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     if (!month) {
       return res.status(400).json({ success: false, error: 'Month parameter is required' });
