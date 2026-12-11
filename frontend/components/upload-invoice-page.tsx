@@ -102,6 +102,13 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
   const [error, setError] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadResult, setUploadResult] = useState<{
+    message?: string;
+    totalInvoices?: number;
+    successfulUploads?: { invoiceNo: string; itemsCount?: number; totalAmount?: number }[];
+    skippedUploads?: { invoiceNo: string }[];
+    failedUploads?: { invoiceNo: string; error: string }[];
+  } | null>(null);
   const [previewData, setPreviewData] = useState<InvoiceData | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   
@@ -525,7 +532,15 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
       }
 
       console.log("Uploading with token:", token);
-      const response = await apiClient<{ success: boolean; message: string; data: InvoiceData }>(
+      const response = await apiClient<{
+        success: boolean;
+        message: string;
+        data: InvoiceData;
+        totalInvoices?: number;
+        successfulUploads?: { invoiceNo: string; itemsCount?: number; totalAmount?: number }[];
+        skippedUploads?: { invoiceNo: string }[];
+        failedUploads?: { invoiceNo: string; error: string }[];
+      }>(
         "/api/invoices/upload",
         {
           method: "POST",
@@ -540,14 +555,22 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
         throw new Error(response.message || "Failed to upload invoice");
       }
 
-      const validatedData = InvoiceDataSchema.parse(response.data);
+      InvoiceDataSchema.parse(response.data);
+      setUploadResult({
+        message: response.message,
+        totalInvoices: response.totalInvoices,
+        successfulUploads: response.successfulUploads,
+        skippedUploads: response.skippedUploads,
+        failedUploads: response.failedUploads,
+      });
       setUploadSuccess(true);
       setTimeout(() => {
         setFile(null);
         setUploadSuccess(false);
+        setUploadResult(null);
         setPreviewData(null);
         refreshSales();
-      }, 3000);
+      }, 10000);
     } catch (err: any) {
       console.error("Upload error:", err.message, err.stack);
       if (err.message.includes("Unauthorized")) {
@@ -569,16 +592,73 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
 
   // Success states
   if (uploadSuccess) {
+    const hasBreakdown =
+      uploadResult &&
+      ((uploadResult.successfulUploads?.length ?? 0) > 0 ||
+        (uploadResult.skippedUploads?.length ?? 0) > 0 ||
+        (uploadResult.failedUploads?.length ?? 0) > 0);
+
     return (
       <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-8">
         <div className="max-w-2xl mx-auto">
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6 space-y-4">
             <Alert>
               <Check className="h-4 w-4" />
               <AlertDescription className="text-lg">
-                Invoice uploaded successfully! Stock has been updated.
+                {uploadResult?.message || "Invoice uploaded successfully! Stock has been updated."}
               </AlertDescription>
             </Alert>
+
+            {hasBreakdown && (
+              <div className="space-y-3 text-sm">
+                {(uploadResult?.successfulUploads?.length ?? 0) > 0 && (
+                  <div>
+                    <p className="font-semibold text-green-700 mb-1">
+                      Uploaded ({uploadResult?.successfulUploads?.length})
+                    </p>
+                    <ul className="list-disc list-inside text-slate-700 space-y-0.5">
+                      {uploadResult?.successfulUploads?.map((inv) => (
+                        <li key={inv.invoiceNo}>
+                          {inv.invoiceNo}
+                          {inv.itemsCount != null && (
+                            <span className="text-slate-500"> — {inv.itemsCount} items{inv.totalAmount != null ? `, ₹${Number(inv.totalAmount).toLocaleString("en-IN")}` : ""}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(uploadResult?.skippedUploads?.length ?? 0) > 0 && (
+                  <div>
+                    <p className="font-semibold text-amber-700 mb-1">
+                      Already existed — skipped ({uploadResult?.skippedUploads?.length})
+                    </p>
+                    <ul className="list-disc list-inside text-slate-700 space-y-0.5">
+                      {uploadResult?.skippedUploads?.map((inv) => (
+                        <li key={inv.invoiceNo}>{inv.invoiceNo}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(uploadResult?.failedUploads?.length ?? 0) > 0 && (
+                  <div>
+                    <p className="font-semibold text-red-700 mb-1">
+                      Failed ({uploadResult?.failedUploads?.length})
+                    </p>
+                    <ul className="list-disc list-inside text-slate-700 space-y-0.5">
+                      {uploadResult?.failedUploads?.map((inv, idx) => (
+                        <li key={`${inv.invoiceNo}-${idx}`}>
+                          {inv.invoiceNo}
+                          <span className="text-red-600"> — {inv.error}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </main>
