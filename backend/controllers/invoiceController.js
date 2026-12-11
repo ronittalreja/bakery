@@ -229,8 +229,11 @@ const uploadInvoice = async (req, res) => {
       return res.json({ success: true, message: 'Invoice preview successful', data: validationResult });
     }
 
-    // Check if invoice with same invoice_number exists
-    const [existingInvoices] = await db.execute('SELECT * FROM invoices WHERE invoice_number = ?', [parsedData.invoiceNo]);
+    // Admins may upload on behalf of another store via form field store_id
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
+
+    // Check if invoice with same invoice_number exists for this store
+    const [existingInvoices] = await db.execute('SELECT * FROM invoices WHERE invoice_number = ? AND store_id = ?', [parsedData.invoiceNo, storeId]);
     if (existingInvoices.length > 0) {
       return res.status(400).json({
         success: false,
@@ -248,9 +251,6 @@ const uploadInvoice = async (req, res) => {
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
-
-      // Admins may upload on behalf of another store via form field store_id
-      const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
 
       // Create invoice
       const invoiceId = await Invoice.create(
@@ -754,6 +754,9 @@ const getInvoiceById = async (req, res) => {
 const getInvoiceItems = async (req, res) => {
   try {
     const { id } = req.params;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND i.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     // Return demo data if demo user
     if (req.isDemo) {
@@ -796,9 +799,10 @@ const getInvoiceItems = async (req, res) => {
         ii.hsn_code,
         ii.uom
       FROM invoice_items ii
-      WHERE ii.invoice_id = ?
+      JOIN invoices i ON ii.invoice_id = i.id
+      WHERE ii.invoice_id = ?${storeFilter}
       ORDER BY ii.sl_no ASC
-    `, [parseInt(id)]);
+    `, [parseInt(id), ...storeParams]);
     
     res.json({ 
       success: true, 
@@ -833,9 +837,11 @@ const updateInvoiceStatus = async (req, res) => {
       // Column might already exist
     }
 
+    const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
     const [result] = await db.execute(
-      'UPDATE invoices SET status = ? WHERE id = ?',
-      [status, parseInt(id)]
+      `UPDATE invoices SET status = ? WHERE id = ?${storeFilter}`,
+      [status, parseInt(id), ...(storeId ? [storeId] : [])]
     );
     
     if (result.affectedRows === 0) {
@@ -862,6 +868,9 @@ const updateInvoiceStatus = async (req, res) => {
 const getInvoicesFromRosReceipts = async (req, res) => {
   try {
     const { month, year } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     // Handle "all" case for full year data
     if (month === 'all' || month.includes('-all')) {
@@ -883,9 +892,9 @@ const getInvoicesFromRosReceipts = async (req, res) => {
       const [rosReceipts] = await db.execute(`
         SELECT id, receipt_number, receipt_date, bills, created_at
         FROM ros_receipts 
-        WHERE YEAR(receipt_date) = ?
+        WHERE YEAR(receipt_date) = ?${storeFilter}
         ORDER BY receipt_date DESC
-      `, [parseInt(yearToUse)]);
+      `, [parseInt(yearToUse), ...storeParams]);
 
       const invoicesFromRos = [];
 
@@ -898,8 +907,8 @@ const getInvoicesFromRosReceipts = async (req, res) => {
         for (const bill of srBills) {
           // Check if this invoice already exists in invoices table
           const [existingInvoice] = await db.execute(
-            'SELECT id FROM invoices WHERE invoice_number = ?',
-            [bill.bill_number]
+            `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter}`,
+            [bill.bill_number, ...storeParams]
           );
           
           // If it doesn't exist, add it to the list
@@ -939,9 +948,9 @@ const getInvoicesFromRosReceipts = async (req, res) => {
     const [rosReceipts] = await db.execute(`
       SELECT id, receipt_number, receipt_date, bills, created_at
       FROM ros_receipts 
-      WHERE MONTH(receipt_date) = ? AND YEAR(receipt_date) = ?
+      WHERE MONTH(receipt_date) = ? AND YEAR(receipt_date) = ?${storeFilter}
       ORDER BY receipt_date DESC
-    `, [parseInt(month), parseInt(year)]);
+    `, [parseInt(month), parseInt(year), ...storeParams]);
 
     const invoicesFromRos = [];
 
@@ -954,8 +963,8 @@ const getInvoicesFromRosReceipts = async (req, res) => {
       for (const bill of srBills) {
         // Check if this invoice already exists in invoices table
         const [existingInvoice] = await db.execute(
-          'SELECT id FROM invoices WHERE invoice_number = ?',
-          [bill.bill_number]
+          `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter}`,
+          [bill.bill_number, ...storeParams]
         );
         
         // If it doesn't exist, add it to the list
@@ -1076,9 +1085,12 @@ const uploadMultipleInvoices = async (req, res) => {
           }
         }
 
-        // Check if invoice already exists
-        const existingInvoice = await Invoice.findOne({ invoiceNo: invoiceData.invoiceNo });
-        if (existingInvoice) {
+        // Check if invoice already exists for this store
+        const [existingRows] = await db.execute(
+          'SELECT id FROM invoices WHERE invoice_number = ? AND store_id = ?',
+          [invoiceData.invoiceNo, storeId]
+        );
+        if (existingRows.length > 0) {
           console.log(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
           continue;
         }
