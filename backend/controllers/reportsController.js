@@ -4,11 +4,12 @@ const Damage = require('../models/Damage');
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 const getSalesReport = async (req, res) => {
   try {
     const { startDate, endDate, groupBy = 'date' } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!startDate || !endDate) {
       return res.status(400).json({ success: false, error: 'Start date and end date are required' });
@@ -71,7 +72,7 @@ const getSalesReport = async (req, res) => {
 const getProductSalesReport = async (req, res) => {
   try {
     const { startDate, endDate, productId } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!startDate || !endDate) {
       return res.status(400).json({ success: false, error: 'Start date and end date are required' });
@@ -138,7 +139,7 @@ const getProductSalesReport = async (req, res) => {
 const getStockReport = async (req, res) => {
   try {
     const { includeExpired = false, lowStockThreshold = 10 } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -206,7 +207,7 @@ const getStockReport = async (req, res) => {
 const getExpiredStockReport = async (req, res) => {
   try {
     const { days = 7 } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -278,7 +279,7 @@ const getExpiredStockReport = async (req, res) => {
 const getReturnsReport = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!startDate || !endDate) {
       return res.status(400).json({ success: false, error: 'Start date and end date are required' });

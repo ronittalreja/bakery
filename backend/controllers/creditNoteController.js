@@ -1140,6 +1140,9 @@ const getAllCreditNotes = async (req, res) => {
 const getCreditNoteDetails = async (req, res) => {
   try {
     const { id } = req.params;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     // Return demo data if demo user
     if (req.isDemo) {
@@ -1186,8 +1189,8 @@ const getCreditNoteDetails = async (req, res) => {
         items,
         created_at
       FROM credit_notes 
-      WHERE id = ?`,
-      [id]
+      WHERE id = ?${storeFilter}`,
+      [id, ...storeParams]
     );
     
     if (rows.length === 0) {
@@ -1237,6 +1240,7 @@ const updateCreditNoteStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
+    const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;
 
     if (!status || !['pending', 'cleared'].includes(status)) {
       return res.status(400).json({ 
@@ -1245,13 +1249,14 @@ const updateCreditNoteStatus = async (req, res) => {
       });
     }
 
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
     const query = `
       UPDATE credit_notes 
       SET status = ? 
-      WHERE id = ?
+      WHERE id = ?${storeFilter}
     `;
 
-    const [result] = await db.execute(query, [status, id]);
+    const [result] = await db.execute(query, [status, id, ...(storeId ? [storeId] : [])]);
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ 

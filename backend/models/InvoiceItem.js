@@ -5,9 +5,10 @@ class InvoiceItem {
   static async create(itemData, connection = db) {
     try {
       await connection.execute(
-        'INSERT INTO invoice_items (invoice_id, sl_no, item_code, item_name, hsn_code, qty, uom, rate, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO invoice_items (invoice_id, store_id, sl_no, item_code, item_name, hsn_code, qty, uom, rate, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           itemData.invoiceId,
+          itemData.store_id || null,
           itemData.slNo,
           itemData.itemCode,
           itemData.itemName,

@@ -194,10 +194,13 @@ class CreditNoteParser {
     const reasons = this.extractReasons(lines);
 
     // --- Build one entry per return-date group, type from ordered reason ---
+    // Exception: a single reason applies to ALL date groups (one reason can
+    // cover multiple return dates in the same credit note)
+    const singleReason = reasons.length === 1 ? reasons[0] : null;
     const entries = [];
     groups.forEach((group, gi) => {
       if (!group.items.length) return;
-      const reasonInfo = reasons[gi] || null;
+      const reasonInfo = singleReason || reasons[gi] || null;
       const reasonText = reasonInfo ? reasonInfo.reason : null;
       const type = classifyReason(reasonText);
       const groupTotals = this.calculateGroupTotals(group.items);

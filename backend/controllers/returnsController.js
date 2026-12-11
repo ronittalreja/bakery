@@ -428,6 +428,9 @@ const getReturnsSummary = async (req, res) => {
   try {
     const { date } = req.params;
     const targetDate = date ? istDateString(date) : istToday();
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -466,8 +469,8 @@ const getReturnsSummary = async (req, res) => {
         SUM(quantity) AS totalQuantity, 
         SUM(loss_amount) AS totalLoss
       FROM returns
-      WHERE type = 'GRM' AND return_date = ?`,
-      [targetDate]
+      WHERE type = 'GRM' AND return_date = ? ${storeFilter}`,
+      [targetDate, ...storeParams]
     );
 
     // Get GVN damages summary
@@ -476,8 +479,8 @@ const getReturnsSummary = async (req, res) => {
         COUNT(*) AS totalDamages, 
         SUM(quantity) AS totalQuantity
       FROM returns
-      WHERE type = 'GVN' AND return_date = ?`,
-      [targetDate]
+      WHERE type = 'GVN' AND return_date = ? ${storeFilter}`,
+      [targetDate, ...storeParams]
     );
 
     res.json({
@@ -503,6 +506,9 @@ const getReturnsDetails = async (req, res) => {
   try {
     const { date } = req.params;
     const targetDate = date ? istDateString(date) : istToday();
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -571,9 +577,9 @@ const getReturnsDetails = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.type = 'GRM' AND r.return_date = ?
+      WHERE r.type = 'GRM' AND r.return_date = ? ${storeFilter}
       ORDER BY r.id DESC`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     // Get detailed GVN damages
@@ -592,9 +598,9 @@ const getReturnsDetails = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.type = 'GVN' AND r.return_date = ?
+      WHERE r.type = 'GVN' AND r.return_date = ? ${storeFilter}
       ORDER BY r.id DESC`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     res.json({
@@ -733,6 +739,9 @@ const getItemsByExpiryDate = async (req, res) => {
   try {
     const { date } = req.params;
     const targetDate = date ? istDateString(date) : istToday();
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND sb.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Get all items (stock batches) that expire on the target date
     const [itemsWithExpiry] = await db.execute(
@@ -751,9 +760,9 @@ const getItemsByExpiryDate = async (req, res) => {
         sb.quantity AS available_quantity
       FROM stock_batches sb
       JOIN products p ON sb.product_id = p.id
-      WHERE DATE(sb.expiry_date) = ? AND p.is_active = 1
+      WHERE DATE(sb.expiry_date) = ? AND p.is_active = 1 ${storeFilter}
       ORDER BY p.name`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     res.json({
@@ -784,6 +793,9 @@ const getProcessedReturnsForCreditNote = async (req, res) => {
   try {
     const { date } = req.query;
     const targetDate = date ? istDateString(date) : istToday();
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Get all processed returns (both GRM and GVN) for the specific date
     const [processedReturns] = await db.execute(
@@ -809,9 +821,9 @@ const getProcessedReturnsForCreditNote = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       JOIN stock_batches sb ON r.batch_id = sb.id
-      WHERE r.return_date = ?
+      WHERE r.return_date = ? ${storeFilter}
       ORDER BY r.type, p.name`,
-      [targetDate]
+      [targetDate, ...storeParams]
     );
 
     res.json({
@@ -857,11 +869,15 @@ const updateCreditStatus = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Status must be pending or received' });
     }
 
-    // Update credit status for multiple returns
+    // Update credit status for multiple returns - scoped to the caller's store
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
+
     const placeholders = returnIds.map(() => '?').join(',');
     const [result] = await db.execute(
-      `UPDATE returns SET credit_status = ? WHERE id IN (${placeholders})`,
-      [status, ...returnIds]
+      `UPDATE returns SET credit_status = ? WHERE id IN (${placeholders})${storeFilter}`,
+      [status, ...returnIds, ...storeParams]
     );
 
     res.json({
@@ -879,6 +895,9 @@ const updateCreditStatus = async (req, res) => {
 const processCreditNote = async (req, res) => {
   try {
     const { creditNoteData, date } = req.body;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     if (!creditNoteData || !Array.isArray(creditNoteData) || creditNoteData.length === 0) {
       return res.status(400).json({ success: false, error: 'Credit note data is required' });
@@ -905,8 +924,9 @@ const processCreditNote = async (req, res) => {
       FROM returns r
       JOIN products p ON r.product_id = p.id
       LEFT JOIN stock_batches sb ON r.stock_batch_id = sb.id
-      WHERE r.credit_status = 'pending'
-      ORDER BY p.item_code`
+      WHERE r.credit_status = 'pending' ${storeFilter}
+      ORDER BY p.item_code`,
+      storeParams
     );
 
     const matches = [];
@@ -1260,6 +1280,9 @@ const getReturnsByDate = async (req, res) => {
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ success: false, error: 'Invalid date format. Use YYYY-MM-DD' });
     }
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? 'AND r.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
     if (req.isDemo) {
@@ -1307,9 +1330,9 @@ const getReturnsByDate = async (req, res) => {
        FROM returns r
        JOIN products p ON r.product_id = p.id
        LEFT JOIN stock_batches sb ON r.batch_id = sb.id
-       WHERE r.return_date = ? AND r.type IN ('GRM', 'GVN')
+       WHERE r.return_date = ? AND r.type IN ('GRM', 'GVN') ${storeFilter}
        ORDER BY r.id ASC`,
-      [date]
+      [date, ...storeParams]
     );
 
     res.json({

@@ -2,11 +2,12 @@ const Expense = require('../models/Expense');
 const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
 const { istDateString } = require('../utils/businessDates');
+const { resolveStoreId } = require('../utils/storeScope');
 
 const getExpenses = async (req, res) => {
   try {
     const { month, year } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     // Handle "all" case for full year data
     if (month === 'all' || month.includes('-all')) {
@@ -59,7 +60,7 @@ const createExpense = async (req, res) => {
   try {
     const { expenseDate, category, description, amount } = req.body;
     const staffId = req.user.id;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;
     
     const expense = await Expense.create({
       expenseDate, category, description, amount, staffId, storeId
@@ -109,7 +110,7 @@ const deleteExpense = async (req, res) => {
 const getExpenseSummary = async (req, res) => {
   try {
     const { month, year } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     const summary = await Expense.getSummary(month, year, storeId);
     res.json({ success: true, summary });

@@ -58,7 +58,7 @@ const getDecorationBySkuOrName = async (req, res) => {
 const createDecoration = async (req, res) => {
   try {
     const { sku, name, category, price, costPrice, stock, image } = req.body;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
     
     const decoration = await Decoration.create({
       sku,

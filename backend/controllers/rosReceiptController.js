@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { resolveStoreId } = require('../utils/storeScope');
 const { parseRosReceiptPDF, parseRosReceiptPDFFromBuffer } = require('../utils/rosReceiptParser');
 const { getDemoData } = require('../middleware/demoMode');
 const { istMonth } = require('../utils/businessDates');
@@ -7,7 +8,7 @@ const { istMonth } = require('../utils/businessDates');
 const getAllRosReceipts = async (req, res) => {
   try {
     const { month } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -154,10 +155,11 @@ const getRosReceiptById = async (req, res) => {
         original_name,
         created_at
       FROM ros_receipts
-      WHERE id = ?
+      WHERE id = ? AND store_id = ?
     `;
     
-    const [rows] = await db.execute(query, [id]);
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const [rows] = await db.execute(query, [id, storeId]);
     
     if (rows.length === 0) {
       return res.status(404).json({ success: false, error: 'ROS receipt not found' });
@@ -221,9 +223,10 @@ const uploadRosReceipt = async (req, res) => {
       return res.status(400).json({ success: false, error: parsedData.error });
     }
     
-    // Check if receipt already exists
-    const existingQuery = `SELECT id FROM ros_receipts WHERE receipt_number = ?`;
-    const [existingRows] = await db.execute(existingQuery, [parsedData.data.receipt_number]);
+    // Check if receipt already exists (scoped to this store)
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id || 1;
+    const existingQuery = `SELECT id FROM ros_receipts WHERE receipt_number = ? AND store_id = ?`;
+    const [existingRows] = await db.execute(existingQuery, [parsedData.data.receipt_number, storeId]);
     
     if (existingRows.length > 0) {
       return res.status(400).json({ 
@@ -231,8 +234,6 @@ const uploadRosReceipt = async (req, res) => {
         error: 'ROS receipt with this number already exists' 
       });
     }
-    
-    const storeId = req.user?.store_id || 1;
     
     // Insert ROS receipt
     const insertQuery = `
@@ -278,6 +279,12 @@ const uploadRosReceipt = async (req, res) => {
 const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
   try {
     console.log(`Processing ${bills.length} bills for ROS receipt ${rosReceiptId}`);
+
+    // Scope all clearing updates to the receipt's own store
+    const [receiptRows] = await db.execute('SELECT store_id FROM ros_receipts WHERE id = ?', [rosReceiptId]);
+    const storeId = receiptRows[0]?.store_id || null;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     for (const bill of bills) {
       const { doc_type, bill_number, amount } = bill;
@@ -290,18 +297,18 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
         let invoiceQuery = `
           UPDATE invoices 
           SET status = 'cleared' 
-          WHERE invoice_number = ? AND ABS(total_amount - ?) < 0.01
+          WHERE invoice_number = ? AND ABS(total_amount - ?) < 0.01${storeFilter}
         `;
-        let [invoiceResult] = await db.execute(invoiceQuery, [bill_number, amount]);
+        let [invoiceResult] = await db.execute(invoiceQuery, [bill_number, amount, ...storeParams]);
         
         // Strategy 2: Match by invoice number only (if amount doesn't match)
         if (invoiceResult.affectedRows === 0) {
           invoiceQuery = `
             UPDATE invoices 
             SET status = 'cleared' 
-            WHERE invoice_number = ?
+            WHERE invoice_number = ?${storeFilter}
           `;
-          [invoiceResult] = await db.execute(invoiceQuery, [bill_number]);
+          [invoiceResult] = await db.execute(invoiceQuery, [bill_number, ...storeParams]);
         }
         
         // Strategy 3: Try to match partial invoice number (remove prefixes/suffixes)
@@ -310,9 +317,9 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           invoiceQuery = `
             UPDATE invoices 
             SET status = 'cleared' 
-            WHERE invoice_number LIKE ? OR invoice_number LIKE ?
+            WHERE (invoice_number LIKE ? OR invoice_number LIKE ?)${storeFilter}
           `;
-          [invoiceResult] = await db.execute(invoiceQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`]);
+          [invoiceResult] = await db.execute(invoiceQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`, ...storeParams]);
         }
         
         console.log(`Invoice update result: ${invoiceResult.affectedRows} rows affected`);
@@ -320,8 +327,8 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
         if (invoiceResult.affectedRows > 0) {
           // Get the actual invoice ID that was updated
           const [invoiceIdResult] = await db.execute(
-            'SELECT id FROM invoices WHERE invoice_number = ? LIMIT 1',
-            [bill_number]
+            `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter} LIMIT 1`,
+            [bill_number, ...storeParams]
           );
           
           if (invoiceIdResult.length > 0) {
@@ -343,9 +350,9 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
         let creditNoteQuery = `
           UPDATE credit_notes 
           SET status = 'cleared' 
-          WHERE credit_note_number = ?
+          WHERE credit_note_number = ?${storeFilter}
         `;
-        let [creditNoteResult] = await db.execute(creditNoteQuery, [bill_number]);
+        let [creditNoteResult] = await db.execute(creditNoteQuery, [bill_number, ...storeParams]);
         
         // Strategy 2: Match by partial credit note number
         if (creditNoteResult.affectedRows === 0) {
@@ -353,9 +360,9 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           creditNoteQuery = `
             UPDATE credit_notes 
             SET status = 'cleared' 
-            WHERE credit_note_number LIKE ? OR credit_note_number LIKE ?
+            WHERE (credit_note_number LIKE ? OR credit_note_number LIKE ?)${storeFilter}
           `;
-          [creditNoteResult] = await db.execute(creditNoteQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`]);
+          [creditNoteResult] = await db.execute(creditNoteQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`, ...storeParams]);
         }
         
         console.log(`Credit note update result: ${creditNoteResult.affectedRows} rows affected`);
@@ -363,8 +370,8 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
         if (creditNoteResult.affectedRows > 0) {
           // Get the actual credit note ID that was updated
           const [creditNoteIdResult] = await db.execute(
-            'SELECT id FROM credit_notes WHERE credit_note_number = ? LIMIT 1',
-            [bill_number]
+            `SELECT id FROM credit_notes WHERE credit_note_number = ?${storeFilter} LIMIT 1`,
+            [bill_number, ...storeParams]
           );
           
           if (creditNoteIdResult.length > 0) {

@@ -35,24 +35,10 @@ const parseMultipleInvoices = async (req, res) => {
     console.log('Parse Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
     const invoiceParser = new InvoiceParser();
-    
-    // Parse PDF text
-    const pdf = require('pdf-parse');
-    let pdfData;
-    try {
-      pdfData = await pdf(buffer);
-      console.log('Parse Multiple - PDF parsed successfully, text length:', pdfData.text.length);
-    } catch (pdfError) {
-      console.error('Parse Multiple - PDF parsing error:', pdfError);
-      return res.status(400).json({ 
-        success: false, 
-        error: `Failed to parse PDF: ${pdfError.message}` 
-      });
-    }
-    
-    // Parse multiple invoices from text
-    const parsedData = invoiceParser.parseFromText(pdfData.text);
-    console.log('Parsed multiple invoices data:', parsedData);
+
+    // Parse PDF (pdfjs position-aware extraction inside the parser)
+    const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+    console.log('Parse Multiple - parsed invoices:', parsedData.totalInvoices);
 
     if (!parsedData.success) {
       return res.status(400).json({ 
@@ -160,21 +146,8 @@ const uploadInvoice = async (req, res) => {
     
     // Try to parse multiple invoices first
     const invoiceParser = new InvoiceParser();
-    const pdf = require('pdf-parse');
-    
-    let pdfData;
-    try {
-      pdfData = await pdf(buffer);
-      console.log('Upload - PDF parsed successfully, text length:', pdfData.text.length);
-    } catch (pdfError) {
-      console.error('Upload - PDF parsing error:', pdfError);
-      return res.status(400).json({ 
-        success: false, 
-        error: `Failed to parse PDF: ${pdfError.message}` 
-      });
-    }
-    
-    const multipleInvoicesData = invoiceParser.parseFromText(pdfData.text);
+
+    const multipleInvoicesData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
     
     let parsedData;
     
@@ -372,6 +345,7 @@ const uploadInvoice = async (req, res) => {
         await InvoiceItem.create(
           {
             invoiceId,
+            store_id: storeId,
             slNo: item.slNo,
             itemCode: item.itemCode,
             itemName: item.itemName,
@@ -595,13 +569,9 @@ const checkInvoice = async (req, res) => {
     
     // Use the new InvoiceParser
     const invoiceParser = new InvoiceParser();
-    const pdf = require('pdf-parse');
-    
+
     try {
-      const pdfData = await pdf(buffer);
-      console.log('PDF parsed successfully, text length:', pdfData.text.length);
-      
-      const parsedData = invoiceParser.parseFromText(pdfData.text);
+      const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
       
       if (!parsedData.success) {
         return res.status(400).json({ 
@@ -673,7 +643,7 @@ const getInvoicesByMonth = async (req, res) => {
         });
       }
       
-      const storeId = req.user?.store_id;
+      const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
       if (!storeId) {
         return res.status(400).json({ success: false, error: 'User store_id not found' });
       }
@@ -711,7 +681,7 @@ const getInvoicesByMonth = async (req, res) => {
       });
     }
 
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
@@ -755,7 +725,9 @@ const getInvoiceById = async (req, res) => {
       });
     }
     
-    const [rows] = await db.execute('SELECT * FROM invoices WHERE id = ?', [parseInt(id)]);
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const [rows] = await db.execute(`SELECT * FROM invoices WHERE id = ?${storeFilter}`, [parseInt(id), ...(storeId ? [storeId] : [])]);
     const invoice = rows[0];
     
     if (!invoice) {
@@ -1043,24 +1015,10 @@ const uploadMultipleInvoices = async (req, res) => {
     console.log('Upload Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
     const invoiceParser = new InvoiceParser();
-    
-    // Parse PDF text
-    const pdf = require('pdf-parse');
-    let pdfData;
-    try {
-      pdfData = await pdf(buffer);
-      console.log('Upload Multiple - PDF parsed successfully, text length:', pdfData.text.length);
-    } catch (pdfError) {
-      console.error('Upload Multiple - PDF parsing error:', pdfError);
-      return res.status(400).json({ 
-        success: false, 
-        error: `Failed to parse PDF: ${pdfError.message}` 
-      });
-    }
-    
-    // Parse multiple invoices from text
-    const parsedData = invoiceParser.parseFromText(pdfData.text);
-    console.log('Parsed multiple invoices data:', parsedData);
+
+    // Parse PDF (pdfjs position-aware extraction inside the parser)
+    const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+    console.log('Upload Multiple - parsed invoices:', parsedData.totalInvoices);
 
     if (!parsedData.success) {
       return res.status(400).json({ 
@@ -1073,6 +1031,9 @@ const uploadMultipleInvoices = async (req, res) => {
     const storedInvoices = [];
     const successfulUploads = [];
     const failedUploads = [];
+
+    // Admins may upload on behalf of another store via form field store_id
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
 
     for (const invoiceData of parsedData.invoices) {
       try {
@@ -1130,6 +1091,7 @@ const uploadMultipleInvoices = async (req, res) => {
           totalAmount: invoiceData.totalAmount,
           totalQty: invoiceData.totalQty,
           fileReference: req.file.originalname,
+          store_id: storeId,
           uploadedBy: req.user.id,
           uploadedAt: new Date()
         });
@@ -1177,7 +1139,7 @@ const uploadMultipleInvoices = async (req, res) => {
               referenceId: invoice.id,
               referenceType: 'invoice',
               createdAt: new Date(invoiceData.invoiceDate),
-              store_id: req.user?.store_id || 1
+              store_id: storeId
             });
 
             // Update product stock
@@ -1241,7 +1203,7 @@ const uploadMultipleInvoices = async (req, res) => {
 const getTotalPackingMaterialCosts = async (req, res) => {
   try {
     const { month, year } = req.query;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     if (!month || !year) {
       return res.status(400).json({ success: false, error: 'Month and year parameters are required' });

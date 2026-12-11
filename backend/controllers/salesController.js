@@ -595,7 +595,7 @@ const getSalesSummary = async (req, res) => {
     }
 
     // Fetch invoices for the date - filter by store_id
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
@@ -812,7 +812,7 @@ const getSalesByDate = async (req, res) => {
     }
 
     // Fetch invoices for the date - filter by store_id
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
@@ -1125,7 +1125,7 @@ const getSalesByDate = async (req, res) => {
 const getSalesByRange = async (req, res) => {
   try {
     const { startDate, endDate } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -1335,7 +1335,7 @@ const getSalesByRange = async (req, res) => {
 const getSalesSummaryAccurateByRange = async (req, res) => {
   try {
     const { startDate, endDate } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -1407,7 +1407,7 @@ async function getProductName(productId, storeId) {
 const getMonthlySales = async (req, res) => {
   try {
     const { month } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -1851,7 +1851,7 @@ const getMonthlySales = async (req, res) => {
 const getMonthlySalesAnalytics = async (req, res) => {
   try {
     const { month, year } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -2313,7 +2313,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
 const getSalesAnalytics = async (req, res) => {
   try {
     const { date } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -2423,7 +2423,7 @@ const getSalesAnalytics = async (req, res) => {
 const getYTDMTDComparison = async (req, res) => {
   try {
     const { year } = req.params;
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
 
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
@@ -2719,7 +2719,7 @@ router.get('/summary-accurate/:month', async (req, res) => {
     if (!/^\d{4}-\d{2}$/.test(month)) {
       return res.status(400).json({ success: false, error: 'Invalid month format' });
     }
-    const storeId = req.user?.store_id;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
