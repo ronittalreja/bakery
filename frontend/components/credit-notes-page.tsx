@@ -1,7 +1,7 @@
 // File: components/credit-notes-page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -194,6 +194,32 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
       return 'bg-gray-100 text-gray-800';
     }
   };
+
+  // Amount deducted by supplier = sum of (item total * rtd%) per item
+  const getDeduction = (creditNote: CreditNote): number => {
+    if (creditNote.items && Array.isArray(creditNote.items)) {
+      return creditNote.items.reduce((sum: number, item: any) => {
+        const total = typeof item.total === 'string' ? parseFloat(item.total) : item.total || 0;
+        const rtd = typeof item.rtd === 'string' ? parseFloat(item.rtd) : item.rtd || 0;
+        return sum + (total * rtd / 100);
+      }, 0);
+    }
+    const gross = typeof creditNote.grossValue === 'string' ? parseFloat(creditNote.grossValue) : creditNote.grossValue || 0;
+    const net = typeof creditNote.netValue === 'string' ? parseFloat(creditNote.netValue) : creditNote.netValue || 0;
+    return gross - net;
+  };
+
+  // Group splits by credit note (number + CN date); each group = one credit note,
+  // each row inside = one return-date split
+  const groupedCreditNotes = useMemo(() => {
+    const map = new Map<string, CreditNote[]>();
+    for (const cn of filteredCreditNotes) {
+      const key = `${cn.creditNoteNumber}|${cn.date}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(cn);
+    }
+    return Array.from(map.values());
+  }, [filteredCreditNotes]);
 
   const totalCreditNotes = filteredCreditNotes.length;
   const totalValue = filteredCreditNotes.reduce((sum, cn) => {
@@ -407,45 +433,59 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Credit Note #</TableHead>
                       <TableHead>Return Date</TableHead>
-                      <TableHead>Reason</TableHead>
+                      <TableHead>Type</TableHead>
                       <TableHead>Items</TableHead>
                       <TableHead>Value</TableHead>
+                      <TableHead>Deduction (RTD)</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredCreditNotes.map((creditNote) => (
-                      <TableRow 
-                        key={creditNote.id}
-                        className="cursor-pointer hover:bg-slate-50 transition-colors"
-                        onClick={() => onViewCreditNote(creditNote.id, selectedMonth)}
-                      >
-                        <TableCell className="font-mono font-medium">
-                          {creditNote.creditNoteNumber}
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{formatDate(creditNote.returnDate || creditNote.date)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              Credit Note: {formatDate(creditNote.date)}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <Badge className={`${getCategoryColor(getCreditNoteCategory(creditNote))} border-0`} variant="secondary">
-                              {getCreditNoteCategory(creditNote)}
-                            </Badge>
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {creditNote.reason}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-medium">{creditNote.totalItems || 0}</TableCell>
-                        <TableCell className="font-medium">{formatCurrency(creditNote.netValue || 0)}</TableCell>
-                      </TableRow>
-                    ))}
+                    {groupedCreditNotes.map((group) => {
+                      const head = group[0];
+                      const groupNet = group.reduce((sum, cn) => sum + (typeof cn.netValue === 'string' ? parseFloat(cn.netValue) : cn.netValue || 0), 0);
+                      const groupDeduction = group.reduce((sum, cn) => sum + getDeduction(cn), 0);
+                      return (
+                        <Fragment key={`${head.creditNoteNumber}|${head.date}`}>
+                          {/* Credit note header - totals across all return-date splits */}
+                          <TableRow className="bg-slate-100 hover:bg-slate-100">
+                            <TableCell colSpan={5} className="py-2">
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                                <span className="font-mono font-semibold text-slate-900">{head.creditNoteNumber}</span>
+                                <span className="text-slate-600">CN Date: {formatDate(head.date)}</span>
+                                <span className="text-slate-600">{group.length} return date(s)</span>
+                                <span className="text-slate-600">Net: <span className="font-semibold text-slate-900">{formatCurrency(groupNet)}</span></span>
+                                <span className="text-slate-600">Return Charges: <span className="font-semibold text-red-600">{formatCurrency(groupDeduction)}</span></span>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                          {group.map((creditNote) => (
+                            <TableRow 
+                              key={creditNote.id}
+                              className="cursor-pointer hover:bg-slate-50 transition-colors"
+                              onClick={() => onViewCreditNote(creditNote.id, selectedMonth)}
+                            >
+                              <TableCell className="pl-8 text-slate-500">
+                                {formatDate(creditNote.returnDate || creditNote.date)}
+                              </TableCell>
+                              <TableCell>
+                                <div>
+                                  <Badge className={`${getCategoryColor(getCreditNoteCategory(creditNote))} border-0`} variant="secondary">
+                                    {getCreditNoteCategory(creditNote)}
+                                  </Badge>
+                                  <div className="text-xs text-muted-foreground mt-1">
+                                    {creditNote.reason}
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell className="font-medium">{creditNote.totalItems || 0}</TableCell>
+                              <TableCell className="font-medium">{formatCurrency(creditNote.netValue || 0)}</TableCell>
+                              <TableCell className="font-medium text-red-600">{formatCurrency(getDeduction(creditNote))}</TableCell>
+                            </TableRow>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

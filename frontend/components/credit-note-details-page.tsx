@@ -205,7 +205,7 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
                 </div>
                 <div>
                   <div className="text-sm font-medium text-muted-foreground">Return Date</div>
-                  <div className="font-semibold">{formatDate(creditNote.returnDate)}</div>
+                  <div className="font-semibold">{formatDate(creditNote.returnDate || creditNote.date)}</div>
                 </div>
                 <div>
                   <div className="text-sm font-medium text-muted-foreground">Credit Note Date</div>
@@ -306,7 +306,7 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
             <CardTitle>Summary</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               <div className="text-center p-4 bg-blue-50 rounded-lg">
                 <div className="text-2xl font-bold text-blue-600">{creditNote.totalItems}</div>
                 <div className="text-sm text-muted-foreground mt-1">Total Items</div>
@@ -318,6 +318,18 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
               <div className="text-center p-4 bg-purple-50 rounded-lg">
                 <div className="text-2xl font-bold text-purple-600">{formatCurrency(creditNote.netValue)}</div>
                 <div className="text-sm text-muted-foreground mt-1">Net Value</div>
+              </div>
+              <div className="text-center p-4 bg-red-50 rounded-lg">
+                <div className="text-2xl font-bold text-red-600">
+                  {formatCurrency(
+                    (creditNote.items || []).reduce((sum, item) => {
+                      const total = typeof item.total === 'string' ? parseFloat(item.total) : item.total || 0;
+                      const rtd = typeof item.rtd === 'string' ? parseFloat(item.rtd) : item.rtd || 0;
+                      return sum + (total * rtd / 100);
+                    }, 0)
+                  )}
+                </div>
+                <div className="text-sm text-muted-foreground mt-1">Return Charges (RTD)</div>
               </div>
             </div>
           </CardContent>

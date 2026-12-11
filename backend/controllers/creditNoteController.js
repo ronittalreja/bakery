@@ -192,9 +192,10 @@ const uploadCreditNoteHandler = async (req, res) => {
         console.log('Credit notes table structure:', tableStructure);
         
         const storeId = effectiveStoreId;
+        const entryReturnDate = creditNote.returnDate || creditNote.date;
         const [existing] = await db.execute(
-          'SELECT id, cloudinary_url FROM credit_notes WHERE credit_note_number = ? AND date = ? AND store_id = ?',
-          [creditNote.creditNoteNumber, creditNote.date, storeId]
+          'SELECT id, cloudinary_url FROM credit_notes WHERE credit_note_number = ? AND date = ? AND store_id = ? AND DATE(COALESCE(return_date, date)) = ?',
+          [creditNote.creditNoteNumber, creditNote.date, storeId, entryReturnDate]
         );
         
         console.log('Query result for existing credit notes:', {
@@ -223,13 +224,24 @@ const uploadCreditNoteHandler = async (req, res) => {
           if (existingCloudinaryUrl === cloudinaryUrl) {
             // Same PDF, same credit note number, same return date - this is expected for split entries
             console.log(`Credit note ${creditNote.creditNoteNumber} with return date ${creditNote.returnDate || creditNote.date} already exists from same file, skipping...`);
+            storedCreditNotes.push({
+              creditNoteNumber: creditNote.creditNoteNumber,
+              returnDate: creditNote.returnDate,
+              success: false,
+              skipped: true,
+              error: 'already exists in this PDF'
+            });
             continue;
           } else {
-            // Different PDF file, same credit note number and date - this is a duplicate
-            return res.status(400).json({ 
-              success: false, 
-              error: `Credit note ${creditNote.creditNoteNumber} with date ${creditNote.date} already exists from a different file` 
+            // Different PDF file, same credit note number/date/return date - reject just this entry, keep processing the rest
+            console.log(`Credit note ${creditNote.creditNoteNumber} (return ${entryReturnDate}) already exists from a different file, skipping...`);
+            storedCreditNotes.push({
+              creditNoteNumber: creditNote.creditNoteNumber,
+              returnDate: creditNote.returnDate,
+              success: false,
+              error: 'already exists from a different file'
             });
+            continue;
           }
         }
 
@@ -311,9 +323,9 @@ const uploadCreditNoteHandler = async (req, res) => {
 
     // Check if any credit notes were successfully stored
     const successfulUploads = storedCreditNotes.filter(cn => cn.success);
-    const failedUploads = storedCreditNotes.filter(cn => !cn.success);
-    const samePdfSkips = failedUploads.filter(cn => cn.error.includes('already exists in this PDF'));
-    const differentPdfSkips = failedUploads.filter(cn => cn.error.includes('already exists from a different PDF'));
+    const samePdfSkips = storedCreditNotes.filter(cn => cn.skipped);
+    const failedUploads = storedCreditNotes.filter(cn => !cn.success && !cn.skipped);
+    const differentPdfSkips = failedUploads.filter(cn => cn.error && cn.error.includes('already exists from a different file'));
     
     console.log('📊 Final upload results:', {
       totalStored: storedCreditNotes.length,
