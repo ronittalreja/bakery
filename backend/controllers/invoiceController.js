@@ -479,3 +479,896 @@ const uploadInvoice = async (req, res) => {
     res.status(500).json({ success: false, error: `Failed to process invoice: ${error.message}` });
   }
 };
+
+const verifyInvoice = async (req, res) => {
+  try {
+    const { invoiceDate, verified } = req.body;
+    if (!invoiceDate || verified === undefined) {
+      return res.status(400).json({ success: false, error: 'Missing required fields' });
+    }
+    res.json({ success: true, message: 'Invoice verified successfully' });
+  } catch (error) {
+    console.error('Invoice verification error:', error);
+    res.status(500).json({ success: false, error: `Failed to verify invoice: ${error.message}` });
+  }
+};
+
+// Check if invoice exists in any ROS receipt and update status to cleared (reverse logic)
+const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection) => {
+  try {
+    console.log(`Checking reverse logic for invoice: ${invoiceNumber}`);
+    
+    // Check if this invoice number exists in any ROS receipt bills
+    const [rosReceipts] = await connection.execute(`
+      SELECT id, receipt_number, bills 
+      FROM ros_receipts 
+      WHERE JSON_SEARCH(bills, 'one', ?, NULL, '$[*].bill_number') IS NOT NULL
+    `, [invoiceNumber]);
+    
+    if (rosReceipts.length > 0) {
+      console.log(`Found ${rosReceipts.length} ROS receipt(s) containing invoice ${invoiceNumber}`);
+      
+      // Update invoice status to cleared
+      await connection.execute(`
+        UPDATE invoices 
+        SET status = 'cleared' 
+        WHERE id = ?
+      `, [invoiceId]);
+      
+      console.log(`Updated invoice ${invoiceNumber} status to 'cleared' due to existing ROS receipt`);
+      
+      // Record the clearing in ros_receipt_cleared_items for each matching ROS receipt
+      for (const rosReceipt of rosReceipts) {
+        const bills = typeof rosReceipt.bills === 'string' ? JSON.parse(rosReceipt.bills) : rosReceipt.bills;
+        
+        // Find the matching bill in this ROS receipt
+        const matchingBill = bills.find(bill => bill.bill_number === invoiceNumber && bill.doc_type === 'SR');
+        
+        if (matchingBill) {
+          await connection.execute(`
+            INSERT INTO ros_receipt_cleared_items 
+            (ros_receipt_id, item_type, item_id, bill_number, amount) 
+            VALUES (?, 'invoice', ?, ?, ?)
+          `, [rosReceipt.id, invoiceId, invoiceNumber, matchingBill.amount]);
+          
+          console.log(`Recorded clearing for invoice ${invoiceNumber} in ROS receipt ${rosReceipt.receipt_number}`);
+        }
+      }
+    } else {
+      console.log(`No ROS receipt found containing invoice ${invoiceNumber}`);
+    }
+  } catch (error) {
+    console.error('Error checking reverse logic for invoice:', error);
+    // Don't throw error - this is a nice-to-have feature
+  }
+};
+
+const checkInvoice = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No file uploaded' });
+    }
+    
+    console.log('File info:', {
+      fieldname: req.file.fieldname,
+      originalname: req.file.originalname,
+      mimetype: req.file.mimetype,
+      path: req.file.path,
+      public_id: req.file.public_id,
+      buffer: !!req.file.buffer,
+      allKeys: Object.keys(req.file)
+    });
+    
+    // With Cloudinary, we get req.file.path (Cloudinary URL) instead of buffer
+    let buffer;
+    if (req.file.buffer) {
+      // If we have a buffer (memory storage), use it directly
+      buffer = req.file.buffer;
+      if (!Buffer.isBuffer(buffer)) {
+        buffer = Buffer.from(buffer);
+      }
+      console.log('✅ Using file buffer directly, length:', buffer.length);
+    } else if (req.file.path) {
+      // If we have a Cloudinary path, download the file
+      console.log('Downloading file from Cloudinary:', req.file.path);
+      console.log('Public ID:', req.file.public_id);
+      
+      // Use the same approach as ROS receipt controller with better fallbacks
+      let publicId = req.file.public_id || req.file.filename;
+      
+      // If still no public_id, try to extract from path
+      if (!publicId && req.file.path) {
+        // Extract public_id from Cloudinary URL patterns
+        const patterns = [
+          /\/v\d+\/(.+?)\.pdf$/,  // Standard: /v1234567890/folder/file.pdf
+          /\/monginis\/invoices\/(.+?)\.pdf$/,  // Custom folder
+          /https:\/\/res\.cloudinary\.com\/[^\/]+\/raw\/upload\/v\d+\/(.+?)\.pdf$/,  // Full URL
+          /\/raw\/upload\/v\d+\/(.+?)\.pdf$/,  // Alternative path
+          /\/upload\/v\d+\/(.+?)\.pdf$/  // Another alternative
+        ];
+        
+        for (const pattern of patterns) {
+          const match = req.file.path.match(pattern);
+          if (match) {
+            publicId = match[1];
+            console.log('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
+            break;
+          }
+        }
+      }
+      
+      // Last resort: use original filename without extension
+      if (!publicId && req.file.originalname) {
+        publicId = req.file.originalname.replace(/\.[^/.]+$/, "");
+        console.log('Using original filename as public_id:', publicId);
+      }
+      
+      console.log('Using public_id:', publicId);
+      
+      if (!publicId) {
+        console.error('No public_id found. File object:', {
+          path: req.file.path,
+          public_id: req.file.public_id,
+          originalname: req.file.originalname,
+          fieldname: req.file.fieldname
+        });
+        return res.status(400).json({ 
+          success: false, 
+          error: 'Could not determine Cloudinary public_id for file download' 
+        });
+      }
+      
+      try {
+        buffer = await downloadFileFromCloudinary(publicId);
+      } catch (downloadError) {
+        console.error('Error downloading file from Cloudinary:', downloadError);
+        return res.status(400).json({ 
+          success: false, 
+          error: `Failed to download file from Cloudinary: ${downloadError.message}` 
+        });
+      }
+    } else {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'No file buffer or Cloudinary path found' 
+      });
+    }
+    
+    console.log('Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    
+    // Use the new InvoiceParser
+    const invoiceParser = new InvoiceParser();
+
+    try {
+      const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+      
+      if (!parsedData.success) {
+        return res.status(400).json({ 
+          success: false, 
+          error: parsedData.error || 'Failed to parse invoice' 
+        });
+      }
+      
+      // Return all invoices for preview with proper structure
+      if (parsedData.invoices && parsedData.invoices.length > 0) {
+        if (parsedData.invoices.length === 1) {
+          // Single invoice - return the first one for backward compatibility
+          res.json({ success: true, data: parsedData.invoices[0] });
+        } else {
+          // Multiple invoices - return structured data for frontend
+          res.json({ 
+            success: true, 
+            data: parsedData.invoices[0], // First invoice for backward compatibility
+            invoiceCount: parsedData.invoices.length,
+            allInvoices: parsedData.invoices
+          });
+        }
+      } else {
+        res.json({ success: true, data: null });
+      }
+    } catch (pdfError) {
+      console.error('PDF parsing error:', pdfError);
+      return res.status(400).json({ 
+        success: false, 
+        error: `Failed to parse PDF: ${pdfError.message}` 
+      });
+    }
+  } catch (error) {
+    console.error('Invoice check error:', error);
+    res.status(400).json({ success: false, error: `Failed to validate invoice: ${error.message}` });
+  }
+};
+
+const getInvoicesByMonth = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    
+    // Handle "all" case for full year data
+    if (month === 'all' || month.includes('-all')) {
+      let yearToUse;
+      if (month.includes('-all')) {
+        yearToUse = month.split('-')[0];
+      } else {
+        yearToUse = year;
+      }
+      
+      if (!yearToUse || !/^\d{4}$/.test(yearToUse)) {
+        return res.status(400).json({ 
+          success: false, 
+          error: 'Invalid year format' 
+        });
+      }
+      
+      // Return demo data if demo user
+      if (req.isDemo) {
+        const demoInvoices = getDemoData('invoices');
+        const filteredInvoices = demoInvoices.filter(invoice => {
+          return (istDateString(invoice.invoice_date) || '').slice(0, 4) === yearToUse;
+        });
+        
+        return res.json({ 
+          success: true, 
+          invoices: filteredInvoices 
+        });
+      }
+      
+      const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+      if (!storeId) {
+        return res.status(400).json({ success: false, error: 'User store_id not found' });
+      }
+
+      const [invoices] = await db.execute(
+        'SELECT * FROM invoices WHERE YEAR(invoice_date) = ? AND store_id = ? ORDER BY invoice_date DESC',
+        [parseInt(yearToUse), storeId]
+      );
+      
+      res.json({ 
+        success: true, 
+        invoices 
+      });
+      return;
+    }
+    
+    // Return demo data if demo user
+    if (req.isDemo) {
+      const demoInvoices = getDemoData('invoices');
+      const filteredInvoices = demoInvoices.filter(invoice => {
+        const invDateStr = istDateString(invoice.invoice_date) || '';
+        return invDateStr.slice(5, 7) === String(parseInt(month)).padStart(2, '0') && invDateStr.slice(0, 4) === year;
+      });
+      
+      return res.json({ 
+        success: true, 
+        invoices: filteredInvoices 
+      });
+    }
+    
+    if (!month || !year) {
+      return res.status(400).json({
+        success: false,
+        error: 'Month and year are required'
+      });
+    }
+
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'User store_id not found' });
+    }
+
+    const [invoices] = await db.execute(
+      'SELECT * FROM invoices WHERE MONTH(invoice_date) = ? AND YEAR(invoice_date) = ? AND store_id = ? ORDER BY invoice_date DESC',
+      [parseInt(month), parseInt(year), storeId]
+    );
+    
+    res.json({ 
+      success: true, 
+      invoices,
+      count: invoices.length 
+    });
+  } catch (error) {
+    console.error('Error fetching invoices by month:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+// Get invoice by ID (for payments page)
+const getInvoiceById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    // Return demo data if demo user
+    if (req.isDemo) {
+      const demoInvoices = getDemoData('invoices');
+      const invoice = demoInvoices.find(inv => inv.id === parseInt(id));
+      
+      if (!invoice) {
+        return res.status(404).json({ 
+          success: false, 
+          error: 'Invoice not found' 
+        });
+      }
+
+      return res.json({ 
+        success: true, 
+        invoice 
+      });
+    }
+    
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const [rows] = await db.execute(`SELECT * FROM invoices WHERE id = ?${storeFilter}`, [parseInt(id), ...(storeId ? [storeId] : [])]);
+    const invoice = rows[0];
+    
+    if (!invoice) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Invoice not found' 
+      });
+    }
+
+    res.json({ 
+      success: true, 
+      invoice 
+    });
+  } catch (error) {
+    console.error('Error fetching invoice:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+};
+
+// Get invoice items (for payments page)
+const getInvoiceItems = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND i.store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
+    
+    // Return demo data if demo user
+    if (req.isDemo) {
+      const demoInvoices = getDemoData('invoices');
+      const invoice = demoInvoices.find(inv => inv.id === parseInt(id));
+      
+      if (!invoice) {
+        return res.status(404).json({ 
+          success: false, 
+          error: 'Invoice not found' 
+        });
+      }
+      
+      const items = invoice.items.map(item => ({
+        id: item.slNo,
+        product_name: item.itemName,
+        quantity: item.qty,
+        unit_price: item.rate,
+        total_price: item.total,
+        item_code: item.itemCode,
+        hsn_code: item.hsnCode,
+        uom: item.uom
+      }));
+      
+      return res.json({ 
+        success: true, 
+        items 
+      });
+    }
+    
+    // Get invoice items from the invoice_items table
+    const [items] = await db.execute(`
+      SELECT 
+        ii.id,
+        ii.item_name as product_name,
+        ii.qty as quantity,
+        ii.rate as unit_price,
+        ii.total as total_price,
+        ii.item_code,
+        ii.hsn_code,
+        ii.uom
+      FROM invoice_items ii
+      JOIN invoices i ON ii.invoice_id = i.id
+      WHERE ii.invoice_id = ?${storeFilter}
+      ORDER BY ii.sl_no ASC
+    `, [parseInt(id), ...storeParams]);
+    
+    res.json({ 
+      success: true, 
+      items 
+    });
+  } catch (error) {
+    console.error('Error fetching invoice items:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+};
+
+// Update invoice status (for payments page)
+const updateInvoiceStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+    
+    if (!['pending', 'cleared'].includes(status)) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Invalid status. Must be pending or cleared' 
+      });
+    }
+
+    // Add status column if it doesn't exist
+    try {
+      await db.execute('ALTER TABLE invoices ADD COLUMN status ENUM("pending", "cleared") DEFAULT "pending"');
+    } catch (e) {
+      // Column might already exist
+    }
+
+    const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const [result] = await db.execute(
+      `UPDATE invoices SET status = ? WHERE id = ?${storeFilter}`,
+      [status, parseInt(id), ...(storeId ? [storeId] : [])]
+    );
+    
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Invoice not found' 
+      });
+    }
+
+    res.json({ 
+      success: true, 
+      message: 'Invoice status updated successfully' 
+    });
+  } catch (error) {
+    console.error('Error updating invoice status:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+};
+
+// Get invoices from ROS receipts that don't exist in invoices table
+const getInvoicesFromRosReceipts = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
+    
+    // Handle "all" case for full year data
+    if (month === 'all' || month.includes('-all')) {
+      let yearToUse;
+      if (month.includes('-all')) {
+        yearToUse = month.split('-')[0];
+      } else {
+        yearToUse = year;
+      }
+      
+      if (!yearToUse || !/^\d{4}$/.test(yearToUse)) {
+        return res.status(400).json({ 
+          success: false, 
+          error: 'Invalid year format' 
+        });
+      }
+      
+      // Get all ROS receipts for the entire year
+      const [rosReceipts] = await db.execute(`
+        SELECT id, receipt_number, receipt_date, bills, created_at
+        FROM ros_receipts 
+        WHERE YEAR(receipt_date) = ?${storeFilter}
+        ORDER BY receipt_date DESC
+      `, [parseInt(yearToUse), ...storeParams]);
+
+      const invoicesFromRos = [];
+
+      for (const rosReceipt of rosReceipts) {
+        const bills = typeof rosReceipt.bills === 'string' ? JSON.parse(rosReceipt.bills) : rosReceipt.bills;
+        
+        // Filter for SR (Sales Return) bills which are invoices
+        const srBills = bills.filter(bill => bill.doc_type === 'SR');
+        
+        for (const bill of srBills) {
+          // Check if this invoice already exists in invoices table
+          const [existingInvoice] = await db.execute(
+            `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter}`,
+            [bill.bill_number, ...storeParams]
+          );
+          
+          // If it doesn't exist, add it to the list
+          if (existingInvoice.length === 0) {
+            invoicesFromRos.push({
+              id: `ros_${rosReceipt.id}_${bill.bill_number}`, // Unique ID for frontend
+              invoice_number: bill.bill_number,
+              invoice_date: bill.bill_date,
+              store: 'From ROS Receipt', // Default store name
+              total_amount: Number(bill.amount) || 0,
+              file_reference: rosReceipt.receipt_number,
+              uploaded_at: rosReceipt.created_at,
+              status: 'cleared', // ROS receipts are already cleared
+              source: 'ros_receipt',
+              ros_receipt_id: rosReceipt.id,
+              ros_receipt_number: rosReceipt.receipt_number
+            });
+          }
+        }
+      }
+
+      res.json({ 
+        success: true, 
+        creditNotes: invoicesFromRos 
+      });
+      return;
+    }
+    
+    if (!month || !year) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Month and year are required' 
+      });
+    }
+
+    // Get all ROS receipts for the specified month/year
+    const [rosReceipts] = await db.execute(`
+      SELECT id, receipt_number, receipt_date, bills, created_at
+      FROM ros_receipts 
+      WHERE MONTH(receipt_date) = ? AND YEAR(receipt_date) = ?${storeFilter}
+      ORDER BY receipt_date DESC
+    `, [parseInt(month), parseInt(year), ...storeParams]);
+
+    const invoicesFromRos = [];
+
+    for (const rosReceipt of rosReceipts) {
+      const bills = typeof rosReceipt.bills === 'string' ? JSON.parse(rosReceipt.bills) : rosReceipt.bills;
+      
+      // Filter for SR (Sales Return) bills which are invoices
+      const srBills = bills.filter(bill => bill.doc_type === 'SR');
+      
+      for (const bill of srBills) {
+        // Check if this invoice already exists in invoices table
+        const [existingInvoice] = await db.execute(
+          `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter}`,
+          [bill.bill_number, ...storeParams]
+        );
+        
+        // If it doesn't exist, add it to the list
+        if (existingInvoice.length === 0) {
+          invoicesFromRos.push({
+            id: `ros_${rosReceipt.id}_${bill.bill_number}`, // Unique ID for frontend
+            invoice_number: bill.bill_number,
+            invoice_date: bill.bill_date,
+            store: 'From ROS Receipt', // Default store name
+            total_amount: Number(bill.amount) || 0,
+            file_reference: rosReceipt.receipt_number,
+            uploaded_at: rosReceipt.created_at,
+            status: 'cleared', // ROS receipts are already cleared
+            source: 'ros_receipt',
+            ros_receipt_id: rosReceipt.id,
+            ros_receipt_number: rosReceipt.receipt_number
+          });
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      invoices: invoicesFromRos,
+      count: invoicesFromRos.length
+    });
+
+  } catch (error) {
+    console.error('Error fetching invoices from ROS receipts:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+};
+
+// Upload multiple invoices from a single PDF
+const uploadMultipleInvoices = async (req, res) => {
+  try {
+    console.log('Received multiple invoice upload request:', {
+      query: req.query,
+      body: req.body,
+      file: !!req.file,
+      user: req.user,
+    });
+    
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No file uploaded' });
+    }
+
+    // Ensure we have a proper buffer
+    let buffer = req.file.buffer;
+    if (!Buffer.isBuffer(buffer)) {
+      buffer = Buffer.from(buffer);
+    }
+    
+    console.log('Upload Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    
+    const invoiceParser = new InvoiceParser();
+
+    // Parse PDF (pdfjs position-aware extraction inside the parser)
+    const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+    console.log('Upload Multiple - parsed invoices:', parsedData.totalInvoices);
+
+    if (!parsedData.success) {
+      return res.status(400).json({ 
+        success: false, 
+        error: parsedData.error || 'Failed to parse invoices' 
+      });
+    }
+
+    // Process each invoice
+    const storedInvoices = [];
+    const successfulUploads = [];
+    const failedUploads = [];
+
+    // Admins may upload on behalf of another store via form field store_id
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
+
+    for (const invoiceData of parsedData.invoices) {
+      try {
+        // Validate invoice data
+        if (
+          !invoiceData ||
+          typeof invoiceData.invoiceNo !== 'string' ||
+          !invoiceData.invoiceNo.trim() ||
+          !invoiceData.invoiceDate ||
+          isNaN(new Date(invoiceData.invoiceDate).getTime()) ||
+          typeof invoiceData.store !== 'string' ||
+          !invoiceData.store.trim() ||
+          typeof invoiceData.totalAmount !== 'number' ||
+          !Array.isArray(invoiceData.items) ||
+          invoiceData.items.length === 0
+        ) {
+          throw new Error('Invalid invoice data: missing or incorrect required fields');
+        }
+
+        // Validate each item
+        for (const item of invoiceData.items) {
+          if (
+            typeof item.slNo !== 'number' ||
+            typeof item.itemCode !== 'string' ||
+            !item.itemCode.trim() ||
+            typeof item.itemName !== 'string' ||
+            !item.itemName.trim() ||
+            typeof item.hsnCode !== 'string' ||
+            !item.hsnCode.trim() ||
+            typeof item.qty !== 'number' ||
+            item.qty <= 0 ||
+            typeof item.uom !== 'string' ||
+            !item.uom.trim() ||
+            typeof item.rate !== 'number' ||
+            item.rate <= 0 ||
+            typeof item.total !== 'number' ||
+            item.total <= 0
+          ) {
+            throw new Error(`Invalid item data: ${JSON.stringify(item)}`);
+          }
+        }
+
+        // Check if invoice already exists for this store
+        const [existingRows] = await db.execute(
+          'SELECT id FROM invoices WHERE invoice_number = ? AND store_id = ?',
+          [invoiceData.invoiceNo, storeId]
+        );
+        if (existingRows.length > 0) {
+          console.log(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
+          continue;
+        }
+
+        // Create invoice
+        const invoice = new Invoice({
+          invoiceNo: invoiceData.invoiceNo,
+          invoiceDate: new Date(invoiceData.invoiceDate),
+          store: invoiceData.store,
+          totalAmount: invoiceData.totalAmount,
+          totalQty: invoiceData.totalQty,
+          fileReference: req.file.originalname,
+          store_id: storeId,
+          uploadedBy: req.user.id,
+          uploadedAt: new Date()
+        });
+
+        await invoice.save();
+
+        // Create invoice items
+        const invoiceItems = invoiceData.items.map(item => ({
+          invoiceId: invoice.id,
+          slNo: item.slNo,
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          hsnCode: item.hsnCode,
+          qty: item.qty,
+          uom: item.uom,
+          rate: item.rate,
+          total: item.total
+        }));
+
+        await InvoiceItem.bulkCreate(invoiceItems);
+
+        // Update stock for each item
+        for (const item of invoiceData.items) {
+          try {
+            // Find or create product
+            let product = await Product.findOne({ itemCode: item.itemCode });
+            if (!product) {
+              product = await Product.create({
+                itemCode: item.itemCode,
+                itemName: item.itemName,
+                hsnCode: item.hsnCode,
+                uom: item.uom,
+                currentStock: 0
+              });
+            }
+
+            // Create stock batch
+            await StockBatch.create({
+              productId: product.id,
+              batchType: 'inward',
+              quantity: item.qty,
+              rate: item.rate,
+              totalAmount: item.total,
+              reference: `Invoice: ${invoiceData.invoiceNo}`,
+              referenceId: invoice.id,
+              referenceType: 'invoice',
+              createdAt: new Date(invoiceData.invoiceDate),
+              store_id: storeId
+            });
+
+            // Update product stock
+            await product.update({
+              currentStock: product.currentStock + item.qty
+            });
+          } catch (stockError) {
+            console.error(`Error updating stock for item ${item.itemCode}:`, stockError);
+          }
+        }
+
+        storedInvoices.push(invoice);
+        successfulUploads.push({
+          invoiceNo: invoiceData.invoiceNo,
+          itemsCount: invoiceData.items.length,
+          totalAmount: invoiceData.totalAmount
+        });
+
+      } catch (error) {
+        console.error(`Error processing invoice ${invoiceData.invoiceNo}:`, error);
+        failedUploads.push({
+          invoiceNo: invoiceData.invoiceNo || 'Unknown',
+          error: error.message
+        });
+      }
+    }
+
+    let message = 'Multiple invoices processed successfully';
+    if (successfulUploads.length > 0) {
+      message = `${successfulUploads.length} invoice(s) uploaded successfully`;
+      if (failedUploads.length > 0) {
+        message += `, ${failedUploads.length} failed`;
+      }
+    } else if (failedUploads.length > 0) {
+      message = 'All invoices failed to upload';
+    }
+
+    res.json({
+      success: true,
+      message,
+      storedInvoices,
+      successfulUploads: successfulUploads.length,
+      failedUploads: failedUploads.length,
+      uploadDetails: {
+        successful: successfulUploads,
+        failed: failedUploads
+      },
+      parsedData
+    });
+
+  } catch (error) {
+    console.error('Multiple invoice upload error:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: `Failed to upload invoices: ${error.message}` 
+    });
+  }
+};
+
+// Get total packing material costs for a month
+const getTotalPackingMaterialCosts = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    
+    if (!month || !year) {
+      return res.status(400).json({ success: false, error: 'Month and year parameters are required' });
+    }
+
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'User store_id not found' });
+    }
+    
+    console.log(`Getting packing material costs for month=${month}, year=${year}, store_id=${storeId}`);
+    
+    // Get all invoices for the month - filter by store_id
+    const query = `
+      SELECT 
+        id,
+        invoice_number
+      FROM invoices
+      WHERE MONTH(invoice_date) = ? AND YEAR(invoice_date) = ? AND store_id = ?
+    `;
+    
+    const [invoices] = await db.execute(query, [month, year, storeId]);
+    console.log(`Found ${invoices.length} invoices for the month`);
+    
+    let totalPackingCost = 0;
+    let invoiceCount = 0;
+    
+    // For each invoice, get its items and sum packing material costs
+    for (const invoice of invoices) {
+      try {
+        const itemsQuery = `
+          SELECT 
+            p.category,
+            ii.total
+          FROM invoice_items ii
+          LEFT JOIN products p ON ii.item_code = p.item_code
+          WHERE ii.invoice_id = ?
+        `;
+        
+        const [items] = await db.execute(itemsQuery, [invoice.id]);
+        
+        const packingCost = items.reduce((sum, item) => {
+          const category = item.category?.toLowerCase();
+          if (category === 'packing_material' || category === 'packaging' || category === 'packing') {
+            return sum + Number(item.total || 0);
+          }
+          return sum;
+        }, 0);
+        
+        if (packingCost > 0) {
+          totalPackingCost += packingCost;
+          invoiceCount++;
+          console.log(`Invoice ${invoice.id} has packing cost: ${packingCost}`);
+        }
+      } catch (e) {
+        console.warn(`Error getting items for invoice ${invoice.id}:`, e);
+      }
+    }
+    
+    console.log(`Total packing cost: ${totalPackingCost}, Invoice count: ${invoiceCount}`);
+    
+    res.json({
+      success: true,
+      totalPackingCost,
+      invoiceCount,
+      month: parseInt(month),
+      year: parseInt(year)
+    });
+  } catch (error) {
+    console.error('Error getting total packing material costs:', error);
+    res.status(500).json({ success: false, error: 'Failed to get total packing material costs' });
+  }
+};
+
+module.exports = { 
+  parseMultipleInvoices,
+  uploadInvoice, 
+  uploadMultipleInvoices,
+  verifyInvoice, 
+  checkInvoice,
+  checkAndUpdateInvoiceStatus,
+  getInvoicesByMonth,
+  getTotalPackingMaterialCosts,
+  getInvoiceById,
+  getInvoiceItems,
+  updateInvoiceStatus,
+  getInvoicesFromRosReceipts
+};
