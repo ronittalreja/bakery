@@ -66,10 +66,16 @@ const computeMrp = (invoicePrice) => roundUpToNearest5(Math.ceil(invoicePrice * 
 
 const computeGrmLossValue = (invoicePrice) => Number((invoicePrice * 0.15).toFixed(2));
 
+// Bulk uploads set BULK_QUIET=1 to silence per-item logging
+const BULK_QUIET = !!process.env.BULK_QUIET;
+const dlog = BULK_QUIET ? () => {} : (...args) => console.log(...args);
+
 // Insert one parsed invoice + items + product/stock updates inside a transaction
 const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
-  const connection = await db.getConnection();
-  try {
+  // Retry on InnoDB deadlocks - concurrent bulk workers can lock stock_batches/products
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const connection = await db.getConnection();
+    try {
     await connection.beginTransaction();
 
     // Create invoice
@@ -92,11 +98,11 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
     thirtyDaysAgo.setUTCDate(today.getUTCDate() - 30);
     const isHistorical = invoiceDate < thirtyDaysAgo || (istDateString(invoiceDate) || '').slice(0, 4) < '2024';
 
-    console.log(`Invoice ${parsedData.invoiceNo} date: ${parsedData.invoiceDate}, isHistorical: ${isHistorical}`);
+    dlog(`Invoice ${parsedData.invoiceNo} date: ${parsedData.invoiceDate}, isHistorical: ${isHistorical}`);
 
     // Process items
     for (const item of parsedData.items) {
-      console.log(`Processing item: ${item.itemCode} - ${item.itemName}, rate: ${item.rate}`);
+      dlog(`Processing item: ${item.itemCode} - ${item.itemName}, rate: ${item.rate}`);
       
       let [product] = await connection.execute('SELECT id, invoice_price, sale_price, name FROM products WHERE item_code = ?', [item.itemCode]);
       let productId;
@@ -107,7 +113,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
         const currentSalePrice = product[0].sale_price;
         const currentName = product[0].name;
         
-        console.log(`Product found: ID ${productId}, current invoice_price: ${currentInvoicePrice}, new invoice_price: ${item.rate}`);
+        dlog(`Product found: ID ${productId}, current invoice_price: ${currentInvoicePrice}, new invoice_price: ${item.rate}`);
         
         // For historical invoices, don't update product prices - preserve current prices
         if (!isHistorical) {
@@ -121,7 +127,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
               'UPDATE products SET name = ?, invoice_price = ?, sale_price = ?, grm_value = ?, category = COALESCE(category, ?), shelf_life_days = COALESCE(shelf_life_days, ?), updated_at = NOW() WHERE id = ?',
               [item.itemName, item.rate, newMrp, newGrmValue, inferred.category || null, inferred.shelf_life_days ?? null, productId]
             );
-            console.log(`✓ Updated product ${item.itemCode}: invoice_price ${currentInvoicePrice} -> ${item.rate}, sale_price ${currentSalePrice} -> ${newMrp}`);
+            dlog(`✓ Updated product ${item.itemCode}: invoice_price ${currentInvoicePrice} -> ${item.rate}, sale_price ${currentSalePrice} -> ${newMrp}`);
 
             // Track price changes: flag the invoice/item so UI can highlight it
             const invoicePriceChanged = Number(currentInvoicePrice) !== Number(item.rate);
@@ -135,17 +141,17 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
                  currentInvoicePrice, item.rate, currentSalePrice, newMrp,
                  invoiceId, parsedData.invoiceNo, istDateString(parsedData.invoiceDate)]
               );
-              console.log(`⚑ Price change recorded for ${item.itemCode}: ${currentInvoicePrice} -> ${item.rate}`);
+              dlog(`⚑ Price change recorded for ${item.itemCode}: ${currentInvoicePrice} -> ${item.rate}`);
             }
           } catch (updateError) {
             console.error(`✗ Failed to update product ${item.itemCode}:`, updateError);
             throw updateError;
           }
         } else {
-          console.log(`⏭ Historical invoice - skipping product price update for ${item.itemCode}, preserving current prices`);
+          dlog(`⏭ Historical invoice - skipping product price update for ${item.itemCode}, preserving current prices`);
         }
       } else {
-        console.log(`Product not found for item_code ${item.itemCode}, creating new product`);
+        dlog(`Product not found for item_code ${item.itemCode}, creating new product`);
         const inferred = Product.inferCategoryAndShelfLife(item.itemCode);
         const newMrp = computeMrp(item.rate);
         const newGrmValue = computeGrmLossValue(item.rate);
@@ -156,7 +162,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
             [item.itemName, item.itemCode, item.hsnCode, item.rate, newMrp, newGrmValue, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
           );
           productId = result.insertId;
-          console.log(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
+          dlog(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
         } catch (insertError) {
           console.error(`✗ Failed to create product ${item.itemCode}:`, insertError);
           throw insertError;
@@ -193,7 +199,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
       const batchInvoicePrice = item.rate;
       const batchSalePrice = computeMrp(item.rate);
       
-      console.log(`Creating stock batch with prices: invoice=${batchInvoicePrice}, sale=${batchSalePrice} (historical: ${isHistorical})`);
+      dlog(`Creating stock batch with prices: invoice=${batchInvoicePrice}, sale=${batchSalePrice} (historical: ${isHistorical})`);
 
       await StockBatch.create(
         {
@@ -213,15 +219,23 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
 
     await connection.commit();
 
-    // Check if this invoice appears in any existing ROS receipts and update status
-    await checkAndUpdateInvoiceStatus(invoiceId, parsedData.invoiceNo, connection, storeId);
+    // Check if this invoice appears in any existing ROS receipts and update status.
+    // Skipped during bulk uploads (BULK_QUIET) - reconcileClearedStatuses covers it.
+    if (!BULK_QUIET) {
+      await checkAndUpdateInvoiceStatus(invoiceId, parsedData.invoiceNo, connection, storeId);
+    }
 
     return invoiceId;
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      if (error.code === 'ER_LOCK_DEADLOCK' && attempt < 4) {
+        await new Promise(r => setTimeout(r, 200 * attempt + Math.random() * 300));
+        continue;
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 };
 

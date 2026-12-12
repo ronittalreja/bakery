@@ -4,15 +4,17 @@ const { istToday } = require('../utils/businessDates');
 class StockBatch {
   static async create(batchData, connection = db) {
     try {
-      const storeId = batchData.store_id || 1;
+      const storeId = batchData.storeId || batchData.store_id || 1;
       const [result] = await connection.execute(
-        'INSERT INTO stock_batches (product_id, quantity, expiry_date, invoice_date, invoice_reference, store_id) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO stock_batches (product_id, quantity, expiry_date, invoice_date, invoice_reference, invoice_price, sale_price, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           batchData.productId,
           batchData.quantity,
           batchData.expiryDate,
           batchData.invoiceDate,
           batchData.invoiceReference,
+          batchData.invoicePrice ?? null,
+          batchData.salePrice ?? null,
           storeId
         ]
       );
@@ -78,8 +80,8 @@ class StockBatch {
           p.item_code,
           p.name,
           p.hsn_code,
-          p.invoice_price,
-          p.sale_price,
+          COALESCE(sb.invoice_price, p.invoice_price) AS invoice_price,
+          COALESCE(sb.sale_price, p.sale_price) AS sale_price,
           p.grm_value,
           p.image_url,
           p.category,
