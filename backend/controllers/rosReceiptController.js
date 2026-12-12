@@ -313,15 +313,46 @@ const fuzzyClearOrCreateBillDoc = async ({
     const serial = m ? m[2] : '';
     const likePrefix = escapeLike(head + serial.slice(0, Math.max(1, serial.length - 3))) + '%';
 
-    const [cands] = await conn.execute(
-      `SELECT id, ${numCol} AS num, ${dateCol} AS doc_date, ${amtCol} AS doc_amt
-       FROM ${table} WHERE store_id = ? AND ${numCol} LIKE ? FOR UPDATE`,
-      [storeId, likePrefix]
-    );
+    // Credit notes store gross in net_value/gross_value; the ROS bill amount is
+    // the RECEIVABLE (gross - sum(item.total * rtd%)). CNs can also be split
+    // into multiple rows per return date, so group by number and sum.
+    const isCN = table === 'credit_notes';
+    const [cands] = isCN
+      ? await conn.execute(
+          `SELECT id, credit_note_number AS num, date AS doc_date, gross_value, net_value, items
+           FROM credit_notes WHERE store_id = ? AND credit_note_number LIKE ? FOR UPDATE`,
+          [storeId, likePrefix]
+        )
+      : await conn.execute(
+          `SELECT id, ${numCol} AS num, ${dateCol} AS doc_date, ${amtCol} AS doc_amt
+           FROM ${table} WHERE store_id = ? AND ${numCol} LIKE ? FOR UPDATE`,
+          [storeId, likePrefix]
+        );
+
+    const cnReceivable = (c) => {
+      const gross = Number(c.gross_value ?? c.net_value) || 0;
+      const items = typeof c.items === 'string' ? JSON.parse(c.items || '[]') : (c.items || []);
+      const loss = items.reduce((s, it) => s + (Number(it.total) || 0) * (Number(it.rtd) || 0) / 100, 0);
+      return gross - loss;
+    };
+
+    // matchable units: invoices -> one per row; CNs -> one per credit_note_number
+    const units = new Map();
+    for (const c of cands) {
+      const key = String(c.num || '');
+      if (isCN) {
+        if (!units.has(key)) units.set(key, { num: key, ids: [], doc_date: c.doc_date, amt: 0 });
+        const u = units.get(key);
+        u.ids.push(c.id);
+        u.amt += cnReceivable(c);
+      } else {
+        units.set(`${key}|${c.id}`, { num: key, ids: [c.id], doc_date: c.doc_date, amt: Number(c.doc_amt) || 0 });
+      }
+    }
 
     const bd = toDateStr(billDate);
     const ba = Number(amount);
-    const qual = cands
+    const qual = [...units.values()]
       .map(c => {
         const cm = String(c.num || '').match(/^(.*?)(\d+)$/);
         if (!cm || cm[1] !== head) return null;
@@ -331,7 +362,7 @@ const fuzzyClearOrCreateBillDoc = async ({
         if (!related) return null;
         const cd = toDateStr(c.doc_date);
         if (bd && cd && bd !== cd) return null;           // dates must match
-        const ca = Number(c.doc_amt);
+        const ca = Number(c.amt);
         if (Number.isFinite(ba) && ba > 0 && Number.isFinite(ca) && ca > 0 && Math.abs(ba - ca) > 1) return null;
         return { c, diff: Math.abs(d.length - e.length) };
       })
@@ -340,14 +371,14 @@ const fuzzyClearOrCreateBillDoc = async ({
 
     if (qual.length) {
       const doc = qual[0].c;
-      await conn.execute(`UPDATE ${table} SET status = 'cleared' WHERE id = ? AND store_id = ?`, [doc.id, storeId]);
+      await conn.execute(`UPDATE ${table} SET status = 'cleared' WHERE id IN (${doc.ids.map(() => '?').join(',')}) AND store_id = ?`, [...doc.ids, storeId]);
       await conn.execute(
         `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, ?, ?, ?, ?, ?)`,
-        [rosReceiptId, itemType, doc.id, doc.num, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
+        [rosReceiptId, itemType, doc.ids[0], doc.num, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
       );
       await conn.commit();
-      console.log(`Fuzzy-matched bill ${billNo} -> existing ${doc.num} (id ${doc.id}) instead of auto-creating`);
-      return { matched: true, id: doc.id };
+      console.log(`Fuzzy-matched bill ${billNo} -> existing ${doc.num} (id ${doc.ids[0]}) instead of auto-creating`);
+      return { matched: true, id: doc.ids[0] };
     }
 
     // No near-match: auto-create inside the same locked transaction

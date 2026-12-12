@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, CheckCircle, Clock, X } from "lucide-react";
+import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X } from "lucide-react";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
@@ -90,7 +90,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = usePersistedState<'invoices' | 'credit-notes' | 'ros-receipts'>('payments_active_tab', 'invoices');
   const [invoicesSubTab, setInvoicesSubTab] = usePersistedState<'invoices' | 'others'>('payments_invoices_subtab', 'invoices');
-  const [creditNotesSubTab, setCreditNotesSubTab] = usePersistedState<'credit-notes' | 'others'>('payments_credit_notes_subtab', 'credit-notes');
   const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('payments_cn_type_filter', 'ALL');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
@@ -366,34 +365,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     }
   };
 
-  const updateInvoiceStatus = async (invoiceId: number, status: 'pending' | 'cleared') => {
-    try {
-      const token = getAuthToken();
-      if (!token) return;
-
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/invoices/${invoiceId}/status`, {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ status }),
-      });
-
-      if (response.ok) {
-        // Update local state
-        setInvoices(prev => prev.map(inv => 
-          inv.id === invoiceId ? { ...inv, status } : inv
-        ));
-        if (selectedInvoice?.id === invoiceId) {
-          setSelectedInvoice(prev => prev ? { ...prev, status } : null);
-        }
-      }
-    } catch (err: any) {
-      setError(err.message);
-    }
-  };
-
   const [selectedCreditNote, setSelectedCreditNote] = useState<CreditNote | null>(null);
   const [showCreditNoteModal, setShowCreditNoteModal] = useState(false);
 
@@ -452,14 +423,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    return status === 'cleared' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800';
-  };
-
-  const getStatusIcon = (status: string) => {
-    return status === 'cleared' ? CheckCircle : Clock;
-  };
-
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
@@ -492,7 +455,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     return parts.length >= 2 ? parts[1].toUpperCase() : null;
   };
 
-  const activeCreditNotes = creditNotesSubTab === 'credit-notes' ? creditNotes : creditNotesFromRos;
+  const activeCreditNotes = creditNotes;
   const filteredCreditNotes = cnTypeFilter === 'ALL'
     ? activeCreditNotes
     : activeCreditNotes.filter(cn => getCreditNoteType(cn.creditNoteNumber) === cnTypeFilter);
@@ -659,12 +622,10 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                             <TableHead>Invoice #</TableHead>
                             <TableHead>Invoice Date</TableHead>
                             <TableHead>Amount</TableHead>
-                            <TableHead>Status</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {(invoicesSubTab === 'invoices' ? invoices : invoicesFromRos).map((invoice) => {
-                            const StatusIcon = getStatusIcon(invoice.status || 'pending');
                             return (
                               <TableRow
                                 key={invoice.id}
@@ -681,12 +642,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                                   <div className="font-medium">{formatDisplayDate(invoice.invoice_date)}</div>
                                 </TableCell>
                                 <TableCell className="font-medium">{formatCurrency(invoice.total_amount)}</TableCell>
-                                <TableCell>
-                                  <Badge className={getStatusColor(invoice.status || 'pending')}>
-                                    <StatusIcon className="h-3 w-3 mr-1" />
-                                    {invoice.status || 'pending'}
-                                  </Badge>
-                                </TableCell>
                               </TableRow>
                             );
                           })}
@@ -726,7 +681,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                       {filteredCreditNotes.length}
                     </div>
                     <div className="text-sm text-slate-600">
-                      {creditNotesSubTab === 'credit-notes' ? 'Credit Notes' : 'Credit Notes from ROS'}
+                      Credit Notes
                     </div>
                   </div>
                 </div>
@@ -824,26 +779,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
               </div>
             )}
 
-            {/* Sub-tab Navigation for Credit Notes */}
-            <div className="flex space-x-1 mb-4 bg-slate-100 p-1 rounded-lg w-fit">
-              <Button
-                variant={creditNotesSubTab === 'credit-notes' ? 'default' : 'ghost'}
-                onClick={() => setCreditNotesSubTab('credit-notes')}
-                className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-              >
-                <CreditCard className="h-4 w-4" />
-                Credit Notes (All)
-              </Button>
-              <Button
-                variant={creditNotesSubTab === 'others' ? 'default' : 'ghost'}
-                onClick={() => setCreditNotesSubTab('others')}
-                className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-              >
-                <CreditCard className="h-4 w-4" />
-                Others (ROS Only)
-              </Button>
-            </div>
-
             {/* Type filter: ALL | CN | AC | EC */}
             <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
               {(['ALL', 'CN', 'AC', 'EC'] as const).map((t) => (
@@ -863,7 +798,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
               <div className="p-4 sm:p-6 border-b border-slate-200">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {creditNotesSubTab === 'credit-notes' ? 'All Credit Notes (CRDR Upload)' : 'Credit Notes from ROS Receipts (AC/EC/CN)'}
+                  All Credit Notes
                 </h2>
                 <p className="text-slate-600 mt-1 text-sm">
                   {isLoading ? "Loading credit notes..." : `${filteredCreditNotes.length} credit note(s) found`}
@@ -876,7 +811,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   </div>
                 ) : filteredCreditNotes.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
-                    {creditNotesSubTab === 'credit-notes' ? 'No credit notes found for this month' : 'No credit notes from ROS receipts found for this month'}
+                    No credit notes found for this month
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -890,13 +825,10 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                           <TableHead>Total</TableHead>
                           <TableHead>Loss</TableHead>
                           <TableHead>Receivable</TableHead>
-                          <TableHead>Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {filteredCreditNotes.map((creditNote) => {
-                          const StatusIcon = getStatusIcon(creditNote.status || 'pending');
-                          
                           // Calculate total loss from items
                           const totalLoss = creditNote.items?.reduce((loss, item) => {
                             const rtdPercentage = item.rtd || 0;
@@ -937,12 +869,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                               <TableCell className="font-medium">{formatCurrency(isNaN(grossValue) ? 0 : grossValue)}</TableCell>
                               <TableCell className="font-medium text-red-600">{formatCurrency(totalLoss)}</TableCell>
                               <TableCell className="font-medium text-green-600">{formatCurrency(receivable)}</TableCell>
-                              <TableCell>
-                                <Badge className={getStatusColor(creditNote.status || 'pending')}>
-                                  <StatusIcon className="h-3 w-3 mr-1" />
-                                  {creditNote.status || 'pending'}
-                                </Badge>
-                              </TableCell>
                             </TableRow>
                           );
                         })}
@@ -1133,13 +1059,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                       <span className="text-xl font-bold text-green-600">{formatCurrency(selectedInvoiceDetails.total_amount)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Status:</span>
-                      <Badge className={getStatusColor(selectedInvoiceDetails.status || 'pending')}>
-                        {selectedInvoiceDetails.status === 'cleared' ? <CheckCircle className="h-3 w-3 mr-1" /> : <Clock className="h-3 w-3 mr-1" />}
-                        {selectedInvoiceDetails.status || 'pending'}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between">
                       <span className="text-slate-600">Uploaded:</span>
                       <span className="text-sm">{formatDisplayDate(selectedInvoiceDetails.uploaded_at)}</span>
                     </div>
@@ -1211,16 +1130,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
                 <Button
                   variant="outline"
-                  onClick={() => updateInvoiceStatus(
-                    selectedInvoiceDetails.id, 
-                    (selectedInvoiceDetails.status || 'pending') === 'pending' ? 'cleared' : 'pending'
-                  )}
-                  className="bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-                >
-                  {(selectedInvoiceDetails.status || 'pending') === 'pending' ? 'Mark as Cleared' : 'Mark as Pending'}
-                </Button>
-                <Button
-                  variant="outline"
                   onClick={() => setShowInvoiceModal(false)}
                   className="bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
                 >
@@ -1257,13 +1166,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   <div className="flex justify-between">
                     <span className="text-slate-600">Date:</span>
                     <span className="font-medium">{formatDate(selectedCreditNote.date)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Status:</span>
-                    <Badge className={getStatusColor(selectedCreditNote.status || 'pending')}>
-                      {selectedCreditNote.status === 'cleared' ? <CheckCircle className="h-3 w-3 mr-1" /> : <Clock className="h-3 w-3 mr-1" />}
-                      {selectedCreditNote.status || 'pending'}
-                    </Badge>
                   </div>
                 </div>
                 <div className="pt-2">
