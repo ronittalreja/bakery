@@ -529,9 +529,9 @@ const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection,
         if (matchingBill) {
           await connection.execute(`
             INSERT INTO ros_receipt_cleared_items 
-            (ros_receipt_id, item_type, item_id, bill_number, amount) 
-            VALUES (?, 'invoice', ?, ?, ?)
-          `, [rosReceipt.id, invoiceId, invoiceNumber, matchingBill.amount]);
+            (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) 
+            VALUES (?, 'invoice', ?, ?, ?, ?)
+          `, [rosReceipt.id, invoiceId, invoiceNumber, matchingBill.amount, storeId]);
           
           console.log(`Recorded clearing for invoice ${invoiceNumber} in ROS receipt ${rosReceipt.receipt_number}`);
         }
@@ -1360,7 +1360,8 @@ const getTotalPackingMaterialCosts = async (req, res) => {
   }
 };
 
-module.exports = { 
+module.exports = {
+  insertInvoiceRecord,
   parseMultipleInvoices,
   uploadInvoice, 
   uploadMultipleInvoices,

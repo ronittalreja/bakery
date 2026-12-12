@@ -1,9 +1,10 @@
 const jwt = require('jsonwebtoken');
+const db = require('../config/database');
 
-const auth = (req, res, next) => {
+const auth = async (req, res, next) => {
   try {
     const token = req.header('Authorization')?.replace('Bearer ', '');
-    
+
     if (!token) {
       return res.status(401).json({ error: 'Invalid token' });
     }
@@ -11,13 +12,27 @@ const auth = (req, res, next) => {
     const secret = process.env.JWT_SECRET || 'your_jwt_secret';
     console.log('JWT Secret used:', secret ? 'Set' : 'Using fallback');
     const decoded = jwt.verify(token, secret);
+
+    // Tokens issued before store_id was added to the payload won't have it -
+    // backfill from the users table so store-scoped routes keep working
+    if (!decoded.store_id && decoded.id) {
+      try {
+        const [users] = await db.execute('SELECT store_id FROM users WHERE id = ?', [decoded.id]);
+        if (users.length > 0 && users[0].store_id) {
+          decoded.store_id = users[0].store_id;
+        }
+      } catch (err) {
+        console.error('Error backfilling store_id:', err.message);
+      }
+    }
+
     req.user = decoded;
-    
+
     // Inject store_id from token for use in controllers
     if (decoded.store_id) {
       req.store_id = decoded.store_id;
     }
-    
+
     next();
   } catch (error) {
     console.error('Auth middleware error:', error);

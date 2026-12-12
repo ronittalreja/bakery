@@ -2,10 +2,11 @@
 "use client";
 
 import { useState, FormEvent } from "react";
-import { MessageCircle, Cake, Heart } from "lucide-react";
+import { MessageCircle, Cake, Heart, CalendarDays } from "lucide-react";
 
 export function BirthdayRegistrationPage() {
   const [eventType, setEventType] = useState<"birthday" | "anniversary">("birthday");
+  const [celebrationMode, setCelebrationMode] = useState<"today" | "tomorrow">("today");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [lovedOneName, setLovedOneName] = useState("");
   const [partnerName, setPartnerName] = useState("");
@@ -48,6 +49,7 @@ export function BirthdayRegistrationPage() {
             partnerName: eventType === "anniversary"
               ? partnerName.trim()
               : null,
+            eventDate: celebrationMode,
             storeCode:
               new URLSearchParams(window.location.search).get("store_code") ||
               undefined,
@@ -67,6 +69,7 @@ export function BirthdayRegistrationPage() {
       setLovedOneName("");
       setPartnerName("");
       setEventType("birthday");
+      setCelebrationMode("today");
 
     } catch (error) {
       setMessage(
@@ -97,7 +100,7 @@ export function BirthdayRegistrationPage() {
         {/* LOGO */}
         <header className="shrink-0 text-center">
           <img
-            src="/logo2.png"
+            src="/Logo2.png"
             alt="Monginis"
             className="mx-auto h-auto w-[180px] object-contain"
           />
@@ -152,6 +155,40 @@ export function BirthdayRegistrationPage() {
                   }`}
                 >
                   ❤️ Anniversary
+                </button>
+              </div>
+            </div>
+
+            {/* CELEBRATION DATE */}
+            <div>
+              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                <CalendarDays className="h-5 w-5" />
+                Buying cake to celebrate - when?
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCelebrationMode("today")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    celebrationMode === "today"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  Today
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCelebrationMode("tomorrow")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    celebrationMode === "tomorrow"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  At 12 am
                 </button>
               </div>
             </div>

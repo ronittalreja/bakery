@@ -1,5 +1,6 @@
 
 const db = require("../config/database");
+const { istToday, addDays } = require("../utils/businessDates");
 
 // ==========================================
 // POST - Register Birthday / Anniversary
@@ -13,7 +14,8 @@ const registerBirthday = async (req, res) => {
             lovedOneName,
             partnerName,
             storeCode,
-            store_id: bodyStoreId
+            store_id: bodyStoreId,
+            eventDate
         } = req.body;
 
         // Validate event type
@@ -66,16 +68,27 @@ const registerBirthday = async (req, res) => {
             storeId = stores.length > 0 ? stores[0].id : null;
         }
 
+        // Resolve event date in IST: 'today', 'tomorrow', or a YYYY-MM-DD date
+        let resolvedEventDate = null;
+        if (eventDate === 'today') {
+            resolvedEventDate = istToday();
+        } else if (eventDate === 'tomorrow') {
+            resolvedEventDate = addDays(istToday(), 1);
+        } else if (typeof eventDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(eventDate) && !isNaN(new Date(eventDate).getTime())) {
+            resolvedEventDate = eventDate;
+        }
+
         // Insert registration
         const [result] = await db.execute(
             `INSERT INTO birthday_customers
-            (event_type, whatsapp_number, loved_one_name, partner_name, store_id)
-            VALUES (?, ?, ?, ?, ?)`,
+            (event_type, whatsapp_number, loved_one_name, partner_name, event_date, store_id)
+            VALUES (?, ?, ?, ?, ?, ?)`,
             [
                 eventType,
                 whatsappNumber,
                 firstName,
                 secondName,
+                resolvedEventDate,
                 storeId
             ]
         );
@@ -88,7 +101,8 @@ const registerBirthday = async (req, res) => {
                 event_type: eventType,
                 whatsapp_number: whatsappNumber,
                 loved_one_name: firstName,
-                partner_name: secondName
+                partner_name: secondName,
+                event_date: resolvedEventDate
             }
         });
 
@@ -137,6 +151,7 @@ const getBirthdayCustomers = async (req, res) => {
                 whatsapp_number,
                 loved_one_name,
                 partner_name,
+                event_date,
                 store_id,
 
                 DATE_FORMAT(

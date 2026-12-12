@@ -18,6 +18,7 @@ interface Registration {
   whatsapp_number: string;
   loved_one_name: string;
   partner_name: string | null;
+  event_date: string | null;
   created_at: string;
   opted_in_at: string;
 }
@@ -399,6 +400,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                     <th className="px-5 py-3">Event</th>
                     <th className="px-5 py-3">Name</th>
                     <th className="px-5 py-3">WhatsApp Number</th>
+                    <th className="px-5 py-3">Celebration Date</th>
                     <th className="px-5 py-3">Registered At (IST)</th>
                   </tr>
                 </thead>
@@ -437,6 +439,16 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
 
                       <td className="px-5 py-4 text-slate-600">
                         {record.whatsapp_number}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-4 text-slate-600">
+                        {record.event_date
+                          ? new Date(`${record.event_date}T00:00:00`).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "—"}
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-4 text-slate-600">

@@ -372,10 +372,10 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
             // Record the clearing with the actual invoice ID
             const clearQuery = `
               INSERT INTO ros_receipt_cleared_items 
-              (ros_receipt_id, item_type, item_id, bill_number, amount) 
-              VALUES (?, 'invoice', ?, ?, ?)
+              (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) 
+              VALUES (?, 'invoice', ?, ?, ?, ?)
             `;
-            await db.execute(clearQuery, [rosReceiptId, invoiceIdResult[0].id, billNo, amount !== null ? amount : 0]);
+            await db.execute(clearQuery, [rosReceiptId, invoiceIdResult[0].id, billNo, amount !== null ? amount : 0, storeId]);
             console.log(`Recorded clearing for invoice: ${billNo}`);
           }
         } else {
@@ -403,8 +403,8 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           if (newInvoiceId) {
             try {
               await db.execute(
-                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount) VALUES (?, 'invoice', ?, ?, ?)`,
-                [rosReceiptId, newInvoiceId, billNo, amount !== null ? amount : 0]
+                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, 'invoice', ?, ?, ?, ?)`,
+                [rosReceiptId, newInvoiceId, billNo, amount !== null ? amount : 0, storeId]
               );
             } catch (e) {
               console.warn(`cleared_items insert for auto-created invoice ${billNo}: ${e.message}`);
@@ -454,10 +454,10 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
             // Record the clearing with the actual credit note ID
             const clearQuery = `
               INSERT INTO ros_receipt_cleared_items 
-              (ros_receipt_id, item_type, item_id, bill_number, amount) 
-              VALUES (?, 'credit_note', ?, ?, ?)
+              (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) 
+              VALUES (?, 'credit_note', ?, ?, ?, ?)
             `;
-            await db.execute(clearQuery, [rosReceiptId, creditNoteIdResult[0].id, billNo, amount !== null ? amount : 0]);
+            await db.execute(clearQuery, [rosReceiptId, creditNoteIdResult[0].id, billNo, amount !== null ? amount : 0, storeId]);
             console.log(`Recorded clearing for credit note: ${billNo}`);
           }
         } else {
@@ -486,8 +486,8 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           if (newCreditNoteId) {
             try {
               await db.execute(
-                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount) VALUES (?, 'credit_note', ?, ?, ?)`,
-                [rosReceiptId, newCreditNoteId, billNo, amount !== null ? amount : 0]
+                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, 'credit_note', ?, ?, ?, ?)`,
+                [rosReceiptId, newCreditNoteId, billNo, amount !== null ? amount : 0, storeId]
               );
             } catch (e) {
               console.warn(`cleared_items insert for auto-created credit note ${billNo}: ${e.message}`);
@@ -569,10 +569,10 @@ const reconcileClearedStatuses = async (storeId) => {
         );
         try {
           await db.execute(
-            `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount)
-             VALUES (?, ?, ?, ?, ?)
+            `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE amount = VALUES(amount)`,
-            [info.receiptId, type === 'SR' ? 'invoice' : 'credit_note', row.id, row.num, info.amount]
+            [info.receiptId, type === 'SR' ? 'invoice' : 'credit_note', row.id, row.num, info.amount, storeId]
           );
         } catch (e) {
           console.warn(`reconcile cleared_items insert failed for ${table} ${row.num}: ${e.message}`);
@@ -631,6 +631,8 @@ const previewRosReceipt = async (req, res) => {
 };
 
 module.exports = {
+  processBillsAndUpdateStatuses,
+  reconcileClearedStatuses,
   getAllRosReceipts,
   getRosReceiptById,
   uploadRosReceipt,
