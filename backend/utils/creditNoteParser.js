@@ -229,9 +229,24 @@ class CreditNoteParser {
   }
 
   extractCreditNoteNumber(lines) {
-    for (const line of lines) {
-      const m = line.match(/Credit Note No\.?\s*:\s*([A-Z0-9\/-]+)/i);
-      if (m) return m[1];
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/Credit Note No\.?\s*:\s*([A-Z0-9\/-]+)/i);
+      if (m) {
+        let num = m[1];
+        // Wrapped serial: trailing digits can print on the next line or after
+        // a space ("MU2627/CN/3570" + "8"). Rejoin a pure-digit continuation.
+        if (/\/\d+$/.test(num)) {
+          const next = lines[i + 1];
+          if (next && /^\d{1,5}\s*$/.test(next.trim())) {
+            num += next.trim();
+          } else {
+            const tail = lines[i].slice(lines[i].indexOf(m[0]) + m[0].length);
+            const tm = tail.match(/^\s+(\d{1,5})\b/);
+            if (tm) num += tm[1];
+          }
+        }
+        return num;
+      }
     }
     return null;
   }

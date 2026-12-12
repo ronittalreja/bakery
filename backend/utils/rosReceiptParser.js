@@ -133,9 +133,10 @@ class RosReceiptParserV2 {
     let receiptNumber = null;
     const rnMatch = fullText.match(/Receipt\s*No\.?\s*:\s*([A-Za-z0-9][A-Za-z0-9\s\/-]*)/i);
     if (rnMatch) {
-      // cut at first date or newline-ish boundary
-      let raw = rnMatch[1].split(/\n|Date\s*:/i)[0];
-      raw = raw.replace(/\s+/g, '');
+      // cut at first date or newline-ish boundary; "Date" may be glued to the
+      // serial with no colon inside the captured group ("...66128Date")
+      let raw = rnMatch[1].split(/\n|Date/i)[0];
+      raw = raw.replace(/\s+/g, '').replace(/[A-Za-z]+$/, '');
       if (raw) receiptNumber = raw;
     }
     if (!receiptNumber) {
@@ -248,6 +249,7 @@ class RosReceiptParserV2 {
     let amount = null;
     let billNumber = null;
     let drCr = null;
+    let after = '';
 
     if (amountMatch) {
       amount = parseFloat(amountMatch[1].replace(/,/g, ''));
@@ -260,7 +262,7 @@ class RosReceiptParserV2 {
       }
       // bill number = text before amount; dr/cr = text after amount
       const before = rest.slice(0, amountMatch.index);
-      const after = rest.slice(amountMatch.index + amountMatch[0].length);
+      after = rest.slice(amountMatch.index + amountMatch[0].length);
       billNumber = cleanBillNumber(before);
       const drMatch = after.match(/\b(Dr|Cr)\b/i);
       if (drMatch) drCr = drMatch[1][0].toUpperCase() + drMatch[1].slice(1).toLowerCase();
@@ -274,6 +276,29 @@ class RosReceiptParserV2 {
 
     // dr_cr fallback by doc type: SR -> Dr, CN -> Cr
     if (!drCr) drCr = anchor.type === 'SR' ? 'Dr' : 'Cr';
+
+    // Wrapped serial: the last 1-5 digits of a bill number can print on the
+    // next line, landing either between the amount and Dr/Cr ("4002.00\n83 Cr")
+    // or right after Dr/Cr ("4002.00 Cr\n83"). Rejoin them onto bill_number.
+    // Only pure-integer tokens qualify - amounts always carry ".dd" decimals.
+    if (billNumber && /\/\d+$/.test(billNumber) && amount !== null) {
+      const wrapRe = /^(\d{1,5})(?![\d.,\/-])/;
+      const drM = after.match(/\b(Dr|Cr)\b/i);
+      if (drM) {
+        const beforeDr = after.slice(0, drM.index);
+        const afterDr = after.slice(drM.index + drM[0].length);
+        let tail = null;
+        const mBefore = beforeDr.match(/^\s*(\d{1,5})\s*$/);
+        if (mBefore) tail = mBefore[1];
+        else {
+          const mAfter = afterDr.match(new RegExp('^\\s*' + wrapRe.source));
+          if (mAfter) tail = mAfter[1];
+        }
+        if (tail && !billNumber.endsWith(tail)) {
+          billNumber += tail;
+        }
+      }
+    }
 
     return {
       doc_type: anchor.type,

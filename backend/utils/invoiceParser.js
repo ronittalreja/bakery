@@ -120,7 +120,20 @@ class InvoiceParserV2 {
 
     const noMatch = headerLine.match(INVOICE_START_RE);
     const dateMatch = headerLine.match(INVOICE_DATE_RE);
-    const invoiceNo = noMatch ? noMatch[1].trim() : null;
+    let invoiceNo = noMatch ? noMatch[1].trim() : null;
+    // Wrapped serial: trailing digits can print on the next line or after a
+    // space ("MUM2627/5950" + "6"). Rejoin a pure-digit continuation.
+    if (invoiceNo && /\/\d+$/.test(invoiceNo)) {
+      const headerIdx = lines.indexOf(headerLine);
+      const nextLine = headerIdx >= 0 ? lines[headerIdx + 1] : null;
+      if (nextLine && /^\d{1,5}\s*$/.test(nextLine.trim())) {
+        invoiceNo += nextLine.trim();
+      } else {
+        const tail = headerLine.slice(headerLine.indexOf(noMatch[0]) + noMatch[0].length);
+        const tm = tail.match(/^\s+(\d{1,5})\b/);
+        if (tm) invoiceNo += tm[1];
+      }
+    }
     const invoiceDate = dateMatch ? formatDate(dateMatch[1]) : null;
     const store = this.extractStoreInfo(lines);
 
