@@ -283,6 +283,106 @@ const uploadRosReceipt = async (req, res) => {
 };
 
 // Process bills and update invoice/credit note statuses
+const escapeLike = (s) => String(s).replace(/[\\%_]/g, c => '\\' + c);
+const toDateStr = (v) => {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const s = String(v);
+  const m = s.match(/(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : s.slice(0, 10);
+};
+
+// Wrapped bill serials lose their last 1-3 digits in PDF extraction, e.g. a
+// ROS bill "MU2526/CN/6100" really means existing doc "MU2526/CN/61001".
+// Before auto-creating a duplicate, look for a doc with the same series head,
+// a serial that is a 1-3 digit prefix-extension of the bill's serial (either
+// direction - the parse can also gain spurious digits), the same date, and an
+// amount within Rs.1. A qualifying doc is cleared instead of duplicated.
+// Runs in one transaction with FOR UPDATE gap locks so two receipts processed
+// concurrently can't both auto-create the same near-number.
+const fuzzyClearOrCreateBillDoc = async ({
+  table, numCol, dateCol, amtCol, itemType, storeId,
+  billNo, billDate, amount, rosReceiptId, insertSql, insertParams,
+}) => {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const m = String(billNo).match(/^(.*?)(\d+)$/);
+    const head = m ? m[1] : String(billNo);
+    const serial = m ? m[2] : '';
+    const likePrefix = escapeLike(head + serial.slice(0, Math.max(1, serial.length - 3))) + '%';
+
+    const [cands] = await conn.execute(
+      `SELECT id, ${numCol} AS num, ${dateCol} AS doc_date, ${amtCol} AS doc_amt
+       FROM ${table} WHERE store_id = ? AND ${numCol} LIKE ? FOR UPDATE`,
+      [storeId, likePrefix]
+    );
+
+    const bd = toDateStr(billDate);
+    const ba = Number(amount);
+    const qual = cands
+      .map(c => {
+        const cm = String(c.num || '').match(/^(.*?)(\d+)$/);
+        if (!cm || cm[1] !== head) return null;
+        const d = serial, e = cm[2];
+        const related = (d.startsWith(e) && d.length - e.length >= 1 && d.length - e.length <= 3)
+          || (e.startsWith(d) && e.length - d.length >= 1 && e.length - d.length <= 3);
+        if (!related) return null;
+        const cd = toDateStr(c.doc_date);
+        if (bd && cd && bd !== cd) return null;           // dates must match
+        const ca = Number(c.doc_amt);
+        if (Number.isFinite(ba) && ba > 0 && Number.isFinite(ca) && ca > 0 && Math.abs(ba - ca) > 1) return null;
+        return { c, diff: Math.abs(d.length - e.length) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.diff - b.diff);
+
+    if (qual.length) {
+      const doc = qual[0].c;
+      await conn.execute(`UPDATE ${table} SET status = 'cleared' WHERE id = ? AND store_id = ?`, [doc.id, storeId]);
+      await conn.execute(
+        `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, ?, ?, ?, ?, ?)`,
+        [rosReceiptId, itemType, doc.id, doc.num, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
+      );
+      await conn.commit();
+      console.log(`Fuzzy-matched bill ${billNo} -> existing ${doc.num} (id ${doc.id}) instead of auto-creating`);
+      return { matched: true, id: doc.id };
+    }
+
+    // No near-match: auto-create inside the same locked transaction
+    let newId = null;
+    try {
+      const [ins] = await conn.execute(insertSql, insertParams);
+      newId = ins.insertId;
+    } catch (insErr) {
+      if (insErr.code !== 'ER_DUP_ENTRY') throw insErr;
+      const [existing] = await conn.execute(
+        `SELECT id FROM ${table} WHERE ${numCol} = ? AND store_id = ? LIMIT 1`,
+        [billNo, storeId]
+      );
+      if (existing.length) newId = existing[0].id;
+    }
+    if (newId) {
+      try {
+        await conn.execute(
+          `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, ?, ?, ?, ?, ?)`,
+          [rosReceiptId, itemType, newId, billNo, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
+        );
+      } catch (e) {
+        console.warn(`cleared_items insert for ${itemType} ${billNo}: ${e.message}`);
+      }
+    }
+    await conn.commit();
+    return { created: true, id: newId };
+  } catch (e) {
+    try { await conn.rollback(); } catch (_) {}
+    throw e;
+  } finally {
+    conn.release();
+  }
+};
+
 const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
   try {
     console.log(`Processing ${bills.length} bills for ROS receipt ${rosReceiptId}`);
@@ -379,37 +479,18 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
             console.log(`Recorded clearing for invoice: ${billNo}`);
           }
         } else {
-          // No matching invoice - auto-create it from the ROS bill so sales
-          // and business calculations include it (item detail unavailable).
-          let newInvoiceId = null;
-          try {
-            const [ins] = await db.execute(
-              `INSERT INTO invoices (invoice_number, invoice_date, store, customer_name, total_amount, status, file_reference, store_id, created_at)
+          // No matching invoice - fuzzy-check for a wrapped-serial near-match
+          // first, else auto-create so sales include it (no item detail).
+          const res = await fuzzyClearOrCreateBillDoc({
+            table: 'invoices', numCol: 'invoice_number', dateCol: 'invoice_date',
+            amtCol: 'total_amount', itemType: 'invoice', storeId,
+            billNo, billDate, amount, rosReceiptId,
+            insertSql: `INSERT INTO invoices (invoice_number, invoice_date, store, customer_name, total_amount, status, file_reference, store_id, created_at)
                VALUES (?, ?, ?, ?, ?, 'cleared', ?, ?, NOW())`,
-              [billNo, billDate, receivedFrom, receivedFrom, amount !== null ? amount : 0, receiptNumber, storeId]
-            );
-            newInvoiceId = ins.insertId;
-            console.log(`Auto-created invoice ${billNo} (id ${newInvoiceId}) from ROS receipt ${receiptNumber}`);
-          } catch (insErr) {
-            // Unique (store_id, invoice_number) race - fetch the existing row
-            console.warn(`Auto-create invoice ${billNo} failed: ${insErr.message}`);
-            const [existing] = await db.execute(
-              `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter} LIMIT 1`,
-              [billNo, ...storeParams]
-            );
-            if (existing.length > 0) newInvoiceId = existing[0].id;
-          }
-
-          if (newInvoiceId) {
-            try {
-              await db.execute(
-                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, 'invoice', ?, ?, ?, ?)`,
-                [rosReceiptId, newInvoiceId, billNo, amount !== null ? amount : 0, storeId]
-              );
-            } catch (e) {
-              console.warn(`cleared_items insert for auto-created invoice ${billNo}: ${e.message}`);
-            }
-          }
+            insertParams: [billNo, billDate, receivedFrom, receivedFrom, amount !== null ? amount : 0, receiptNumber, storeId],
+          });
+          if (res.created) console.log(`Auto-created invoice ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
+          else if (!res.matched) console.warn(`Auto-create invoice ${billNo} failed`);
         }
       } else if (doc_type === 'CN') {
         // Update credit note status - try multiple matching strategies
@@ -461,38 +542,20 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
             console.log(`Recorded clearing for credit note: ${billNo}`);
           }
         } else {
-          // No matching credit note - auto-create it from the ROS bill so
-          // returns/credit calculations include it (item detail unavailable).
-          let newCreditNoteId = null;
-          try {
-            const [ins] = await db.execute(
-              `INSERT INTO credit_notes
-                 (credit_note_number, date, return_date, receiver_name, receiver_gstin, reason,
-                  total_items, gross_value, net_value, file_name, original_name, items, status, store_id, created_at)
+          // No matching credit note - fuzzy-check for a wrapped-serial
+          // near-match first, else auto-create so returns include it.
+          const res = await fuzzyClearOrCreateBillDoc({
+            table: 'credit_notes', numCol: 'credit_note_number', dateCol: 'date',
+            amtCol: 'net_value', itemType: 'credit_note', storeId,
+            billNo, billDate, amount, rosReceiptId,
+            insertSql: `INSERT INTO credit_notes
+               (credit_note_number, date, return_date, receiver_name, receiver_gstin, reason,
+                total_items, gross_value, net_value, file_name, original_name, items, status, store_id, created_at)
                VALUES (?, ?, ?, ?, NULL, 'ROS RECEIPT', 0, ?, ?, ?, ?, '[]', 'cleared', ?, NOW())`,
-              [billNo, billDate, billDate, receivedFrom, amount !== null ? amount : 0, amount !== null ? amount : 0, receiptNumber, receiptNumber, storeId]
-            );
-            newCreditNoteId = ins.insertId;
-            console.log(`Auto-created credit note ${billNo} (id ${newCreditNoteId}) from ROS receipt ${receiptNumber}`);
-          } catch (insErr) {
-            console.warn(`Auto-create credit note ${billNo} failed: ${insErr.message}`);
-            const [existing] = await db.execute(
-              `SELECT id FROM credit_notes WHERE credit_note_number = ? AND DATE(date) = DATE(?)${storeFilter} LIMIT 1`,
-              [billNo, billDate, ...storeParams]
-            );
-            if (existing.length > 0) newCreditNoteId = existing[0].id;
-          }
-
-          if (newCreditNoteId) {
-            try {
-              await db.execute(
-                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount, store_id) VALUES (?, 'credit_note', ?, ?, ?, ?)`,
-                [rosReceiptId, newCreditNoteId, billNo, amount !== null ? amount : 0, storeId]
-              );
-            } catch (e) {
-              console.warn(`cleared_items insert for auto-created credit note ${billNo}: ${e.message}`);
-            }
-          }
+            insertParams: [billNo, billDate, billDate, receivedFrom, amount !== null ? amount : 0, amount !== null ? amount : 0, receiptNumber, receiptNumber, storeId],
+          });
+          if (res.created) console.log(`Auto-created credit note ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
+          else if (!res.matched) console.warn(`Auto-create credit note ${billNo} failed`);
         }
       } else {
         console.warn(`Skipping bill ${billNo}: unrecognized doc_type '${doc_type}' (expected SR or CN)`);

@@ -204,6 +204,16 @@ class RosReceiptParserV2 {
     }
     const region = rows.slice(start + 1, end);
 
+    // Wrapped serial fragments print as a row containing ONLY digits
+    // ("83", "6") - they belong to the bill on the previous row. Merge them
+    // BEFORE anchor splitting so they can't leak into a neighbouring segment.
+    for (let i = region.length - 1; i > 0; i--) {
+      if (/^\d{1,5}$/.test(region[i])) {
+        region[i - 1] = `${region[i - 1]} ${region[i]}`;
+        region.splice(i, 1);
+      }
+    }
+
     // Join region into segments split at each "SR|CN + date" anchor
     const regionText = region.join('\n');
     const entries = [];
