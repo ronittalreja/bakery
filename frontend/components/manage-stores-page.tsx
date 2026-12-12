@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ReturnsInsiderAnalysis } from "@/components/returns-insider-analysis"
 import { ArrowLeft, Plus, Edit2, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
 import { usePersistedState } from "@/hooks/use-persisted-state"
@@ -41,6 +43,7 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
   const [editingStore, setEditingStore] = useState<Store | null>(propEditingStore || null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [storeToDelete, setStoreToDelete] = useState<number | null>(null)
+  const [insiderStore, setInsiderStore] = useState<Store | null>(null)
   
   // Create form state
   const [newUsername, setNewUsername] = useState("")
@@ -393,7 +396,7 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
                     </div>
                   </div>
                   {/* Store-specific cards */}
-                  <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t">
                     <Button
                       variant="outline"
                       className="h-20 flex flex-col items-center justify-center gap-2 hover:bg-slate-50"
@@ -484,12 +487,32 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
                       <BarChart3 className="h-5 w-5 text-orange-600" />
                       <span className="text-sm font-medium">Add Sales</span>
                     </Button>
+                    <Button
+                      variant="outline"
+                      className="h-20 flex flex-col items-center justify-center gap-2 hover:bg-slate-50"
+                      onClick={() => setInsiderStore(store)}
+                    >
+                      <BarChart3 className="h-5 w-5 text-cyan-600" />
+                      <span className="text-sm font-medium">Insider</span>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
             ))
           )}
         </div>
+
+        {/* Insider Analysis Dialog (super admin, per store) */}
+        <Dialog open={!!insiderStore} onOpenChange={(open) => { if (!open) setInsiderStore(null) }}>
+          <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>
+                Insider — {insiderStore?.store_name} (Store ID: {insiderStore?.id})
+              </DialogTitle>
+            </DialogHeader>
+            {insiderStore && <ReturnsInsiderAnalysis storeId={insiderStore.id} />}
+          </DialogContent>
+        </Dialog>
 
         {/* Delete Confirmation Dialog */}
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

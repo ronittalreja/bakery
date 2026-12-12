@@ -1078,6 +1078,7 @@ const getSalesByDate = async (req, res) => {
       if (!entry.matched) {
         // This credit note item was not matched against any invoice on its original date
         const productInfo = productMap.get(entry.key) || productByCode.get(entry.key);
+        if (productInfo?.category === 'packing_material') return;
         const productMrp = productInfo ? productInfo.mrp : null;
         const mrp = computeMrp(entry.rate || 0, productMrp);
         const mrpValue = mrp * entry.quantity;
@@ -1211,13 +1212,23 @@ const getSalesByRange = async (req, res) => {
 
     // Create a map of product name to product info (for category and MRP)
     const productMap = new Map();
+    const productByCode = new Map();
     products.forEach(p => {
       productMap.set(p.name, {
         category: p.category,
         mrp: p.sale_price,
         item_code: p.item_code
       });
+      if (p.item_code) {
+        productByCode.set(p.item_code, {
+          category: p.category,
+          mrp: p.sale_price,
+          item_code: p.item_code,
+          name: p.name
+        });
+      }
     });
+    const isPackingMaterial = (product) => product?.category === 'packing_material';
 
     if (invoices.length === 0 && creditNotes.length === 0) {
       return res.json({ 
@@ -1233,6 +1244,7 @@ const getSalesByRange = async (req, res) => {
 
     // Process invoices
     const salesMap = new Map();
+    const rangeItemStats = new Map();
     
     for (const invoice of invoices) {
       const invoiceId = invoice.id;
@@ -1248,8 +1260,26 @@ const getSalesByRange = async (req, res) => {
       );
       
       for (const item of items) {
-        const product = productMap.get(item.item_code);
+        const product = productByCode.get(item.item_code) || productMap.get(item.item_name);
+        if (isPackingMaterial(product)) continue;
         const productName = item.item_name;
+
+        // Aggregate for range most-sold items
+        const statKey = `${item.item_code || ''}|${productName}`;
+        if (!rangeItemStats.has(statKey)) {
+          rangeItemStats.set(statKey, {
+            productName,
+            itemCode: item.item_code || product?.item_code || '',
+            totalQuantity: 0,
+            totalRevenue: 0,
+            invoiceIds: new Set(),
+            category: product?.category || null
+          });
+        }
+        const stat = rangeItemStats.get(statKey);
+        stat.totalQuantity += Number(item.qty) || 0;
+        stat.totalRevenue += Number(item.total) || 0;
+        stat.invoiceIds.add(invoiceId);
         
         if (!salesMap.has(invoiceId)) {
           salesMap.set(invoiceId, {
@@ -1269,7 +1299,11 @@ const getSalesByRange = async (req, res) => {
           total: item.total,
           name: productName,
           item_code: item.item_code,
-          hsn_code: product?.hsn_code || ''
+          quantity: item.qty,
+          unit_price: item.rate,
+          total_price: item.total,
+          hsn_code: product?.hsn_code || '',
+          category: product?.category || null
         });
       }
     }
@@ -1282,7 +1316,8 @@ const getSalesByRange = async (req, res) => {
       const items = typeof creditNote.items === 'string' ? JSON.parse(creditNote.items || '[]') : (creditNote.items || []);
       
       for (const item of items) {
-        const product = productMap.get(item.description);
+        const product = productMap.get(item.description) || productByCode.get(item.itemCode || item.item_code);
+        if (isPackingMaterial(product)) continue;
         
         if (!salesMap.has(creditNoteId)) {
           salesMap.set(creditNoteId, {
@@ -1304,20 +1339,34 @@ const getSalesByRange = async (req, res) => {
           name: item.description,
           item_type: 'return',
           item_code: product?.item_code || '',
-          hsn_code: product?.hsn_code || ''
+          hsn_code: product?.hsn_code || '',
+          category: product?.category || null
         });
       }
     }
 
     const salesData = Array.from(salesMap.values());
-    const totalQuantity = salesData.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0);
+    const totalQuantity = salesData.reduce((sum, s) => sum + s.items.reduce((is, i) => is + (i.quantity || i.qty || 0), 0), 0);
     const totalValue = salesData.reduce((sum, s) => sum + s.total_amount, 0);
+
+    const mostSoldItems = Array.from(rangeItemStats.values())
+      .map(s => ({
+        productName: s.productName,
+        itemCode: s.itemCode,
+        totalQuantity: s.totalQuantity,
+        totalRevenue: s.totalRevenue,
+        transactionCount: s.invoiceIds.size,
+        category: s.category
+      }))
+      .sort((a, b) => b.totalQuantity - a.totalQuantity)
+      .slice(0, 10);
 
     console.log(`[getSalesByRange] Returning ${salesData.length} sales records, totalQuantity: ${totalQuantity}, totalValue: ${totalValue}`);
 
     return res.json({ 
       success: true, 
       data: salesData,
+      mostSoldItems,
       summary: {
         totalQuantity,
         totalValue,
@@ -1374,12 +1423,25 @@ const getSalesSummaryAccurateByRange = async (req, res) => {
       [startDate, endDate, storeId]
     );
 
+    // Exclude packing_material products from the total
+    const [packingRows] = await db.execute(
+      `SELECT COALESCE(SUM(si.total_price), 0) as packingTotal
+       FROM sale_items si
+       JOIN sales s ON s.id = si.sale_id
+       JOIN products p ON p.id = si.item_id
+       WHERE s.sale_date BETWEEN ? AND ? AND s.store_id = ?
+         AND si.item_type = 'product' AND p.category = 'packing_material'`,
+      [startDate, endDate, storeId]
+    );
+
+    const totalSales = Number(rows[0].totalSales) - Number(packingRows[0].packingTotal);
+
     return res.json({ 
       success: true, 
       data: {
         current: {
           totalTransactions: rows[0].totalTransactions,
-          totalSales: Number(rows[0].totalSales)
+          totalSales
         }
       }
     });
@@ -1875,58 +1937,200 @@ const getMonthlySalesAnalytics = async (req, res) => {
         const currentTotalTransactions = filteredSales.length;
         const currentTotalSales = filteredSales.reduce((sum, s) => sum + s.total_amount, 0);
         const currentTotalItems = filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0);
-        
+
+        const itemStats = new Map();
+        filteredSales.forEach(sale => {
+          (sale.items || []).forEach(item => {
+            const key = item.name || item.item_code || 'Unknown';
+            if (!itemStats.has(key)) {
+              itemStats.set(key, {
+                productName: item.name || key,
+                itemCode: item.item_code || 'DEMO',
+                totalQuantity: 0,
+                totalRevenue: 0,
+                transactionCount: 0,
+                category: null
+              });
+            }
+            const stat = itemStats.get(key);
+            stat.totalQuantity += item.quantity || 0;
+            stat.totalRevenue += item.total_price || 0;
+            stat.transactionCount += 1;
+          });
+        });
+        const mostSoldItems = Array.from(itemStats.values())
+          .sort((a, b) => b.totalQuantity - a.totalQuantity)
+          .slice(0, 10);
+
         return res.json({
           success: true,
           data: {
-            currentMonth: {
+            current: {
+              month: `${year}-all`,
               totalTransactions: currentTotalTransactions,
               totalSales: currentTotalSales,
               totalItems: currentTotalItems
             },
-            lastMonth: {
-              totalTransactions: Math.floor(currentTotalTransactions * 0.9),
-              totalSales: Math.floor(currentTotalSales * 0.85),
-              totalItems: Math.floor(currentTotalItems * 0.9)
-            },
-            previousYear: {
+            previous: {
+              month: `${parseInt(year) - 1}-all`,
               totalTransactions: Math.floor(currentTotalTransactions * 0.8),
               totalSales: Math.floor(currentTotalSales * 0.75),
               totalItems: Math.floor(currentTotalItems * 0.8)
-            }
+            },
+            lastMonth: {
+              month: '',
+              totalTransactions: 0,
+              totalSales: 0,
+              totalItems: 0
+            },
+            growth: {
+              revenue: currentTotalSales > 0 ? 25 : 0,
+              transactions: currentTotalTransactions > 0 ? 25 : 0,
+              items: currentTotalItems > 0 ? 25 : 0
+            },
+            lastMonthGrowth: {
+              revenue: 0,
+              transactions: 0,
+              items: 0
+            },
+            mostSoldItems
           }
         });
       }
 
-      // Fetch analytics for full year - filter by store_id
-      const [currentYearData] = await db.execute(
-        `SELECT COUNT(*) as total, COALESCE(SUM(total_amount), 0) as totalSales FROM invoices WHERE YEAR(invoice_date) = ? AND store_id = ?`,
-        [year, storeId]
-      );
-      
-      const [lastYearData] = await db.execute(
-        `SELECT COUNT(*) as total, COALESCE(SUM(total_amount), 0) as totalSales FROM invoices WHERE YEAR(invoice_date) = ? AND store_id = ?`,
-        [parseInt(year) - 1, storeId]
-      );
+      // Full-year analytics — same MRP-based net sales as the monthly path
+      const roundUpToNearest5All = (value) => {
+        const remainder = value % 5;
+        return remainder === 0 ? value : value + (5 - remainder);
+      };
+      const computeMrpAll = (invoicePrice) => roundUpToNearest5All(Math.ceil(invoicePrice * 1.33));
+
+      const [yearInvoiceItems] = await db.execute(`
+        SELECT ii.qty, ii.rate
+        FROM invoices i
+        JOIN invoice_items ii ON i.id = ii.invoice_id
+        WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+          AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
+      `, [year, storeId]);
+
+      const [prevYearInvoiceItems] = await db.execute(`
+        SELECT ii.qty, ii.rate
+        FROM invoices i
+        JOIN invoice_items ii ON i.id = ii.invoice_id
+        WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+          AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
+      `, [parseInt(year) - 1, storeId]);
+
+      const [yearCreditNotes] = await db.execute(`
+        SELECT COALESCE(SUM(gross_value), 0) as totalCreditNotes
+        FROM credit_notes
+        WHERE YEAR(date) = ? AND store_id = ?
+      `, [year, storeId]);
+
+      const [prevYearCreditNotes] = await db.execute(`
+        SELECT COALESCE(SUM(gross_value), 0) as totalCreditNotes
+        FROM credit_notes
+        WHERE YEAR(date) = ? AND store_id = ?
+      `, [parseInt(year) - 1, storeId]);
+
+      const [yearTransCount] = await db.execute(`
+        SELECT COUNT(DISTINCT i.id) as totalTransactions
+        FROM invoices i
+        WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+      `, [year, storeId]);
+
+      const [prevYearTransCount] = await db.execute(`
+        SELECT COUNT(DISTINCT i.id) as totalTransactions
+        FROM invoices i
+        WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+      `, [parseInt(year) - 1, storeId]);
+
+      const [mostSoldYearItems] = await db.execute(`
+        SELECT 
+          ii.item_name as productName,
+          ii.item_code,
+          SUM(ii.qty) as totalQuantity,
+          SUM(ii.total) as totalRevenue,
+          COUNT(DISTINCT i.id) as transactionCount,
+          MAX(p.category) as category
+        FROM invoices i
+        JOIN invoice_items ii ON i.id = ii.invoice_id
+        LEFT JOIN products p ON p.item_code = ii.item_code
+        WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+          AND (p.category IS NULL OR p.category <> 'packing_material')
+        GROUP BY ii.item_name, ii.item_code
+        ORDER BY totalQuantity DESC
+        LIMIT 10
+      `, [year, storeId]);
+
+      let yearMRPTotal = 0;
+      let yearTotalItems = 0;
+      yearInvoiceItems.forEach(item => {
+        yearMRPTotal += computeMrpAll(item.rate) * item.qty;
+        yearTotalItems += item.qty;
+      });
+      const yearNetSales = yearMRPTotal - Number(yearCreditNotes[0].totalCreditNotes);
+
+      let prevYearMRPTotal = 0;
+      let prevYearTotalItems = 0;
+      prevYearInvoiceItems.forEach(item => {
+        prevYearMRPTotal += computeMrpAll(item.rate) * item.qty;
+        prevYearTotalItems += item.qty;
+      });
+      const prevYearNetSales = prevYearMRPTotal - Number(prevYearCreditNotes[0].totalCreditNotes);
+
+      const yearTransactions = Number(yearTransCount[0].totalTransactions);
+      const prevYearTransactions = Number(prevYearTransCount[0].totalTransactions);
+
+      const revenueGrowthAll = prevYearNetSales > 0
+        ? ((yearNetSales - prevYearNetSales) / prevYearNetSales) * 100
+        : yearNetSales > 0 ? 100 : 0;
+      const transactionGrowthAll = prevYearTransactions > 0
+        ? ((yearTransactions - prevYearTransactions) / prevYearTransactions) * 100
+        : yearTransactions > 0 ? 100 : 0;
+      const itemsGrowthAll = prevYearTotalItems > 0
+        ? ((yearTotalItems - prevYearTotalItems) / prevYearTotalItems) * 100
+        : yearTotalItems > 0 ? 100 : 0;
 
       return res.json({
         success: true,
         data: {
-          currentMonth: {
-            totalTransactions: currentYearData[0].total,
-            totalSales: currentYearData[0].totalSales,
-            totalItems: 0 // Would need to calculate from items
+          current: {
+            month: `${year}-all`,
+            totalTransactions: yearTransactions,
+            totalSales: yearNetSales,
+            totalItems: yearTotalItems
+          },
+          previous: {
+            month: `${parseInt(year) - 1}-all`,
+            totalTransactions: prevYearTransactions,
+            totalSales: prevYearNetSales,
+            totalItems: prevYearTotalItems
           },
           lastMonth: {
+            month: '',
             totalTransactions: 0,
             totalSales: 0,
             totalItems: 0
           },
-          previousYear: {
-            totalTransactions: lastYearData[0].total,
-            totalSales: lastYearData[0].totalSales,
-            totalItems: 0
-          }
+          growth: {
+            revenue: Math.round(revenueGrowthAll * 100) / 100,
+            transactions: Math.round(transactionGrowthAll * 100) / 100,
+            items: Math.round(itemsGrowthAll * 100) / 100
+          },
+          lastMonthGrowth: {
+            revenue: 0,
+            transactions: 0,
+            items: 0
+          },
+          mostSoldItems: mostSoldYearItems.map(item => ({
+            productName: item.productName,
+            itemCode: item.item_code,
+            totalQuantity: Number(item.totalQuantity),
+            totalRevenue: Number(item.totalRevenue),
+            transactionCount: Number(item.transactionCount),
+            category: item.category || null
+          }))
         }
       });
     }
@@ -2074,6 +2278,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE_FORMAT(i.invoice_date, '%Y-%m') = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [month, storeId]);
 
     // Calculate MRP from invoice rates (rate * 1.33 rounded to nearest 5)
@@ -2131,6 +2336,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE_FORMAT(i.invoice_date, '%Y-%m') = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [previousYearMonth, storeId]);
 
     let previousMRPTotal = 0;
@@ -2177,6 +2383,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE_FORMAT(i.invoice_date, '%Y-%m') = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [lastMonthStr2, storeId]);
 
     let lastMonthMRPTotal = 0;
@@ -2213,6 +2420,44 @@ const getMonthlySalesAnalytics = async (req, res) => {
 
     // Calculate net sales for last month (MRP total - credit notes)
     const lastMonthNetSales = lastMonthMRPTotal - Number(lastMonthCreditNotes[0].totalCreditNotes);
+
+    // Previous month MTD — same number of days as the selected period
+    // (current month -> days 1..today; past month -> full month vs full prev month)
+    const [todayY, todayM, todayD] = istToday().split('-').map(Number);
+    const isCurrentMonthView = month === `${todayY}-${String(todayM).padStart(2, '0')}`;
+    const daysInSelectedMonth = new Date(parseInt(currentYear), parseInt(monthNum), 0).getDate();
+    const periodDays = isCurrentMonthView ? Math.min(todayD, daysInSelectedMonth) : daysInSelectedMonth;
+    const prevMonthDays = new Date(parseInt(lastMonthYear2), parseInt(lastMonthNum2), 0).getDate();
+    const prevMtdEndDay = Math.min(periodDays, prevMonthDays);
+    const prevMtdMonthStr = `${lastMonthYear2}-${lastMonthNum2.toString().padStart(2, '0')}`;
+    const prevMtdStart = `${prevMtdMonthStr}-01`;
+    const prevMtdEnd = `${prevMtdMonthStr}-${String(prevMtdEndDay).padStart(2, '0')}`;
+
+    const [prevMtdInvoiceItems] = await db.execute(`
+      SELECT 
+        ii.qty,
+        ii.rate,
+        ii.total
+      FROM invoices i
+      JOIN invoice_items ii ON i.id = ii.invoice_id
+      WHERE DATE_FORMAT(i.invoice_date, '%Y-%m') = ? AND i.store_id = ?
+        AND DATE(i.invoice_date) BETWEEN ? AND ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
+    `, [lastMonthStr2, storeId, prevMtdStart, prevMtdEnd]);
+
+    const [prevMtdCreditNotes] = await db.execute(`
+      SELECT 
+        COALESCE(SUM(gross_value), 0) as totalCreditNotes
+      FROM credit_notes
+      WHERE DATE_FORMAT(date, '%Y-%m') = ? AND store_id = ?
+        AND DATE(date) BETWEEN ? AND ?
+    `, [lastMonthStr2, storeId, prevMtdStart, prevMtdEnd]);
+
+    let prevMtdMRPTotal = 0;
+    prevMtdInvoiceItems.forEach(item => {
+      prevMtdMRPTotal += computeMrp(item.rate) * item.qty;
+    });
+    const prevMonthMtdNetSales = prevMtdMRPTotal - Number(prevMtdCreditNotes[0].totalCreditNotes);
     
     // Debug: Check what months have data
     const [availableMonths] = await db.execute(`
@@ -2229,10 +2474,13 @@ const getMonthlySalesAnalytics = async (req, res) => {
         ii.item_code,
         SUM(ii.qty) as totalQuantity,
         SUM(ii.total) as totalRevenue,
-        COUNT(DISTINCT i.id) as transactionCount
+        COUNT(DISTINCT i.id) as transactionCount,
+        MAX(p.category) as category
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
+      LEFT JOIN products p ON p.item_code = ii.item_code
       WHERE DATE_FORMAT(i.invoice_date, '%Y-%m') = ? AND i.store_id = ?
+        AND (p.category IS NULL OR p.category <> 'packing_material')
       GROUP BY ii.item_name, ii.item_code
       ORDER BY totalQuantity DESC
       LIMIT 10
@@ -2284,6 +2532,12 @@ const getMonthlySalesAnalytics = async (req, res) => {
           totalSales: lastMonthNetSales,
           totalItems: lastMonthTotalItems
         },
+        lastMonthMtd: {
+          month: prevMtdMonthStr,
+          endDate: prevMtdEnd,
+          periodDays: periodDays,
+          totalSales: prevMonthMtdNetSales
+        },
         growth: {
           revenue: Math.round(revenueGrowth * 100) / 100,
           transactions: Math.round(transactionGrowth * 100) / 100,
@@ -2299,7 +2553,8 @@ const getMonthlySalesAnalytics = async (req, res) => {
           itemCode: item.item_code,
           totalQuantity: Number(item.totalQuantity),
           totalRevenue: Number(item.totalRevenue),
-          transactionCount: Number(item.transactionCount)
+          transactionCount: Number(item.transactionCount),
+          category: item.category || null
         }))
       }
     });
@@ -2356,6 +2611,7 @@ const getSalesAnalytics = async (req, res) => {
       SELECT 
         si.name as productName,
         p.item_code,
+        p.category,
         SUM(si.quantity) as totalQuantity,
         SUM(si.total_price) as totalRevenue,
         COUNT(DISTINCT s.id) as transactionCount
@@ -2363,7 +2619,8 @@ const getSalesAnalytics = async (req, res) => {
       JOIN sale_items si ON s.id = si.sale_id
       LEFT JOIN products p ON si.item_id = p.id AND si.item_type = 'product'
       WHERE DATE_FORMAT(s.sale_date, '%Y-%m') = ? AND s.store_id = ?
-      GROUP BY si.name, p.item_code
+        AND (p.category IS NULL OR p.category <> 'packing_material')
+      GROUP BY si.name, p.item_code, p.category
       ORDER BY totalQuantity DESC
       LIMIT 10
     `, [currentMonth, storeId]);
@@ -2409,7 +2666,8 @@ const getSalesAnalytics = async (req, res) => {
           itemCode: item.item_code,
           totalQuantity: Number(item.totalQuantity),
           totalRevenue: Number(item.totalRevenue),
-          transactionCount: Number(item.transactionCount)
+          transactionCount: Number(item.transactionCount),
+          category: item.category || null
         }))
       }
     });
@@ -2462,6 +2720,7 @@ const getYTDMTDComparison = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND YEAR(i.invoice_date) = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [ytdStartDate, ytdEndDate, currentYear, storeId]);
 
     // Calculate MRP from invoice rates (rate * 1.33 rounded to nearest 5)
@@ -2513,6 +2772,7 @@ const getYTDMTDComparison = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND YEAR(i.invoice_date) = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [mtdStartDate, mtdEndDate, currentYear, storeId]);
 
     let mtdMRPTotal = 0;
@@ -2553,6 +2813,7 @@ const getYTDMTDComparison = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND YEAR(i.invoice_date) = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [prevYtdStartDate, prevYtdEndDate, previousYear, storeId]);
 
     let prevYtdMRPTotal = 0;
@@ -2593,6 +2854,7 @@ const getYTDMTDComparison = async (req, res) => {
       FROM invoices i
       JOIN invoice_items ii ON i.id = ii.invoice_id
       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND YEAR(i.invoice_date) = ? AND i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
     `, [prevMtdStartDate, prevMtdEndDate, previousYear, storeId]);
 
     let prevMtdMRPTotal = 0;
@@ -2706,6 +2968,105 @@ const getYTDMTDComparison = async (req, res) => {
   }
 };
 
+// Get YTD/MTD net sales for the current year and previous 3 years (same-period comparison)
+const getSalesYearComparison = async (req, res) => {
+  try {
+    const { year } = req.params;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'User store_id not found' });
+    }
+
+    const currentYear = year ? parseInt(year) : parseInt(istToday().slice(0, 4));
+    if (!/^\d{4}$/.test(String(currentYear))) {
+      return res.status(400).json({ success: false, error: 'Invalid year format' });
+    }
+
+    const [istY, istM, istD] = istToday().split('-').map(Number);
+    const mm = String(istM).padStart(2, '0');
+    const dd = String(istD).padStart(2, '0');
+
+    // Same-period end date for each year (clamps Feb 29 -> Feb 28 on non-leap years)
+    const periodEndFor = (y) => {
+      const candidate = `${y}-${mm}-${dd}`;
+      const dt = new Date(`${candidate}T00:00:00Z`);
+      if (dt.toISOString().slice(0, 10) !== candidate) {
+        const lastDay = new Date(Date.UTC(y, istM, 0)).getUTCDate();
+        return `${y}-${mm}-${String(lastDay).padStart(2, '0')}`;
+      }
+      return candidate;
+    };
+
+    const years = [currentYear, currentYear - 1, currentYear - 2, currentYear - 3];
+    const minYear = years[years.length - 1];
+
+    const roundUpToNearest5 = (value) => {
+      const remainder = value % 5;
+      return remainder === 0 ? value : value + (5 - remainder);
+    };
+    const computeMrp = (invoicePrice) => roundUpToNearest5(Math.ceil(invoicePrice * 1.33));
+
+    const [items] = await db.execute(`
+      SELECT YEAR(DATE(i.invoice_date)) AS y, DATE_FORMAT(i.invoice_date, '%Y-%m-%d') AS d, ii.qty, ii.rate
+      FROM invoices i
+      JOIN invoice_items ii ON i.id = ii.invoice_id
+      WHERE i.store_id = ?
+        AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)
+        AND DATE(i.invoice_date) >= ? AND DATE(i.invoice_date) <= ?
+    `, [storeId, `${minYear}-01-01`, `${currentYear}-${mm}-${dd}`]);
+
+    const [creditNotes] = await db.execute(`
+      SELECT YEAR(DATE(date)) AS y, DATE_FORMAT(date, '%Y-%m-%d') AS d, gross_value
+      FROM credit_notes
+      WHERE store_id = ? AND DATE(date) >= ? AND DATE(date) <= ?
+    `, [storeId, `${minYear}-01-01`, `${currentYear}-12-31`]);
+
+    const result = years.map(y => {
+      const end = periodEndFor(y);
+      const mtdStart = `${y}-${mm}-01`;
+      let ytdMrp = 0;
+      let mtdMrp = 0;
+      for (const it of items) {
+        if (Number(it.y) !== y) continue;
+        const d = String(it.d).slice(0, 10);
+        if (d > end) continue;
+        const mrpTotal = computeMrp(Number(it.rate)) * Number(it.qty);
+        ytdMrp += mrpTotal;
+        if (d >= mtdStart) mtdMrp += mrpTotal;
+      }
+      let ytdCn = 0;
+      let mtdCn = 0;
+      for (const cn of creditNotes) {
+        if (Number(cn.y) !== y) continue;
+        const d = String(cn.d).slice(0, 10);
+        if (d > end) continue;
+        const v = Number(cn.gross_value) || 0;
+        ytdCn += v;
+        if (d >= mtdStart) mtdCn += v;
+      }
+      return {
+        year: y,
+        ytd: Math.round((ytdMrp - ytdCn) * 100) / 100,
+        mtd: Math.round((mtdMrp - mtdCn) * 100) / 100
+      };
+    });
+
+    res.json({
+      success: true,
+      data: {
+        currentYear,
+        periodEnd: `${mm}-${dd}`,
+        years: result
+      }
+    });
+
+  } catch (error) {
+    console.error('Error fetching sales year comparison:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 // Routes
 router.post('/', recordSale);
 router.get('/summary/:date', getSalesSummary);
@@ -2734,4 +3095,4 @@ router.get('/summary-accurate/:month', async (req, res) => {
 });
 router.get('/:date', getSalesByDate);
 
-module.exports = { router, recordSale, getSalesSummary, getSalesByDate, getSalesAnalytics, getMonthlySales, getMonthlySalesAnalytics, getYTDMTDComparison, getSalesByRange, getSalesSummaryAccurateByRange };
+module.exports = { router, recordSale, getSalesSummary, getSalesByDate, getSalesAnalytics, getMonthlySales, getMonthlySalesAnalytics, getYTDMTDComparison, getSalesYearComparison, getSalesByRange, getSalesSummaryAccurateByRange };

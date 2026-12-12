@@ -1,9 +1,9 @@
 "use client";
 
 // File: components/returns-summary-page.tsx
-import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
+import { istMonth, localDateStr } from "@/lib/businessDates";
 
-  import { useState, useEffect, useCallback } from "react";
+  import { useState, useEffect } from "react";
   import { Button } from "@/components/ui/button";
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
   import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,10 +11,8 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
   import { Alert, AlertDescription } from "@/components/ui/alert";
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-  import { FileText, Calendar, TrendingDown, ArrowLeft, BarChart3, TrendingUp, Activity, AlertTriangle, DollarSign } from "lucide-react";
+  import { FileText, Calendar, TrendingDown, BarChart3, DollarSign } from "lucide-react";
   import { useDateContext } from "@/hooks/use-date-context";
-  import { usePersistedState } from "@/hooks/use-persisted-state";
-  import { formatDisplayDate, formatDate } from "@/lib/dateUtils";
   import { DateRangePicker } from "./date-range-picker";
   import { DateRange } from "react-day-picker";
 
@@ -48,8 +46,6 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
     };
 
     const { selectedDate } = useDateContext();
-    // Main tab state - persisted
-    const [mainTab, setMainTab] = usePersistedState<'summary' | 'insider'>('returns_main_tab', 'summary');
     
     // Summary tab states (existing)
     const [returns, setReturns] = useState<ReturnItem[]>([]);
@@ -66,13 +62,6 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
     // Date range state
     const [useDateRange, setUseDateRange] = useState(false);
     const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
-
-    // Insider tab states
-    const [insiderDate, setInsiderDate] = useState(istToday());
-    const [grmAvailableItems, setGrmAvailableItems] = useState<any[]>([]);
-    const [grmProcessedItems, setGrmProcessedItems] = useState<any[]>([]);
-    const [insiderLoading, setInsiderLoading] = useState(false);
-    const [insiderError, setInsiderError] = useState("");
 
     const getAvailableYears = () => {
       const currentYear = new Date().getFullYear();
@@ -121,28 +110,45 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
           throw new Error("No authentication token found");
         }
         
-        // Fetch credit notes for the month instead of returns
-        const creditNotesResponse = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/credit-notes?month=${month}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-          }
-        );
+        // Fetch credit notes for the month instead of returns, plus products for category lookup
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        const authHeaders = {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        };
+        const [creditNotesResponse, productsResponse] = await Promise.all([
+          fetch(`${apiUrl}/api/credit-notes?month=${month}`, { headers: authHeaders }),
+          fetch(`${apiUrl}/api/products`, { headers: authHeaders }),
+        ]);
 
         if (!creditNotesResponse.ok) {
           throw new Error("Failed to fetch credit notes");
         }
 
         const creditNotesData = await creditNotesResponse.json();
+        const productsData = await productsResponse.json().catch(() => ({ products: [] }));
         
         if (!creditNotesData.success) {
           throw new Error(creditNotesData.error || "Failed to fetch credit notes");
         }
 
         const creditNotes = creditNotesData.creditNotes || [];
+        const products = productsData.products || [];
+
+        // Build product lookup by item_code and name for category resolution
+        const categoryByCode = new Map<string, string>();
+        const categoryByName = new Map<string, string>();
+        products.forEach((p: any) => {
+          if (p.category) {
+            if (p.item_code) categoryByCode.set(String(p.item_code), p.category);
+            if (p.name) categoryByName.set(String(p.name).toLowerCase(), p.category);
+          }
+        });
+        const resolveCategory = (itemCode?: string, name?: string) => {
+          if (itemCode && categoryByCode.has(String(itemCode))) return categoryByCode.get(String(itemCode));
+          if (name && categoryByName.has(String(name).toLowerCase())) return categoryByName.get(String(name).toLowerCase());
+          return '';
+        };
         
         let allReturns: any[] = [];
         let monthlySummary = {
@@ -158,6 +164,9 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
           const isDamaged = reason.toLowerCase().includes('damaged');
           
           items.forEach((item: any) => {
+            const itemName = item.itemName || item.description || 'Unknown';
+            const itemCategory = resolveCategory(item.itemCode || item.item_code, itemName);
+            if (itemCategory === 'packing_material') return;
             const quantity = item.quantity || 0;
             const total = item.total || 0;
             const rtd = item.rtd || 0;
@@ -166,12 +175,12 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
             const returnItem = {
               id: `${cn.id}-${item.itemCode}`,
               date: cn.returnDate || cn.date,
-              productName: item.itemName || item.description || 'Unknown',
+              productName: itemName,
               quantity: quantity,
               reason: isExpired ? 'GRM Return' : (isDamaged ? 'GVN Damage' : 'Other'),
               loss: loss,
               itemCode: item.itemCode,
-              category: '',
+              category: itemCategory,
               imageUrl: '',
               invoiceReference: cn.creditNoteNumber,
               invoiceDate: cn.date
@@ -220,137 +229,20 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
       }
     };
 
-    const fetchInsiderAnalysis = useCallback(async () => {
-      setInsiderLoading(true);
-      setInsiderError("");
-      
-      try {
-        const token = localStorage.getItem("token") || sessionStorage.getItem("authToken");
-        if (!token) {
-          throw new Error("No authentication token found");
-        }
-
-        // Fetch all items that expire on this date (available items)
-        const availableResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/items-by-expiry/${insiderDate}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        // Fetch processed GRM items that had expiry date = insiderDate (regardless of when processed)
-        const processedResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/returns/processed-by-expiry/${insiderDate}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        if (!availableResponse.ok || !processedResponse.ok) {
-          throw new Error(`Failed to fetch data: Available: ${availableResponse.status}, Processed: ${processedResponse.status}`);
-        }
-
-        const availableData = await availableResponse.json();
-        const processedData = await processedResponse.json();
-
-        // Process both available and processed items together
-        let availableGrouped: any[] = [];
-        let processedGrouped: any[] = [];
-
-        // Process available items (items that expire on this date)
-        if (availableData.success) {
-          const availableItems = availableData.items || [];
-          
-          // Group available items by product name and sum quantities
-          availableGrouped = Object.values(
-            availableItems.reduce((acc: any, item: any) => {
-              const key = item.productName;
-              
-              if (acc[key]) {
-                // Item already exists, add quantities
-                acc[key].availableQuantity += item.availableQuantity;
-                acc[key].batchQuantity += item.batchQuantity;
-              } else {
-                // New item
-                acc[key] = { ...item };
-              }
-              
-              return acc;
-            }, {})
-          );
-        }
-
-        // Process processed items (items that were actually processed)
-        if (processedData.success) {
-          const processedItems = processedData.grm || [];
-          
-          // Group processed items by product name and sum quantities to remove duplicates
-          processedGrouped = Object.values(
-            processedItems.reduce((acc: any, item: any) => {
-              const key = item.productName;
-              
-              if (acc[key]) {
-                // Item already exists, add quantities and loss amounts
-                acc[key].quantity += item.quantity;
-                acc[key].lossAmount += item.lossAmount;
-              } else {
-                // New item
-                acc[key] = { ...item };
-              }
-              
-              return acc;
-            }, {})
-          );
-        }
-
-        // Calculate remaining quantity to process for each processed item
-        const processedWithRemaining = processedGrouped.map((processedItem: any) => {
-          // Find matching available item
-          const availableItem = availableGrouped.find((avail: any) => avail.productName === processedItem.productName);
-          const availableQty = availableItem ? availableItem.availableQuantity : 0;
-          const processedQty = processedItem.quantity;
-          const remainingQty = Math.max(0, availableQty - processedQty);
-          
-          return {
-            ...processedItem,
-            remainingQuantity: remainingQty
-          };
-        });
-        
-        // Set the state
-        setGrmAvailableItems(availableGrouped);
-        setGrmProcessedItems(processedWithRemaining);
-
-      } catch (err: any) {
-        setInsiderError(err.message || "Failed to load insider analysis");
-        setGrmAvailableItems([]);
-        setGrmProcessedItems([]);
-      } finally {
-        setInsiderLoading(false);
-      }
-    }, [insiderDate]);
 
     // Initialize with current month, then drive via selectedYear and selectedMonthOnly
     useEffect(() => {
-      if (mainTab === 'summary') {
-        let monthStr;
-        if (useDateRange && dateRange?.from) {
-          const startDateStr = localDateStr(dateRange.from);
-          monthStr = startDateStr.slice(0, 7);
-        } else {
-          const monthParam = selectedMonthOnly === 0 ? 'all' : selectedMonthOnly.toString().padStart(2, '0');
-          monthStr = selectedMonthOnly === 0 ? `${selectedYear}-all` : `${selectedYear}-${monthParam}`;
-        }
-        setCustomMonth(monthStr);
-        fetchReturns(monthStr);
+      let monthStr;
+      if (useDateRange && dateRange?.from) {
+        const startDateStr = localDateStr(dateRange.from);
+        monthStr = startDateStr.slice(0, 7);
+      } else {
+        const monthParam = selectedMonthOnly === 0 ? 'all' : selectedMonthOnly.toString().padStart(2, '0');
+        monthStr = selectedMonthOnly === 0 ? `${selectedYear}-all` : `${selectedYear}-${monthParam}`;
       }
-    }, [selectedYear, selectedMonthOnly, mainTab, useDateRange, dateRange]);
-    // Auto-trigger insider analysis when date changes
-    useEffect(() => {
-      if (mainTab === 'insider') {
-        fetchInsiderAnalysis();
-      }
-    }, [insiderDate, mainTab, fetchInsiderAnalysis]);
+      setCustomMonth(monthStr);
+      fetchReturns(monthStr);
+    }, [selectedYear, selectedMonthOnly, useDateRange, dateRange]);
 
     // Reset month to current when leaving Returns Summary page
     useEffect(() => {
@@ -365,6 +257,11 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
     const totalReturns = returns.reduce((sum, item) => sum + item.quantity, 0);
 
     // Calculate outliers and analytics
+    const formatCategory = (category?: string) => {
+      if (!category) return '';
+      return category.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    };
+
     const getOutliers = () => {
       const grmReturns = returns.filter(item => item.reason === 'GRM Return');
       return grmReturns
@@ -389,214 +286,6 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
         totalItems: totalCount
       };
     };
-
-    const getProcessingEfficiency = () => {
-      const availableCount = grmAvailableItems.length;
-      const processedCount = grmProcessedItems.length;
-      if (availableCount === 0) return 0;
-      return Math.round((processedCount / availableCount) * 100);
-    };
-
-    const getQuantityEfficiency = () => {
-      const availableQty = grmAvailableItems.reduce((sum: number, item: any) => sum + (item.availableQuantity || 0), 0);
-      const processedQty = grmProcessedItems.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
-      if (availableQty === 0) return 0;
-      return Math.round((processedQty / availableQty) * 100);
-    };
-
-    const renderInsiderTab = () => (
-      <div className="space-y-4 sm:space-y-6">
-        {/* Date Selector */}
-        <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
-          <div className="p-4 sm:p-6 border-b border-slate-200">
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              Expiry Date Analysis
-            </h2>
-            <p className="text-slate-600 mt-1 text-sm">Select an expiry date to compare available vs processed items</p>
-          </div>
-          <div className="p-4 sm:p-6">
-            <Input
-              type="date"
-              value={insiderDate}
-              onChange={(e) => setInsiderDate(e.target.value)}
-              className="w-full sm:w-fit bg-white border-slate-300 focus:border-slate-500"
-            />
-          </div>
-        </div>
-
-        {insiderError && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>{insiderError}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* Key Metrics */}
-        {!insiderLoading && (grmAvailableItems.length > 0 || grmProcessedItems.length > 0) && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-            <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-medium text-slate-600">Processing Efficiency</h3>
-                <TrendingUp className="h-4 w-4 text-slate-400" />
-              </div>
-              <div className="text-xl sm:text-2xl font-bold text-slate-900">{getProcessingEfficiency()}%</div>
-              <p className="text-xs text-slate-500 mt-1">
-                {grmProcessedItems.length} of {grmAvailableItems.length} items processed
-              </p>
-            </div>
-
-            <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-medium text-slate-600">Quantity Efficiency</h3>
-                <Activity className="h-4 w-4 text-slate-400" />
-              </div>
-              <div className="text-xl sm:text-2xl font-bold text-slate-900">{getQuantityEfficiency()}%</div>
-              <p className="text-xs text-slate-500 mt-1">
-                {grmProcessedItems.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0)} of {grmAvailableItems.reduce((sum: number, item: any) => sum + (item.availableQuantity || 0), 0)} qty processed
-              </p>
-            </div>
-
-            <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-medium text-slate-600">Total Loss Value</h3>
-                <FileText className="h-4 w-4 text-slate-400" />
-              </div>
-              <div className="text-xl sm:text-2xl font-bold text-slate-900">
-                ₹{grmProcessedItems.reduce((sum: number, item: any) => sum + (item.lossAmount || 0), 0).toFixed(2)}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Total processed loss amount
-              </p>
-            </div>
-          </div>
-        )}
-
-        {insiderLoading ? (
-          <div className="text-center py-8">
-            <p className="text-slate-600">Loading analysis...</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-            {/* Available Items */}
-            <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
-              <div className="p-4 sm:p-6 border-b border-slate-200">
-                <h2 className="text-lg font-bold text-slate-900">Available for Return ({grmAvailableItems.length})</h2>
-                <p className="text-slate-600 mt-1 text-sm">Items expiring on {formatDisplayDate(insiderDate)} that were available for return</p>
-              </div>
-              <div className="p-4 sm:p-6">
-                {grmAvailableItems.length === 0 ? (
-                  <p className="text-slate-600 text-center py-4">No items available for return on this date</p>
-                ) : (
-                  <div className="space-y-3 max-h-96 overflow-y-auto">
-                    {grmAvailableItems.map((item: any, index: number) => (
-                      <div key={index} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg">
-                        <div className="flex-1">
-                          <h4 className="font-medium text-sm text-slate-900">{item.productName}</h4>
-                          <p className="text-xs text-slate-600">Available: {item.availableQuantity}</p>
-                          <p className="text-xs text-slate-600">Total Qty: {item.batchQuantity}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-medium text-slate-900">₹{item.invoicePrice}</p>
-                          <p className="text-xs text-slate-600">Unit Price</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Processed Items */}
-            <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
-              <div className="p-4 sm:p-6 border-b border-slate-200">
-                <h2 className="text-lg font-bold text-slate-900">Actually Processed ({grmProcessedItems.length})</h2>
-                <p className="text-slate-600 mt-1 text-sm">Items with expiry date {formatDisplayDate(insiderDate)} that were processed for GRM return</p>
-              </div>
-              <div className="p-4 sm:p-6">
-                {grmProcessedItems.length === 0 ? (
-                  <p className="text-slate-600 text-center py-4">No items with this expiry date were processed</p>
-                ) : (
-                  <div className="space-y-3 max-h-96 overflow-y-auto">
-                    {grmProcessedItems.map((item: any, index: number) => (
-                      <div key={index} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg">
-                        <div className="flex-1">
-                          <h4 className="font-medium text-sm text-slate-900">{item.productName}</h4>
-                          <p className="text-xs text-slate-600">Processed Qty: {item.quantity}</p>
-                          <p className="text-xs text-slate-600">Remaining to Process: {item.remainingQuantity || 0}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-medium text-slate-900">₹{(item.lossAmount || 0).toFixed(2)}</p>
-                          <p className="text-xs text-slate-600">Loss Amount</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Detailed Comparison Summary */}
-        {!insiderLoading && (grmAvailableItems.length > 0 || grmProcessedItems.length > 0) && (
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
-            <div className="p-4 sm:p-6 border-b border-slate-200">
-              <h2 className="text-lg font-bold text-slate-900">Expiry Date Analysis for {formatDisplayDate(insiderDate)}</h2>
-            </div>
-            <div className="p-4 sm:p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-lg">Available Items</h4>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Items:</span>
-                      <span className="font-medium">{grmAvailableItems.length}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Available Quantity:</span>
-                      <span className="font-medium">{grmAvailableItems.reduce((sum: number, item: any) => sum + (item.availableQuantity || 0), 0)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Potential Loss Value:</span>
-                      <span className="font-medium">₹{grmAvailableItems.reduce((sum: number, item: any) => sum + ((item.invoicePrice || 0) * (item.availableQuantity || 0)), 0).toFixed(2)}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-lg">Processed Items</h4>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Items:</span>
-                      <span className="font-medium">{grmProcessedItems.length}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Processed Quantity:</span>
-                      <span className="font-medium">{grmProcessedItems.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Actual Loss Value:</span>
-                      <span className="font-medium">₹{grmProcessedItems.reduce((sum: number, item: any) => sum + (item.lossAmount || 0), 0).toFixed(2)}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              {grmAvailableItems.length > 0 && (
-                <div className="mt-6 p-4 bg-slate-100 rounded-lg">
-                  <h5 className="font-semibold mb-2 text-slate-900">Efficiency Insights</h5>
-                  <div className="text-sm text-slate-600 space-y-1">
-                    <p>• Processing Rate: {getProcessingEfficiency()}% of available items were processed</p>
-                    <p>• Quantity Utilization: {getQuantityEfficiency()}% of available quantity was processed</p>
-                    <p>• {grmAvailableItems.length - grmProcessedItems.length} items remained unprocessed</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    );
 
     return (
       <main className="container mx-auto px-3 sm:px-4 py-4 sm:py-8">
@@ -661,28 +350,8 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
             </div>
           </div>
 
-          {/* Main Tab Navigation */}
-          <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
-            <Button
-              variant={mainTab === 'summary' ? 'default' : 'ghost'}
-              onClick={() => setMainTab('summary')}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <FileText className="h-4 w-4" />
-              Summary
-            </Button>
-            <Button
-              variant={mainTab === 'insider' ? 'default' : 'ghost'}
-              onClick={() => setMainTab('insider')}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <BarChart3 className="h-4 w-4" />
-              Insider
-            </Button>
-          </div>
-
           {/* Tab Content */}
-          {mainTab === 'summary' ? (
+          {(
             <div className="space-y-4 sm:space-y-6">
               {error && (
                 <Alert variant="destructive">
@@ -751,7 +420,12 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
                             {index + 1}
                           </div>
                           <div className="flex-1">
-                            <h4 className="font-medium text-sm">{item.productName}</h4>
+                            <h4 className="font-medium text-sm flex items-center gap-2">
+                              {item.productName}
+                              {item.category && (
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{formatCategory(item.category)}</Badge>
+                              )}
+                            </h4>
                             <p className="text-xs text-muted-foreground">Code: {item.itemCode || 'N/A'}</p>
                           </div>
                         </div>
@@ -791,7 +465,12 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
                             {index + 1}
                           </div>
                           <div className="flex-1">
-                            <h4 className="font-medium text-sm">{item.productName}</h4>
+                            <h4 className="font-medium text-sm flex items-center gap-2">
+                              {item.productName}
+                              {item.category && (
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{formatCategory(item.category)}</Badge>
+                              )}
+                            </h4>
                             <p className="text-xs text-muted-foreground">Qty: {item.quantity} | {item.reason}</p>
                           </div>
                         </div>
@@ -840,8 +519,6 @@ import { istToday, istMonth, localDateStr } from "@/lib/businessDates";
               </div>
 
             </div>
-          ) : (
-            renderInsiderTab()
           )}
         </div>
       </main>

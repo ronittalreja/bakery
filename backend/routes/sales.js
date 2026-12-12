@@ -4,7 +4,7 @@ const router = express.Router();
 const Sale = require('../models/Sale');
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
-const { recordSale, getSalesSummary, getSalesByDate, getSalesAnalytics, getMonthlySales, getMonthlySalesAnalytics, getYTDMTDComparison, getSalesByRange, getSalesSummaryAccurateByRange } = require('../controllers/salesController');
+const { recordSale, getSalesSummary, getSalesByDate, getSalesAnalytics, getMonthlySales, getMonthlySalesAnalytics, getYTDMTDComparison, getSalesYearComparison, getSalesByRange, getSalesSummaryAccurateByRange } = require('../controllers/salesController');
 
 // Delegate POST to FEFO-enabled controller implementation
 router.post('/', recordSale);
@@ -20,6 +20,8 @@ router.get('/monthly/:month', getMonthlySales);
 router.get('/analytics/monthly/:month/:year?', getMonthlySalesAnalytics);
 
 router.get('/ytd-mtd/:year', getYTDMTDComparison);
+
+router.get('/year-comparison/:year', getSalesYearComparison);
 
 router.get('/summary-accurate/:month', getMonthlySalesAnalytics);
 

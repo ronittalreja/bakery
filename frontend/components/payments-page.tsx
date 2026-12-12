@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X } from "lucide-react";
+import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X, ChevronDown, ChevronRight } from "lucide-react";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
@@ -365,11 +365,12 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     }
   };
 
-  const [selectedCreditNote, setSelectedCreditNote] = useState<CreditNote | null>(null);
+  const [selectedCreditNotes, setSelectedCreditNotes] = useState<CreditNote[] | null>(null);
   const [showCreditNoteModal, setShowCreditNoteModal] = useState(false);
+  const [expandedCnKey, setExpandedCnKey] = useState<string | null>(null);
 
-  const viewCreditNote = (creditNote: CreditNote) => {
-    setSelectedCreditNote(creditNote);
+  const viewCreditNote = (creditNote: CreditNote | CreditNote[]) => {
+    setSelectedCreditNotes(Array.isArray(creditNote) ? creditNote : [creditNote]);
     setShowCreditNoteModal(true);
   };
 
@@ -455,10 +456,41 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     return parts.length >= 2 ? parts[1].toUpperCase() : null;
   };
 
+  const getCnLoss = (creditNote: CreditNote): number => {
+    return creditNote.items?.reduce((loss, item) => {
+      const rtdPercentage = item.rtd || 0;
+      return loss + ((item.total * rtdPercentage) / 100);
+    }, 0) || 0;
+  };
+
+  const getCnGross = (creditNote: CreditNote): number => {
+    if (creditNote.grossValue && !isNaN(creditNote.grossValue)) {
+      return creditNote.grossValue;
+    }
+    return creditNote.items?.reduce((total, item) => total + (item.total || 0), 0) || 0;
+  };
+
+  const getCnReceivable = (creditNote: CreditNote): number => getCnGross(creditNote) - getCnLoss(creditNote);
+
   const activeCreditNotes = creditNotes;
   const filteredCreditNotes = cnTypeFilter === 'ALL'
     ? activeCreditNotes
     : activeCreditNotes.filter(cn => getCreditNoteType(cn.creditNoteNumber) === cnTypeFilter);
+
+  // Group return-date splits under one row per credit note number
+  const cnGroups: CreditNote[][] = [];
+  const cnGroupIndex = new Map<string, number>();
+  for (const cn of filteredCreditNotes) {
+    const key = cn.creditNoteNumber;
+    if (!cnGroupIndex.has(key)) {
+      cnGroupIndex.set(key, cnGroups.length);
+      cnGroups.push([]);
+    }
+    cnGroups[cnGroupIndex.get(key)!].push(cn);
+  }
+
+  const selectedCnHead = selectedCreditNotes?.[0] || null;
+  const selectedCnAllItems = (selectedCreditNotes || []).flatMap(cn => cn.items || []);
 
   return (
     <>
@@ -828,48 +860,82 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {filteredCreditNotes.map((creditNote) => {
-                          // Calculate total loss from items
-                          const totalLoss = creditNote.items?.reduce((loss, item) => {
-                            const rtdPercentage = item.rtd || 0;
-                            return loss + ((item.total * rtdPercentage) / 100);
-                          }, 0) || 0;
-                          
-                          // Calculate gross value from items if not available
-                          let grossValue = 0;
-                          if (creditNote.grossValue && !isNaN(creditNote.grossValue)) {
-                            grossValue = creditNote.grossValue;
-                          } else if (creditNote.items && Array.isArray(creditNote.items)) {
-                            grossValue = creditNote.items.reduce((total, item) => {
-                              const itemTotal = item.total || 0;
-                              return total + (isNaN(itemTotal) ? 0 : itemTotal);
-                            }, 0);
-                          }
-                          // Calculate receivable (gross - loss)
-                          const receivable = (isNaN(grossValue) ? 0 : grossValue) - (isNaN(totalLoss) ? 0 : totalLoss);
-                          
+                        {cnGroups.map((group) => {
+                          const head = group[0];
+                          const groupKey = head.creditNoteNumber;
+                          const isOpen = expandedCnKey === groupKey;
+                          const groupItems = group.reduce((sum, cn) => sum + (cn.totalItems || 0), 0);
+                          const groupGross = group.reduce((sum, cn) => sum + getCnGross(cn), 0);
+                          const groupLoss = group.reduce((sum, cn) => sum + getCnLoss(cn), 0);
+                          const groupReceivable = group.reduce((sum, cn) => sum + getCnReceivable(cn), 0);
+                          const hasSplits = group.length > 1;
                           return (
-                            <TableRow 
-                              key={creditNote.id}
-                              className="cursor-pointer hover:bg-slate-50 transition-colors"
-                              onClick={() => viewCreditNote(creditNote)}
-                            >
-                              <TableCell className="font-mono font-medium">
-                                {creditNote.creditNoteNumber}
-                              </TableCell>
-                              <TableCell>
-                                <div className="font-medium">{formatDate(creditNote.date)}</div>
-                              </TableCell>
-                              <TableCell>
-                                <Badge className={`${getReasonColor(creditNote.reason)} border-0`} variant="secondary">
-                                  {creditNote.reason}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="font-medium">{creditNote.totalItems || 0}</TableCell>
-                              <TableCell className="font-medium">{formatCurrency(isNaN(grossValue) ? 0 : grossValue)}</TableCell>
-                              <TableCell className="font-medium text-red-600">{formatCurrency(totalLoss)}</TableCell>
-                              <TableCell className="font-medium text-green-600">{formatCurrency(receivable)}</TableCell>
-                            </TableRow>
+                            <Fragment key={groupKey}>
+                              <TableRow
+                                className="cursor-pointer hover:bg-slate-50 transition-colors"
+                                onClick={() => viewCreditNote(group)}
+                              >
+                                <TableCell className="font-mono font-medium">
+                                  <div className="flex items-center gap-1.5">
+                                    {hasSplits && (
+                                      <button
+                                        className="text-slate-400 hover:text-slate-600 shrink-0"
+                                        onClick={(e) => { e.stopPropagation(); setExpandedCnKey(isOpen ? null : groupKey); }}
+                                      >
+                                        {isOpen
+                                          ? <ChevronDown className="h-3.5 w-3.5" />
+                                          : <ChevronRight className="h-3.5 w-3.5" />}
+                                      </button>
+                                    )}
+                                    <span>{head.creditNoteNumber}</span>
+                                    {hasSplits && <span className="text-xs text-slate-400 font-sans">+{group.length - 1}</span>}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="font-medium">{formatDate(head.date)}</div>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge className={`${getReasonColor(head.reason)} border-0`} variant="secondary">
+                                    {head.reason}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="font-medium">{groupItems}</TableCell>
+                                <TableCell className="font-medium">{formatCurrency(groupGross)}</TableCell>
+                                <TableCell className="font-medium text-red-600">{formatCurrency(groupLoss)}</TableCell>
+                                <TableCell className="font-medium text-green-600">{formatCurrency(groupReceivable)}</TableCell>
+                              </TableRow>
+                              {isOpen && (
+                                <TableRow className="hover:bg-transparent">
+                                  <TableCell colSpan={7} className="bg-slate-50 p-0">
+                                    <Table>
+                                      <TableBody>
+                                        {group.map((cn) => (
+                                          <TableRow
+                                            key={cn.id}
+                                            className="cursor-pointer hover:bg-slate-100 transition-colors border-b-0"
+                                            onClick={(e) => { e.stopPropagation(); viewCreditNote(cn); }}
+                                          >
+                                            <TableCell className="pl-10 py-1.5 text-sm text-slate-600">
+                                              {formatDate(cn.returnDate || cn.date)}
+                                            </TableCell>
+                                            <TableCell className="py-1.5" />
+                                            <TableCell className="py-1.5">
+                                              <Badge className={`${getReasonColor(cn.reason)} border-0`} variant="secondary">
+                                                {cn.reason}
+                                              </Badge>
+                                            </TableCell>
+                                            <TableCell className="py-1.5 text-sm font-medium">{cn.totalItems || 0}</TableCell>
+                                            <TableCell className="py-1.5 text-sm font-medium">{formatCurrency(getCnGross(cn))}</TableCell>
+                                            <TableCell className="py-1.5 text-sm font-medium text-red-600">{formatCurrency(getCnLoss(cn))}</TableCell>
+                                            <TableCell className="py-1.5 text-sm font-medium text-green-600">{formatCurrency(getCnReceivable(cn))}</TableCell>
+                                          </TableRow>
+                                        ))}
+                                      </TableBody>
+                                    </Table>
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </Fragment>
                           );
                         })}
                       </TableBody>
@@ -1152,95 +1218,109 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
           </DialogTitle>
         </DialogHeader>
         
-        {selectedCreditNote && (
+        {selectedCnHead && selectedCreditNotes && (
           <div className="flex-1 overflow-y-auto space-y-4">
             {/* Credit Note Header */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-slate-900">Credit Note Information</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Credit Note #:</span>
-                    <span className="font-mono font-medium">{selectedCreditNote.creditNoteNumber}</span>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center gap-4">
+                    <span className="text-slate-600 shrink-0">Credit Note #:</span>
+                    <span className="font-mono font-medium text-right break-all">{selectedCnHead.creditNoteNumber}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Date:</span>
-                    <span className="font-medium">{formatDate(selectedCreditNote.date)}</span>
+                  <div className="flex justify-between items-center gap-4">
+                    <span className="text-slate-600 shrink-0">Date:</span>
+                    <span className="font-medium text-right">{formatDate(selectedCnHead.date)}</span>
                   </div>
                 </div>
                 <div className="pt-2">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600">Reason:</span>
-                    <Badge className={`${getReasonColor(selectedCreditNote.reason)} border-0`} variant="secondary">
-                      {selectedCreditNote.reason}
+                    <Badge className={`${getReasonColor(selectedCnHead.reason)} border-0`} variant="secondary">
+                      {selectedCnHead.reason}
                     </Badge>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Items Table */}
+            {/* Items Table - one section per return-date split */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
               <div className="p-4 sm:p-6 border-b border-slate-200">
-                <h3 className="text-lg font-semibold text-slate-900">Items ({selectedCreditNote.totalItems})</h3>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Items ({selectedCreditNotes.reduce((sum, cn) => sum + (cn.totalItems || 0), 0)})
+                </h3>
               </div>
-              <div className="p-4 sm:p-6">
-                {selectedCreditNote.items && selectedCreditNote.items.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="text-xs sm:text-sm">Description</TableHead>
-                          <TableHead className="text-xs sm:text-sm">Qty</TableHead>
-                          <TableHead className="text-xs sm:text-sm">Rate</TableHead>
-                          <TableHead className="text-xs sm:text-sm">Total</TableHead>
-                          <TableHead className="text-xs sm:text-sm">RTD %</TableHead>
-                          <TableHead className="text-xs sm:text-sm">Loss</TableHead>
-                          <TableHead className="text-xs sm:text-sm">Receivable</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {selectedCreditNote.items.map((item, index) => {
-                          const rtdPercentage = item.rtd || 0;
-                          const lossAmount = (item.total * rtdPercentage) / 100;
-                          const receivable = item.total - lossAmount;
-                          return (
-                            <TableRow key={index}>
-                              <TableCell className="text-xs sm:text-sm">
-                                <div className="font-medium">{item.description}</div>
-                              </TableCell>
-                              <TableCell className="text-xs sm:text-sm">{item.quantity}</TableCell>
-                              <TableCell className="text-xs sm:text-sm">{formatCurrency(item.rate)}</TableCell>
-                              <TableCell className="font-medium text-xs sm:text-sm">{formatCurrency(item.total)}</TableCell>
-                              <TableCell className="text-xs sm:text-sm text-red-600">{rtdPercentage}%</TableCell>
-                              <TableCell className="font-medium text-xs sm:text-sm text-red-600">{formatCurrency(lossAmount)}</TableCell>
-                              <TableCell className="font-medium text-xs sm:text-sm text-green-600">{formatCurrency(receivable)}</TableCell>
+              <div className="p-4 sm:p-6 space-y-6">
+                {selectedCreditNotes.map((cn) => (
+                  <div key={cn.id}>
+                    {selectedCreditNotes.length > 1 && (
+                      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <span>Return Date: {formatDate(cn.returnDate || cn.date)}</span>
+                        <Badge className={`${getReasonColor(cn.reason)} border-0`} variant="secondary">
+                          {cn.reason}
+                        </Badge>
+                      </div>
+                    )}
+                    {cn.items && cn.items.length > 0 ? (
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="text-xs sm:text-sm">Description</TableHead>
+                              <TableHead className="text-xs sm:text-sm">Qty</TableHead>
+                              <TableHead className="text-xs sm:text-sm">Rate</TableHead>
+                              <TableHead className="text-xs sm:text-sm">Total</TableHead>
+                              <TableHead className="text-xs sm:text-sm">RTD %</TableHead>
+                              <TableHead className="text-xs sm:text-sm">Loss</TableHead>
+                              <TableHead className="text-xs sm:text-sm">Receivable</TableHead>
                             </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
+                          </TableHeader>
+                          <TableBody>
+                            {cn.items.map((item, index) => {
+                              const rtdPercentage = item.rtd || 0;
+                              const lossAmount = (item.total * rtdPercentage) / 100;
+                              const receivable = item.total - lossAmount;
+                              return (
+                                <TableRow key={index}>
+                                  <TableCell className="text-xs sm:text-sm">
+                                    <div className="font-medium">{item.description}</div>
+                                  </TableCell>
+                                  <TableCell className="text-xs sm:text-sm">{item.quantity}</TableCell>
+                                  <TableCell className="text-xs sm:text-sm">{formatCurrency(item.rate)}</TableCell>
+                                  <TableCell className="font-medium text-xs sm:text-sm">{formatCurrency(item.total)}</TableCell>
+                                  <TableCell className="text-xs sm:text-sm text-red-600">{rtdPercentage}%</TableCell>
+                                  <TableCell className="font-medium text-xs sm:text-sm text-red-600">{formatCurrency(lossAmount)}</TableCell>
+                                  <TableCell className="font-medium text-xs sm:text-sm text-green-600">{formatCurrency(receivable)}</TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    ) : (
+                      <p className="text-slate-600 text-center py-4">No items found</p>
+                    )}
                   </div>
-                ) : (
-                  <p className="text-slate-600 text-center py-4">No items found</p>
-                )}
+                ))}
               </div>
             </div>
 
-            {/* Summary */}
+            {/* Summary - aggregated across all return-date splits */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
               <h3 className="text-lg font-semibold text-slate-900 mb-3 sm:mb-4">Summary</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
                 <div className="text-center">
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{selectedCreditNote.totalItems}</div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{selectedCreditNotes.reduce((sum, cn) => sum + (cn.totalItems || 0), 0)}</div>
                   <div className="text-sm text-slate-600">Items</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xl sm:text-2xl font-bold text-blue-600">
                     {formatCurrency(
-                      selectedCreditNote.items?.reduce((totalGross, item) => {
+                      selectedCnAllItems.reduce((totalGross, item) => {
                         return totalGross + (item.total || 0);
-                      }, 0) || 0
+                      }, 0)
                     )}
                   </div>
                   <div className="text-sm text-slate-600">Total Gross</div>
@@ -1248,10 +1328,10 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 <div className="text-center">
                   <div className="text-xl sm:text-2xl font-bold text-red-600">
                     {formatCurrency(
-                      selectedCreditNote.items?.reduce((totalLoss, item) => {
+                      selectedCnAllItems.reduce((totalLoss, item) => {
                         const rtdPercentage = item.rtd || 0;
                         return totalLoss + ((item.total * rtdPercentage) / 100);
-                      }, 0) || 0
+                      }, 0)
                     )}
                   </div>
                   <div className="text-sm text-slate-600">Total Loss</div>
@@ -1259,12 +1339,12 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 <div className="text-center">
                   <div className="text-xl sm:text-2xl font-bold text-green-600">
                     {formatCurrency(
-                      selectedCreditNote.items?.reduce((totalReceivable, item) => {
+                      selectedCnAllItems.reduce((totalReceivable, item) => {
                         const rtdPercentage = item.rtd || 0;
                         const lossAmount = (item.total * rtdPercentage) / 100;
                         const receivable = item.total - lossAmount;
                         return totalReceivable + receivable;
-                      }, 0) || 0
+                      }, 0)
                     )}
                   </div>
                   <div className="text-sm text-slate-600">Receivable</div>

@@ -56,60 +56,79 @@ interface SalesAnalytics {
     transactions: number;
     items: number;
   };
+  lastMonthMtd?: {
+    month: string;      // "YYYY-MM" of previous month
+    endDate: string;    // "YYYY-MM-DD" last day of the compared period
+    periodDays: number; // number of days in the compared period
+    totalSales: number; // net sales for that same-period window
+  };
   mostSoldItems: {
     productName: string;
     itemCode: string;
     totalQuantity: number;
     totalRevenue: number;
     transactionCount: number;
+    category?: string | null;
   }[];
 }
 
 interface YTDMTDData {
   currentYear: number;
-  previousYear: number;
-  ytd: {
-    current: {
-      totalTransactions: number;
-      totalSales: number;
-      totalItems: number;
-      totalCost: number;
-    };
-    previous: {
-      totalTransactions: number;
-      totalSales: number;
-      totalItems: number;
-      totalCost: number;
-    };
-    growth: {
-      revenue: number;
-      transactions: number;
-      items: number;
-    };
-  };
-  mtd: {
-    current: {
-      totalTransactions: number;
-      totalSales: number;
-      totalItems: number;
-      totalCost: number;
-    };
-    previous: {
-      totalTransactions: number;
-      totalSales: number;
-      totalItems: number;
-      totalCost: number;
-    };
-    growth: {
-      revenue: number;
-      transactions: number;
-      items: number;
-    };
-  };
+  periodEnd: string; // "MM-DD" — same-period end date applied to every year
+  years: {
+    year: number;
+    ytd: number; // net sales, Jan 1 -> period end
+    mtd: number; // net sales, month start -> period end
+  }[];
 }
 
 interface AdminSalesPageProps {
   onBack: () => void;
+}
+
+const formatINR = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+function YearComparisonGrid({ data, valueKey }: { data: YTDMTDData; valueKey: 'ytd' | 'mtd' }) {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {data.years.map((y, i) => {
+        const prev = data.years[i + 1];
+        const cur = y[valueKey];
+        const prevVal = prev ? prev[valueKey] : null;
+        const growth = prevVal && prevVal !== 0 ? ((cur - prevVal) / Math.abs(prevVal)) * 100 : null;
+        const isCurrent = i === 0;
+        return (
+          <div
+            key={y.year}
+            className={`rounded-lg border p-4 text-center transition-shadow ${
+              isCurrent
+                ? 'border-blue-300 bg-gradient-to-b from-blue-50 to-white shadow-sm'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {y.year}
+              {isCurrent && <span className="ml-1.5 text-blue-600 normal-case font-bold">(Current)</span>}
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-bold text-slate-900">{formatINR(cur)}</div>
+            <div className="mt-1.5 text-xs min-h-[16px]">
+              {growth === null ? (
+                <span className="text-slate-300">—</span>
+              ) : (
+                <span className={`inline-flex items-center gap-0.5 font-semibold ${
+                  growth > 0 ? 'text-green-600' : growth < 0 ? 'text-red-600' : 'text-slate-500'
+                }`}>
+                  {growth > 0 ? <TrendingUp className="h-3 w-3" /> : growth < 0 ? <TrendingDown className="h-3 w-3" /> : null}
+                  {growth > 0 ? '+' : ''}{growth.toFixed(1)}%
+                  <span className="text-slate-400 font-normal"> vs {prev!.year}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
@@ -122,6 +141,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
   const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('admin_sales_month', new Date().getMonth() + 1);
   const [comparisonYear, setComparisonYear] = useState(new Date().getFullYear() - 1); // Previous year
   const [summaryAccurate, setSummaryAccurate] = useState<{ totalTransactions: number, totalSales: number } | null>(null);
+  const [rangeMostSold, setRangeMostSold] = useState<any[]>([]);
   
   // Date range state
   const [useDateRange, setUseDateRange] = useState(false);
@@ -136,7 +156,12 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         }
         
         let url;
-        if (useDateRange && dateRange?.from && dateRange?.to) {
+        if (useDateRange) {
+          if (!dateRange?.from || !dateRange?.to) {
+            setSales([]);
+            setRangeMostSold([]);
+            return;
+          }
           // Use date range
           const startDateStr = localDateStr(dateRange.from);
           const endDateStr = localDateStr(dateRange.to);
@@ -159,6 +184,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         if (!response.ok || !data.success) {
           throw new Error(data.error || 'Failed to fetch sales');
         }
+        setRangeMostSold(useDateRange && Array.isArray(data.mostSoldItems) ? data.mostSoldItems : []);
         // data.data is array of sales with items[] each; flatten to item rows
         const rows: any[] = Array.isArray(data.data) ? data.data : [];
         const flattened: SaleItem[] = rows.flatMap((sale: any) => {
@@ -225,7 +251,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         if (useDateRange) return;
         
         const currentYear = new Date().getFullYear();
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/ytd-mtd/${currentYear}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/year-comparison/${currentYear}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -247,7 +273,11 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
         if (!token) throw new Error('No authentication token found');
         
         let url;
-        if (useDateRange && dateRange?.from && dateRange?.to) {
+        if (useDateRange) {
+          if (!dateRange?.from || !dateRange?.to) {
+            setSummaryAccurate(null);
+            return;
+          }
           // Use date range
           const startDateStr = localDateStr(dateRange.from);
           const endDateStr = localDateStr(dateRange.to);
@@ -356,9 +386,22 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
   
   // Calculate average daily revenue
   const calculateAvgDailyRevenue = (revenue: number, monthStr: string) => {
-    const [year, month] = monthStr.split('-').map(Number);
     const now = new Date();
     const currentYear = now.getFullYear();
+
+    // Full year view — days till date for current year, full year length for past years
+    if (monthStr.endsWith('-all')) {
+      const year = parseInt(monthStr.split('-')[0], 10);
+      let days: number;
+      if (year === currentYear) {
+        days = Math.floor((now.getTime() - new Date(year, 0, 1).getTime()) / 86400000) + 1;
+      } else {
+        days = (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 366 : 365;
+      }
+      return days > 0 ? revenue / days : 0;
+    }
+
+    const [year, month] = monthStr.split('-').map(Number);
     const currentMonth = now.getMonth() + 1;
     
     let daysInMonth;
@@ -373,17 +416,32 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
     return daysInMonth > 0 ? revenue / daysInMonth : 0;
   };
   
-  const avgDailyRevenue = calculateAvgDailyRevenue(totalRevenue, monthStr);
-  
-  // Calculate last month avg daily revenue
-  const lastMonthAvgDailyRevenue = analytics && analytics.lastMonth 
-    ? calculateAvgDailyRevenue(analytics.lastMonth.totalSales, analytics.lastMonth.month)
+  const rangeDays = useDateRange && dateRange?.from && dateRange?.to
+    ? Math.max(1, Math.round(
+        (new Date(localDateStr(dateRange.to)).getTime() - new Date(localDateStr(dateRange.from)).getTime()) / 86400000
+      ) + 1)
     : 0;
-  
-  // Calculate growth percentage for avg daily revenue
-  const avgDailyRevenueGrowth = lastMonthAvgDailyRevenue > 0 
-    ? ((avgDailyRevenue - lastMonthAvgDailyRevenue) / lastMonthAvgDailyRevenue) * 100
-    : 0;
+  const avgDailyRevenue = rangeDays > 0
+    ? totalRevenue / rangeDays
+    : calculateAvgDailyRevenue(totalRevenue, monthStr);
+
+  // Same-period last month comparison (MTD vs previous month's MTD)
+  const prevMonthMtd = analytics?.lastMonthMtd ?? null;
+  const revenueGrowthVsPrevMtd = prevMonthMtd && prevMonthMtd.totalSales !== 0
+    ? ((totalRevenue - prevMonthMtd.totalSales) / prevMonthMtd.totalSales) * 100
+    : null;
+  const periodDays = prevMonthMtd?.periodDays || 0;
+  const prevMtdAvgDaily = prevMonthMtd && periodDays > 0 ? prevMonthMtd.totalSales / periodDays : 0;
+  const avgDailyGrowthVsPrevMtd = prevMtdAvgDaily > 0
+    ? ((avgDailyRevenue - prevMtdAvgDaily) / prevMtdAvgDaily) * 100
+    : null;
+  const prevMtdRangeLabel = prevMonthMtd
+    ? (() => {
+        const monthName = new Date(`${prevMonthMtd.month}-01T00:00:00`).toLocaleString('en-US', { month: 'short' });
+        const endDay = parseInt(prevMonthMtd.endDate.split('-')[2], 10);
+        return `${monthName} 1–${endDay}`;
+      })()
+    : '';
 
   const paymentMethodTotals = sales.reduce(
     (acc, sale) => {
@@ -404,7 +462,11 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                 Sales Summary - Admin View
               </h1>
               <p className="text-slate-600 mt-1">
-                Complete sales overview with financial totals and analytics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
+                {useDateRange
+                  ? dateRange?.from && dateRange?.to
+                    ? `Sales overview for ${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(dateRange.to)}`
+                    : 'Sales overview — select a date range'
+                  : `Complete sales overview with financial totals and analytics for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -419,8 +481,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
               {useDateRange && (
                 <DateRangePicker
                   dateRange={dateRange}
-                  onDateRangeChange={setDateRange}
-                  onApply={() => {}}
+                  onApply={(range) => setDateRange(range)}
                 />
               )}
               {!useDateRange && (
@@ -474,21 +535,21 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
               <div className="text-sm font-medium text-slate-600">Total Revenue</div>
             </div>
             <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalRevenue.toLocaleString()}</div>
-            {analytics && analytics.lastMonth && (
-              <div className="flex items-center gap-1 text-sm text-slate-600 mt-1">
-                <span>vs Last Month:</span>
-                <span className="font-medium">₹{analytics.lastMonth.totalSales.toLocaleString()}</span>
-                <div className={`flex items-center gap-1 ${
-                  analytics.lastMonthGrowth.revenue > 0 ? 'text-green-600' : analytics.lastMonthGrowth.revenue < 0 ? 'text-red-600' : 'text-gray-500'
-                }`}>
-                  {analytics.lastMonthGrowth.revenue > 0 ? (
-                    <TrendingUp className="h-3 w-3" />
-                  ) : analytics.lastMonthGrowth.revenue < 0 ? (
-                    <TrendingDown className="h-3 w-3" />
-                  ) : (
-                    <TrendingUp className="h-3 w-3 opacity-50" />
-                  )}
-                  <span className="text-xs">{Math.abs(analytics.lastMonthGrowth.revenue)}%</span>
+            {prevMonthMtd && revenueGrowthVsPrevMtd !== null && (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="text-xs text-slate-500">vs {prevMtdRangeLabel} (same period last month)</div>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <span className="text-sm font-bold text-slate-800">₹{Math.round(prevMonthMtd.totalSales).toLocaleString()}</span>
+                  <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-bold ${
+                    revenueGrowthVsPrevMtd >= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                  }`}>
+                    {revenueGrowthVsPrevMtd >= 0 ? (
+                      <TrendingUp className="h-3 w-3" />
+                    ) : (
+                      <TrendingDown className="h-3 w-3" />
+                    )}
+                    {revenueGrowthVsPrevMtd >= 0 ? '+' : ''}{revenueGrowthVsPrevMtd.toFixed(1)}%
+                  </span>
                 </div>
               </div>
             )}
@@ -501,29 +562,31 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
             <div className="text-xl sm:text-2xl font-bold text-slate-900">
               ₹{Math.round(avgDailyRevenue).toLocaleString()}
             </div>
-            {analytics && analytics.lastMonth && (
-              <div className="flex items-center gap-1 text-sm text-slate-600 mt-1">
-                <span>vs Last Month:</span>
-                <span className="font-medium">₹{Math.round(lastMonthAvgDailyRevenue).toLocaleString()}</span>
-                <div className={`flex items-center gap-1 ${
-                  avgDailyRevenueGrowth > 0 ? 'text-green-600' : avgDailyRevenueGrowth < 0 ? 'text-red-600' : 'text-gray-500'
-                }`}>
-                  {avgDailyRevenueGrowth > 0 ? (
-                    <TrendingUp className="h-3 w-3" />
-                  ) : avgDailyRevenueGrowth < 0 ? (
-                    <TrendingDown className="h-3 w-3" />
-                  ) : (
-                    <TrendingUp className="h-3 w-3 opacity-50" />
-                  )}
-                  <span className="text-xs">{Math.abs(avgDailyRevenueGrowth).toFixed(1)}%</span>
+            {prevMonthMtd && avgDailyGrowthVsPrevMtd !== null && (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="text-xs text-slate-500">vs {prevMtdRangeLabel} (same period last month)</div>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <span className="text-sm font-bold text-slate-800">₹{Math.round(prevMtdAvgDaily).toLocaleString()}</span>
+                  <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-bold ${
+                    avgDailyGrowthVsPrevMtd >= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                  }`}>
+                    {avgDailyGrowthVsPrevMtd >= 0 ? (
+                      <TrendingUp className="h-3 w-3" />
+                    ) : (
+                      <TrendingDown className="h-3 w-3" />
+                    )}
+                    {avgDailyGrowthVsPrevMtd >= 0 ? '+' : ''}{avgDailyGrowthVsPrevMtd.toFixed(1)}%
+                  </span>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Most Sold Items - Month View */}
-        {analytics && analytics.mostSoldItems.length > 0 && (
+        {/* Most Sold Items */}
+        {(() => {
+          const displayedMostSold = useDateRange ? rangeMostSold : (analytics?.mostSoldItems ?? []);
+          return displayedMostSold.length > 0 && (
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
             <div className="p-6 border-b border-slate-200">
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -531,12 +594,14 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                 Most Sold Items
               </h2>
               <p className="text-slate-600 mt-1">
-                Top performing products for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
+                {useDateRange && dateRange?.from && dateRange?.to
+                  ? `Top performing products for ${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(dateRange.to)}`
+                  : `Top performing products for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
               </p>
             </div>
             <div className="p-6">
               <div className="space-y-3">
-                {analytics.mostSoldItems.map((item, index) => (
+                {displayedMostSold.map((item, index) => (
                   <div
                     key={item.itemCode}
                     className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-white rounded-lg border border-slate-200 hover:shadow-md transition-all duration-200 gap-3"
@@ -546,7 +611,14 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                         #{index + 1}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-slate-900 truncate">{item.productName}</div>
+                        <div className="font-medium text-slate-900 truncate flex items-center gap-2">
+                          {item.productName}
+                          {item.category && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+                              {item.category.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-sm text-slate-600">
                           {item.itemCode} • {item.transactionCount} transactions
                         </div>
@@ -565,131 +637,45 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
-        {/* YTD and MTD Comparison */}
+        {/* YTD and MTD Sales Comparison */}
         {ytdMtdData && (
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
             <div className="p-6 border-b border-slate-200">
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <Calendar className="h-5 w-5" />
-                YTD & MTD Sales Comparison
+                Sales Comparison
               </h2>
               <p className="text-slate-600 mt-1">
-                Comparing {ytdMtdData.currentYear} with {ytdMtdData.previousYear} performance
+                Net sales compared across the last 4 years — same period every year
               </p>
             </div>
-            <div className="p-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* YTD Comparison */}
-                <div className="space-y-4">
-                  <h3 className="text-md font-semibold text-slate-800 flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-blue-600" />
-                    Year-to-Date (YTD)
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* YTD Revenue */}
-                    <div className="text-center p-4 bg-white rounded-lg border border-slate-200 hover:shadow-md transition-all duration-200">
-                      <div className="text-sm text-slate-600 mb-2">Revenue</div>
-                      <div className="text-xl font-bold text-slate-900 mb-1">
-                        ₹{ytdMtdData.ytd.current.totalSales.toLocaleString()}
-                      </div>
-                      <div className="text-sm text-slate-600 mb-2">
-                        vs ₹{ytdMtdData.ytd.previous.totalSales.toLocaleString()}
-                      </div>
-                      <div className={`flex items-center justify-center gap-1 text-sm font-medium ${
-                        ytdMtdData.ytd.growth.revenue > 0 ? 'text-green-600' : ytdMtdData.ytd.growth.revenue < 0 ? 'text-red-600' : 'text-gray-500'
-                      }`}>
-                        {ytdMtdData.ytd.growth.revenue > 0 ? (
-                          <TrendingUp className="h-4 w-4" />
-                        ) : ytdMtdData.ytd.growth.revenue < 0 ? (
-                          <TrendingDown className="h-4 w-4" />
-                        ) : (
-                          <span className="h-4 w-4">—</span>
-                        )}
-                        {Math.abs(ytdMtdData.ytd.growth.revenue)}%
-                      </div>
-                    </div>
-
-                    {/* YTD Transactions */}
-                    <div className="text-center p-4 bg-white rounded-lg border border-slate-200 hover:shadow-md transition-all duration-200">
-                      <div className="text-sm text-slate-600 mb-2">Transactions</div>
-                      <div className="text-xl font-bold text-slate-900 mb-1">
-                        {ytdMtdData.ytd.current.totalTransactions}
-                      </div>
-                      <div className="text-sm text-slate-600 mb-2">
-                        vs {ytdMtdData.ytd.previous.totalTransactions}
-                      </div>
-                      <div className={`flex items-center justify-center gap-1 text-sm font-medium ${
-                        ytdMtdData.ytd.growth.transactions > 0 ? 'text-green-600' : ytdMtdData.ytd.growth.transactions < 0 ? 'text-red-600' : 'text-gray-500'
-                      }`}>
-                        {ytdMtdData.ytd.growth.transactions > 0 ? (
-                          <TrendingUp className="h-4 w-4" />
-                        ) : ytdMtdData.ytd.growth.transactions < 0 ? (
-                          <TrendingDown className="h-4 w-4" />
-                        ) : (
-                          <span className="h-4 w-4">—</span>
-                        )}
-                        {Math.abs(ytdMtdData.ytd.growth.transactions)}%
-                      </div>
-                    </div>
-                  </div>
+            <div className="p-6 space-y-6">
+              {/* MTD Comparison */}
+              <div className="rounded-lg border border-slate-200 bg-white p-5">
+                <div className="flex items-center gap-2 mb-1">
+                  <Clock className="h-4 w-4 text-purple-600" />
+                  <h3 className="font-semibold text-slate-800">Month-to-Date (MTD)</h3>
                 </div>
+                <p className="text-sm text-slate-500 mb-4">
+                  {new Date(`2026-${ytdMtdData.periodEnd}`).toLocaleString('en-US', { month: 'long' })} 1 –{' '}
+                  {new Date(`2026-${ytdMtdData.periodEnd}`).toLocaleString('en-US', { month: 'long', day: 'numeric' })} · same period each year
+                </p>
+                <YearComparisonGrid data={ytdMtdData} valueKey="mtd" />
+              </div>
 
-                {/* MTD Comparison */}
-                <div className="space-y-4">
-                  <h3 className="text-md font-semibold text-slate-800 flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-purple-600" />
-                    Month-to-Date (MTD)
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* MTD Revenue */}
-                    <div className="text-center p-4 bg-white rounded-lg border border-slate-200 hover:shadow-md transition-all duration-200">
-                      <div className="text-sm text-slate-600 mb-2">Revenue</div>
-                      <div className="text-xl font-bold text-slate-900 mb-1">
-                        ₹{ytdMtdData.mtd.current.totalSales.toLocaleString()}
-                      </div>
-                      <div className="text-sm text-slate-600 mb-2">
-                        vs ₹{ytdMtdData.mtd.previous.totalSales.toLocaleString()}
-                      </div>
-                      <div className={`flex items-center justify-center gap-1 text-sm font-medium ${
-                        ytdMtdData.mtd.growth.revenue > 0 ? 'text-green-600' : ytdMtdData.mtd.growth.revenue < 0 ? 'text-red-600' : 'text-gray-500'
-                      }`}>
-                        {ytdMtdData.mtd.growth.revenue > 0 ? (
-                          <TrendingUp className="h-4 w-4" />
-                        ) : ytdMtdData.mtd.growth.revenue < 0 ? (
-                          <TrendingDown className="h-4 w-4" />
-                        ) : (
-                          <span className="h-4 w-4">—</span>
-                        )}
-                        {Math.abs(ytdMtdData.mtd.growth.revenue)}%
-                      </div>
-                    </div>
-
-                    {/* MTD Transactions */}
-                    <div className="text-center p-4 bg-white rounded-lg border border-slate-200 hover:shadow-md transition-all duration-200">
-                      <div className="text-sm text-slate-600 mb-2">Transactions</div>
-                      <div className="text-xl font-bold text-slate-900 mb-1">
-                        {ytdMtdData.mtd.current.totalTransactions}
-                      </div>
-                      <div className="text-sm text-slate-600 mb-2">
-                        vs {ytdMtdData.mtd.previous.totalTransactions}
-                      </div>
-                      <div className={`flex items-center justify-center gap-1 text-sm font-medium ${
-                        ytdMtdData.mtd.growth.transactions > 0 ? 'text-green-600' : ytdMtdData.mtd.growth.transactions < 0 ? 'text-red-600' : 'text-gray-500'
-                      }`}>
-                        {ytdMtdData.mtd.growth.transactions > 0 ? (
-                          <TrendingUp className="h-4 w-4" />
-                        ) : ytdMtdData.mtd.growth.transactions < 0 ? (
-                          <TrendingDown className="h-4 w-4" />
-                        ) : (
-                          <span className="h-4 w-4">—</span>
-                        )}
-                        {Math.abs(ytdMtdData.mtd.growth.transactions)}%
-                      </div>
-                    </div>
-                  </div>
+              {/* YTD Comparison */}
+              <div className="rounded-lg border border-slate-200 bg-white p-5">
+                <div className="flex items-center gap-2 mb-1">
+                  <TrendingUp className="h-4 w-4 text-blue-600" />
+                  <h3 className="font-semibold text-slate-800">Year-to-Date (YTD)</h3>
                 </div>
+                <p className="text-sm text-slate-500 mb-4">
+                  Jan 1 – {new Date(`2026-${ytdMtdData.periodEnd}`).toLocaleString('en-US', { month: 'long', day: 'numeric' })} · same period each year
+                </p>
+                <YearComparisonGrid data={ytdMtdData} valueKey="ytd" />
               </div>
             </div>
           </div>
