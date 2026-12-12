@@ -23,6 +23,15 @@ interface Invoice {
   file_reference: string;
   uploaded_at: string;
   status?: 'pending' | 'cleared';
+  has_price_change?: boolean;
+  price_changes?: Array<{
+    item_code: string;
+    item_name: string;
+    old_invoice_price: number;
+    new_invoice_price: number;
+    old_sale_price: number;
+    new_sale_price: number;
+  }>;
   items?: InvoiceItem[];
 }
 
@@ -32,6 +41,8 @@ interface InvoiceItem {
   quantity: number;
   unit_price: number;
   total_price: number;
+  item_code?: string;
+  price_changed?: boolean;
 }
 
 interface CreditNote {
@@ -419,7 +430,21 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
 
       if (response.ok) {
         const data = await response.json();
-        setSelectedInvoiceDetails({ ...invoice, items: data.items || [] });
+
+        // Fetch invoice detail for price-change info (old -> new prices)
+        let priceChanges: Invoice['price_changes'] = invoice.price_changes;
+        try {
+          const detailRes = await fetch(
+            `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/invoices/${invoice.id}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (detailRes.ok) {
+            const detail = await detailRes.json();
+            priceChanges = detail.invoice?.price_changes || priceChanges;
+          }
+        } catch { /* non-fatal */ }
+
+        setSelectedInvoiceDetails({ ...invoice, items: data.items || [], price_changes: priceChanges });
         setShowInvoiceModal(true);
       }
     } catch (err: any) {
@@ -641,13 +666,16 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                           {(invoicesSubTab === 'invoices' ? invoices : invoicesFromRos).map((invoice) => {
                             const StatusIcon = getStatusIcon(invoice.status || 'pending');
                             return (
-                              <TableRow 
+                              <TableRow
                                 key={invoice.id}
-                                className="cursor-pointer hover:bg-slate-50 transition-colors"
+                                className={`cursor-pointer transition-colors ${invoice.has_price_change ? 'bg-red-50 hover:bg-red-100' : 'hover:bg-slate-50'}`}
                                 onClick={() => viewInvoiceDetails(invoice)}
                               >
                                 <TableCell className="font-mono font-medium">
                                   {invoice.invoice_number}
+                                  {invoice.has_price_change && (
+                                    <Badge className="ml-2 bg-red-600 text-white text-[10px] px-1.5 py-0">price change</Badge>
+                                  )}
                                 </TableCell>
                                 <TableCell>
                                   <div className="font-medium">{formatDisplayDate(invoice.invoice_date)}</div>
@@ -1139,9 +1167,12 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                       </TableHeader>
                       <TableBody>
                         {selectedInvoiceDetails.items.map((item, index) => (
-                          <TableRow key={item.id || index}>
+                          <TableRow key={item.id || index} className={item.price_changed ? 'bg-red-50' : ''}>
                             <TableCell className="text-xs sm:text-sm">
                               <div className="font-medium">{item.product_name || 'Unknown Product'}</div>
+                              {item.price_changed && (
+                                <Badge className="mt-1 bg-red-600 text-white text-[10px] px-1.5 py-0">price changed</Badge>
+                              )}
                             </TableCell>
                             <TableCell className="text-xs sm:text-sm">{item.quantity || 0}</TableCell>
                             <TableCell className="text-xs sm:text-sm">{formatCurrency(item.unit_price || 0)}</TableCell>
@@ -1156,6 +1187,24 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 )}
               </div>
             </div>
+
+            {/* Price change details */}
+            {selectedInvoiceDetails.price_changes && selectedInvoiceDetails.price_changes.length > 0 && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <h4 className="text-sm font-semibold text-red-700 mb-2">Price changes on this invoice</h4>
+                <ul className="space-y-1">
+                  {selectedInvoiceDetails.price_changes.map((pc, i) => (
+                    <li key={i} className="text-xs text-red-800">
+                      <span className="font-medium">{pc.item_name || pc.item_code}</span>:{' '}
+                      ₹{Number(pc.old_invoice_price).toFixed(2)} → ₹{Number(pc.new_invoice_price).toFixed(2)}
+                      {Number(pc.old_sale_price) !== Number(pc.new_sale_price) && (
+                        <span className="text-red-500"> (MRP ₹{Number(pc.old_sale_price).toFixed(0)} → ₹{Number(pc.new_sale_price).toFixed(0)})</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Actions */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">

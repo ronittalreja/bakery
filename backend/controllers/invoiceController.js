@@ -122,6 +122,21 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
               [item.itemName, item.rate, newMrp, newGrmValue, inferred.category || null, inferred.shelf_life_days ?? null, productId]
             );
             console.log(`✓ Updated product ${item.itemCode}: invoice_price ${currentInvoicePrice} -> ${item.rate}, sale_price ${currentSalePrice} -> ${newMrp}`);
+
+            // Track price changes: flag the invoice/item so UI can highlight it
+            const invoicePriceChanged = Number(currentInvoicePrice) !== Number(item.rate);
+            const salePriceChanged = Number(currentSalePrice) !== Number(newMrp);
+            if (invoicePriceChanged || salePriceChanged) {
+              await connection.execute(
+                `INSERT INTO product_price_changes
+                 (store_id, product_id, item_code, item_name, old_invoice_price, new_invoice_price, old_sale_price, new_sale_price, invoice_id, invoice_number, effective_date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [storeId, productId, item.itemCode, item.itemName,
+                 currentInvoicePrice, item.rate, currentSalePrice, newMrp,
+                 invoiceId, parsedData.invoiceNo, istDateString(parsedData.invoiceDate)]
+              );
+              console.log(`⚑ Price change recorded for ${item.itemCode}: ${currentInvoicePrice} -> ${item.rate}`);
+            }
           } catch (updateError) {
             console.error(`✗ Failed to update product ${item.itemCode}:`, updateError);
             throw updateError;
@@ -720,7 +735,11 @@ const getInvoicesByMonth = async (req, res) => {
       }
 
       const [invoices] = await db.execute(
-        'SELECT * FROM invoices WHERE YEAR(invoice_date) = ? AND store_id = ? ORDER BY invoice_date DESC',
+        `SELECT i.*,
+           EXISTS(SELECT 1 FROM product_price_changes pc WHERE pc.invoice_id = i.id) AS has_price_change
+         FROM invoices i
+         WHERE YEAR(i.invoice_date) = ? AND i.store_id = ?
+         ORDER BY i.invoice_date DESC`,
         [parseInt(yearToUse), storeId]
       );
       
@@ -758,7 +777,11 @@ const getInvoicesByMonth = async (req, res) => {
     }
 
     const [invoices] = await db.execute(
-      'SELECT * FROM invoices WHERE MONTH(invoice_date) = ? AND YEAR(invoice_date) = ? AND store_id = ? ORDER BY invoice_date DESC',
+      `SELECT i.*,
+         EXISTS(SELECT 1 FROM product_price_changes pc WHERE pc.invoice_id = i.id) AS has_price_change
+       FROM invoices i
+       WHERE MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ? AND i.store_id = ?
+       ORDER BY i.invoice_date DESC`,
       [parseInt(month), parseInt(year), storeId]
     );
     
@@ -800,13 +823,20 @@ const getInvoiceById = async (req, res) => {
     const storeFilter = storeId ? ' AND store_id = ?' : '';
     const [rows] = await db.execute(`SELECT * FROM invoices WHERE id = ?${storeFilter}`, [parseInt(id), ...(storeId ? [storeId] : [])]);
     const invoice = rows[0];
-    
+
     if (!invoice) {
       return res.status(404).json({ 
         success: false, 
         error: 'Invoice not found' 
       });
     }
+
+    const [priceChanges] = await db.execute(
+      'SELECT * FROM product_price_changes WHERE invoice_id = ? ORDER BY id',
+      [invoice.id]
+    );
+    invoice.has_price_change = priceChanges.length > 0;
+    invoice.price_changes = priceChanges;
 
     res.json({ 
       success: true, 
@@ -868,7 +898,11 @@ const getInvoiceItems = async (req, res) => {
         ii.total as total_price,
         ii.item_code,
         ii.hsn_code,
-        ii.uom
+        ii.uom,
+        EXISTS(
+          SELECT 1 FROM product_price_changes pc
+          WHERE pc.invoice_id = ii.invoice_id AND pc.item_code = ii.item_code
+        ) AS price_changed
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
       WHERE ii.invoice_id = ?${storeFilter}
