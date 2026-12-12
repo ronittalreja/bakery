@@ -150,16 +150,25 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   useEffect(() => {
     if (invoices.length > 0 && rosReceipts.length > 0) {
       
+      // Tolerant bill matching: exact match first, then compare alpha prefix
+      // + trailing serial (>=4 digits) so glued/6-digit numbers still match.
+      const billKey = (s: any) => {
+        const str = String(s || '');
+        const m = str.match(/^([A-Za-z]+).*?(\d{4,})\s*$/);
+        return m ? `${m[1].toUpperCase()}:${m[2]}` : str.toUpperCase();
+      };
       const invoicesWithStatus = invoices.map((invoice: Invoice) => {
+        const invoiceKey = billKey(invoice.invoice_number);
         const appearsInRos = rosReceipts.some((receipt: RosReceipt) => 
           receipt.bills && receipt.bills.some((bill: any) => {
-            const match = bill.doc_type === 'SR' && bill.bill_number === invoice.invoice_number;
-            if (match) {
-            }
-            return match;
+            if (bill.doc_type !== 'SR') return false;
+            return bill.bill_number === invoice.invoice_number || billKey(bill.bill_number) === invoiceKey;
           })
         );
-        return { ...invoice, status: (appearsInRos ? 'cleared' : 'pending') as 'pending' | 'cleared' };
+        // DB status is authoritative (maintained on ROS upload + reconciliation);
+        // appearsInRos is a fallback for receipts in the currently viewed month.
+        const status = (invoice.status === 'cleared' || appearsInRos ? 'cleared' : 'pending') as 'pending' | 'cleared';
+        return { ...invoice, status };
       });
       
       setInvoices(invoicesWithStatus);

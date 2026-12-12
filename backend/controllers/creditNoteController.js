@@ -294,7 +294,7 @@ const uploadCreditNoteHandler = async (req, res) => {
         });
 
         // Check if this credit note exists in any ROS receipt (reverse logic)
-        await checkAndUpdateCreditNoteStatus(result.insertId, creditNote.creditNoteNumber);
+        await checkAndUpdateCreditNoteStatus(result.insertId, creditNote.creditNoteNumber, effectiveStoreId);
 
         storedCreditNotes.push({
           id: result.insertId,
@@ -1277,16 +1277,18 @@ const updateCreditNoteStatus = async (req, res) => {
 };
 
 // Check if credit note exists in any ROS receipt and update status to cleared (reverse logic)
-const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber) => {
+const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber, storeId = null) => {
   try {
     console.log(`Checking reverse logic for credit note: ${creditNoteNumber}`);
     
-    // Check if this credit note number exists in any ROS receipt bills
+    // Check if this credit note number exists in any ROS receipt bills (same store only)
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     const [rosReceipts] = await db.execute(`
       SELECT id, receipt_number, bills 
       FROM ros_receipts 
-      WHERE JSON_SEARCH(bills, 'one', ?, NULL, '$[*].bill_number') IS NOT NULL
-    `, [creditNoteNumber]);
+      WHERE JSON_SEARCH(bills, 'one', ?, NULL, '$[*].bill_number') IS NOT NULL${storeFilter}
+    `, [creditNoteNumber, ...storeParams]);
     
     if (rosReceipts.length > 0) {
       console.log(`Found ${rosReceipts.length} ROS receipt(s) containing credit note ${creditNoteNumber}`);
@@ -1330,6 +1332,9 @@ const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber) =>
 const getCreditNotesFromRosReceipts = async (req, res) => {
   try {
     const { month, year } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     
     if (!month || !year) {
       return res.status(400).json({ 
@@ -1342,9 +1347,9 @@ const getCreditNotesFromRosReceipts = async (req, res) => {
     const [rosReceipts] = await db.execute(`
       SELECT id, receipt_number, receipt_date, bills, created_at
       FROM ros_receipts 
-      WHERE MONTH(receipt_date) = ? AND YEAR(receipt_date) = ?
+      WHERE MONTH(receipt_date) = ? AND YEAR(receipt_date) = ?${storeFilter}
       ORDER BY receipt_date DESC
-    `, [parseInt(month), parseInt(year)]);
+    `, [parseInt(month), parseInt(year), ...storeParams]);
 
     const creditNotesFromRos = [];
 
@@ -1357,8 +1362,8 @@ const getCreditNotesFromRosReceipts = async (req, res) => {
       for (const bill of cnBills) {
         // Check if this credit note already exists in credit_notes table
         const [existingCreditNote] = await db.execute(
-          'SELECT id FROM credit_notes WHERE credit_note_number = ?',
-          [bill.bill_number]
+          `SELECT id FROM credit_notes WHERE credit_note_number = ?${storeFilter}`,
+          [bill.bill_number, ...storeParams]
         );
         
         // If it doesn't exist, add it to the list
@@ -1406,6 +1411,8 @@ const getCreditNotesFromRosReceipts = async (req, res) => {
 const getCreditNotesInRos = async (req, res) => {
   try {
     const { month } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeParams = storeId ? [storeId] : [];
     
     // First, get all credit note numbers from ROS receipts (AC/EC/CN)
     let rosQuery = `
@@ -1413,11 +1420,13 @@ const getCreditNotesInRos = async (req, res) => {
       FROM ros_receipts
     `;
     
-    const rosParams = [];
+    const rosParams = [...storeParams];
     
     if (month) {
-      rosQuery += ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
+      rosQuery += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(receipt_date, '%Y-%m') = ?` : ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
       rosParams.push(month);
+    } else if (storeParams.length) {
+      rosQuery += ` WHERE store_id = ?`;
     }
     
     const [rosReceipts] = await db.execute(rosQuery, rosParams);
@@ -1461,11 +1470,13 @@ const getCreditNotesInRos = async (req, res) => {
       FROM credit_notes
     `;
     
-    const params = [];
+    const params = [...storeParams];
     
     if (month) {
-      query += ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
+      query += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?` : ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
       params.push(month);
+    } else if (storeParams.length) {
+      query += ` WHERE store_id = ?`;
     }
     
     query += ` ORDER BY date DESC, created_at DESC LIMIT 100`;
@@ -1531,6 +1542,8 @@ const getCreditNotesInRos = async (req, res) => {
 const getCreditNotesNotInRos = async (req, res) => {
   try {
     const { month } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    const storeParams = storeId ? [storeId] : [];
     
     // First, get all credit note numbers from ROS receipts (AC/EC/CN)
     let rosQuery = `
@@ -1538,11 +1551,13 @@ const getCreditNotesNotInRos = async (req, res) => {
       FROM ros_receipts
     `;
     
-    const rosParams = [];
+    const rosParams = [...storeParams];
     
     if (month) {
-      rosQuery += ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
+      rosQuery += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(receipt_date, '%Y-%m') = ?` : ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
       rosParams.push(month);
+    } else if (storeParams.length) {
+      rosQuery += ` WHERE store_id = ?`;
     }
     
     const [rosReceipts] = await db.execute(rosQuery, rosParams);
@@ -1586,11 +1601,13 @@ const getCreditNotesNotInRos = async (req, res) => {
       FROM credit_notes
     `;
     
-    const params = [];
+    const params = [...storeParams];
     
     if (month) {
-      query += ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
+      query += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?` : ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
       params.push(month);
+    } else if (storeParams.length) {
+      query += ` WHERE store_id = ?`;
     }
     
     query += ` ORDER BY date DESC, created_at DESC LIMIT 100`;

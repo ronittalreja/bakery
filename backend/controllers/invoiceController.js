@@ -199,7 +199,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
     await connection.commit();
 
     // Check if this invoice appears in any existing ROS receipts and update status
-    await checkAndUpdateInvoiceStatus(invoiceId, parsedData.invoiceNo, connection);
+    await checkAndUpdateInvoiceStatus(invoiceId, parsedData.invoiceNo, connection, storeId);
 
     return invoiceId;
   } catch (error) {
@@ -494,16 +494,18 @@ const verifyInvoice = async (req, res) => {
 };
 
 // Check if invoice exists in any ROS receipt and update status to cleared (reverse logic)
-const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection) => {
+const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection, storeId = null) => {
   try {
     console.log(`Checking reverse logic for invoice: ${invoiceNumber}`);
     
-    // Check if this invoice number exists in any ROS receipt bills
+    // Check if this invoice number exists in any ROS receipt bills (same store only)
+    const storeFilter = storeId ? ' AND store_id = ?' : '';
+    const storeParams = storeId ? [storeId] : [];
     const [rosReceipts] = await connection.execute(`
       SELECT id, receipt_number, bills 
       FROM ros_receipts 
-      WHERE JSON_SEARCH(bills, 'one', ?, NULL, '$[*].bill_number') IS NOT NULL
-    `, [invoiceNumber]);
+      WHERE JSON_SEARCH(bills, 'one', ?, NULL, '$[*].bill_number') IS NOT NULL${storeFilter}
+    `, [invoiceNumber, ...storeParams]);
     
     if (rosReceipts.length > 0) {
       console.log(`Found ${rosReceipts.length} ROS receipt(s) containing invoice ${invoiceNumber}`);

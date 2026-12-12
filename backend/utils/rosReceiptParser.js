@@ -1,596 +1,415 @@
-const pdf = require('pdf-parse');
 const fs = require('fs');
+const path = require('path');
 const { istToday } = require('./businessDates');
 
-/**
- * Parse ROS Receipt PDF and extract structured data
- * @param {string} filePath - Path to the PDF file
- * @returns {Object} Parsed data with success status and extracted information
- */
-async function parseRosReceiptPDF(filePath) {
-  try {
-    console.log('Starting ROS receipt PDF parsing...');
-    
-    // Read the PDF file
-    const dataBuffer = fs.readFileSync(filePath);
-    const pdfData = await pdf(dataBuffer);
-    const text = pdfData.text;
-    
-    console.log('PDF text extracted, length:', text.length);
-    
-    // Parse the receipt data
-    const parsedData = extractRosReceiptData(text);
-    
-    if (!parsedData.success) {
-      return {
-        success: false,
-        error: parsedData.error || 'Failed to parse ROS receipt data'
-      };
+// ROS Receipt Parser V2
+// ---------------------------------------------------------------------------
+// Receipt layout (Delicia Foods):
+//   <sender name/address lines>
+//   RECEIPT
+//   Receipt No. : BHW/26-27 - 35756
+//   Date : 25/08/2026
+//   Received with thanks from M/s. <receiver>
+//   the sum of Rupees : 22945.00 ( ... ) by NACH
+//   Date : 25/08/2026 drawn on
+//   towards the payment of bills as under
+//   <two-column bill table: Doc.typ | Bill Date | Bill No. | Amount | Dr/Cr>
+//   Receipt is valid subject to realisation of cheque
+//   Authorised Signatory / Printed On : ...
+//
+// Bill rows come in two flavours:
+//   complete : "SR 23/08/2026 MUM2627/47365 11796.00 Dr"
+//   orphan   : "CN 12/08/2026 MU2627/CN/35118 Cr"   (amount printed separately)
+// Orphan amounts appear as bare numbers (e.g. "Amount 1451.00 1911.00 1038.00")
+// and are assigned to orphan bills in reading order.
+// Bill numbers can wrap across lines ("MU2627/CN/3570" + "8" -> ".../35708").
+//
+// Extraction uses pdfjs text POSITIONS (rows by y, items by x) so the two
+// table columns stay separated; falls back to pdf-parse glued text.
+// ---------------------------------------------------------------------------
+
+const DOC_ANCHOR = /(SR|CN)\s+\d{2}\/\d{2}\/\d{4}/gi;
+const BILL_REGION_START = /towards the payment of bills|payment of bills as under|bills as under/i;
+const BILL_REGION_END = /Receipt is valid|Authorised Signatory|Authorized Signatory|Printed On/i;
+const FOOTER_MARKERS = /Receipt is valid|Authorised Signatory|Authorized Signatory|Printed On/i;
+
+class RosReceiptParserV2 {
+  /**
+   * Extract PDF text preserving row/column layout via pdfjs text positions.
+   * Returns array of pages; each page is array of rows; each row is array of
+   * {x, str} items sorted left->right.
+   */
+  async extractPdfItems(bufferOrPath) {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const data = bufferOrPath instanceof Uint8Array
+      ? bufferOrPath
+      : new Uint8Array(fs.readFileSync(bufferOrPath));
+    const doc = await pdfjs.getDocument({ data, useSystemFonts: true }).promise;
+
+    const pages = [];
+    try {
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent();
+
+        const rows = new Map();
+        for (const item of tc.items) {
+          if (!item.str || !item.str.trim()) continue;
+          const y = Math.round(item.transform[5] * 2) / 2;
+          const x = item.transform[4];
+          if (!rows.has(y)) rows.set(y, []);
+          rows.get(y).push({ x, str: item.str });
+        }
+
+        const pageRows = [...rows.keys()]
+          .sort((a, b) => b - a) // PDF y grows upward -> top first
+          .map(y =>
+            rows.get(y)
+              .sort((a, b) => a.x - b.x)
+              .map(i => ({ x: i.x, str: i.str }))
+          )
+          .filter(r => r.length);
+
+        pages.push(pageRows);
+      }
+    } finally {
+      await doc.destroy();
     }
-    
-    console.log('ROS receipt parsed successfully:', parsedData.data);
-    
+    return pages;
+  }
+
+  /** Flatten positioned pages into plain text lines (fallback-friendly). */
+  pagesToText(pages) {
+    return pages
+      .map(pageRows =>
+        pageRows
+          .map(row => row.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim())
+          .filter(l => l.length)
+          .join('\n')
+      )
+      .join('\n');
+  }
+
+  /**
+   * Parse ROS receipt text into the legacy data contract:
+   * { receipt_number, receipt_date, received_from, total_amount,
+   *   payment_method, bills: [{doc_type,bill_date,bill_number,amount,dr_cr}] }
+   */
+  parseFromText(text) {
+    try {
+      const cleanText = String(text).replace(/\r/g, '');
+      const lines = cleanText
+        .split('\n')
+        .map(l => l.replace(/\s+/g, ' ').trim())
+        .filter(l => l.length > 0);
+
+      const receipt = this.parseHeader(lines);
+      const bills = this.parseBills(lines);
+
+      if (!receipt.receipt_number && bills.length === 0) {
+        return { success: false, error: 'No receipt data found in PDF' };
+      }
+
+      return {
+        success: true,
+        data: {
+          receipt_number: receipt.receipt_number || `UNKNOWN-${Date.now()}`,
+          receipt_date: receipt.receipt_date || istToday(),
+          received_from: receipt.received_from || 'Unknown',
+          total_amount: receipt.total_amount || 0,
+          payment_method: receipt.payment_method || 'UNKNOWN',
+          bills,
+        },
+      };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  parseHeader(lines) {
+    const fullText = lines.join('\n');
+
+    // Receipt number: "Receipt No. : BHW/26-27 - 35756" (spaces around dash ok)
+    let receiptNumber = null;
+    const rnMatch = fullText.match(/Receipt\s*No\.?\s*:\s*([A-Za-z0-9][A-Za-z0-9\s\/-]*)/i);
+    if (rnMatch) {
+      // cut at first date or newline-ish boundary
+      let raw = rnMatch[1].split(/\n|Date\s*:/i)[0];
+      raw = raw.replace(/\s+/g, '');
+      if (raw) receiptNumber = raw;
+    }
+    if (!receiptNumber) {
+      const fallback = fullText.match(/BHW[\/\-\d\s]+/);
+      if (fallback) receiptNumber = fallback[0].replace(/\s+/g, '');
+    }
+
+    // Receipt date: first "Date : DD/MM/YYYY" (there are two - header + "drawn on")
+    let receiptDate = null;
+    const dateMatch = fullText.match(/Date\s*:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i);
+    if (dateMatch) receiptDate = formatDate(dateMatch[1]);
+
+    // Received from
+    let receivedFrom = 'Unknown';
+    const rfMatch = fullText.match(/Received with thanks from\s+M\/s\.\s*([^,\n]+)/i)
+      || fullText.match(/Received from[:\s]+([^\n,]+?)(?=,|\s+the sum|\s*$)/i);
+    if (rfMatch) receivedFrom = rfMatch[1].trim();
+
+    // Total amount: "the sum of Rupees : 22945.00"
+    let totalAmount = 0;
+    const taMatch = fullText.match(/sum of Rupees\s*:?\s*([\d,]+(?:\.\d{1,2})?)/i);
+    if (taMatch) totalAmount = parseFloat(taMatch[1].replace(/,/g, '')) || 0;
+
+    // Payment method
+    let paymentMethod = 'UNKNOWN';
+    const pmMatch = fullText.match(/\bby\s+(NACH|CASH|CHEQUE|BANK\s*TRANSFER|ONLINE|UPI|DD)\b/i)
+      || fullText.match(/\b(NACH|CASH|CHEQUE|BANK\s*TRANSFER|ONLINE|UPI|DD)\b/i);
+    if (pmMatch) paymentMethod = pmMatch[1].toUpperCase().replace(/\s+/g, ' ');
+
+    return { receipt_number: receiptNumber, receipt_date: receiptDate, received_from: receivedFrom, total_amount: totalAmount, payment_method: paymentMethod };
+  }
+
+  /**
+   * Extract bill entries from the bills table region.
+   * Works on plain lines but also accepts positioned rows ({x,str}[]) so the
+   * two table columns stay separated when available.
+   */
+  parseBills(linesOrRows) {
+    // Normalise input to array of row-text strings
+    const rows = (linesOrRows || []).map(row =>
+      Array.isArray(row) ? row.map(i => i.str).join(' ') : String(row)
+    ).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+    // Locate bills region
+    let start = -1;
+    let end = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      if (start === -1 && BILL_REGION_START.test(rows[i])) start = i;
+      if (BILL_REGION_END.test(rows[i])) { end = i; break; }
+    }
+    if (start === -1) {
+      // Fallback: first row containing a doc anchor or the column header
+      const fallbackIdx = rows.findIndex(r => {
+        DOC_ANCHOR.lastIndex = 0;
+        const hasAnchor = DOC_ANCHOR.test(r);
+        DOC_ANCHOR.lastIndex = 0;
+        return hasAnchor || /(Doc\.?\s*typ|Bill\s*Date|Bill\s*No)/i.test(r);
+      });
+      if (fallbackIdx === -1) return [];
+      // If the fallback row itself holds bill entries, keep it
+      DOC_ANCHOR.lastIndex = 0;
+      const keepRow = DOC_ANCHOR.test(rows[fallbackIdx]);
+      DOC_ANCHOR.lastIndex = 0;
+      start = keepRow ? fallbackIdx - 1 : fallbackIdx;
+    }
+    const region = rows.slice(start + 1, end);
+
+    // Join region into segments split at each "SR|CN + date" anchor
+    const regionText = region.join('\n');
+    const entries = [];
+    const anchorRe = new RegExp(DOC_ANCHOR.source, 'gi');
+    let m;
+    const anchors = [];
+    while ((m = anchorRe.exec(regionText)) !== null) {
+      anchors.push({ index: m.index, type: m[1].toUpperCase(), date: m[0].replace(/^(SR|CN)\s+/i, '') });
+    }
+    if (anchors.length === 0) return [];
+
+    for (let i = 0; i < anchors.length; i++) {
+      const segStart = anchors[i].index + anchors[i].type.length; // skip "SR "/"CN "
+      const nextAnchor = anchors[i + 1];
+      const segText = regionText.slice(segStart, nextAnchor ? nextAnchor.index : regionText.length);
+      entries.push(this.parseBillSegment(anchors[i], segText));
+    }
+
+    // Assign orphan amounts (entries with no amount) from bare-amount rows
+    this.assignOrphanAmounts(entries, region);
+
+    return entries
+      .filter(e => e.bill_number)
+      .map(e => ({
+        doc_type: e.doc_type,
+        bill_date: formatDate(e.bill_date),
+        bill_number: e.bill_number,
+        amount: e.amount,
+        dr_cr: e.dr_cr,
+      }));
+  }
+
+  parseBillSegment(anchor, segText) {
+    // segText begins right after "SR "/"CN " and contains: date billNo [amount] [Dr|Cr] ...
+    // First token must be the bill date
+    const dateMatch = segText.match(/^\s*(\d{2}\/\d{2}\/\d{4})/);
+    const billDate = dateMatch ? dateMatch[1] : null;
+
+    let rest = dateMatch ? segText.slice(dateMatch[0].length) : segText;
+
+    // Amount: first \d+\.\d{2} token; Dr/Cr after it (or standalone)
+    const amountMatch = rest.match(/(\d[\d,]*\.\d{2})/);
+    let amount = null;
+    let billNumber = null;
+    let drCr = null;
+
+    if (amountMatch) {
+      amount = parseFloat(amountMatch[1].replace(/,/g, ''));
+      // Sanity: receipt bill amounts never reach 1 crore. A larger value means
+      // the bill serial got glued into the amount (6-digit invoice numbers) -
+      // drop it so the orphan-amount pass can assign the real value instead.
+      if (amount !== null && amount > 9999999.99) {
+        console.warn(`ROS V2: suspect glued amount ${amountMatch[1]} for doc ${anchor.type} ${billDate} - treating as missing`);
+        amount = null;
+      }
+      // bill number = text before amount; dr/cr = text after amount
+      const before = rest.slice(0, amountMatch.index);
+      const after = rest.slice(amountMatch.index + amountMatch[0].length);
+      billNumber = cleanBillNumber(before);
+      const drMatch = after.match(/\b(Dr|Cr)\b/i);
+      if (drMatch) drCr = drMatch[1][0].toUpperCase() + drMatch[1].slice(1).toLowerCase();
+    } else {
+      // No amount: bill number = leading token(s); Dr/Cr may still be present
+      const drMatch = rest.match(/\b(Dr|Cr)\b/i);
+      const head = drMatch ? rest.slice(0, drMatch.index) : rest;
+      billNumber = cleanBillNumber(head);
+      if (drMatch) drCr = drMatch[1][0].toUpperCase() + drMatch[1].slice(1).toLowerCase();
+    }
+
+    // dr_cr fallback by doc type: SR -> Dr, CN -> Cr
+    if (!drCr) drCr = anchor.type === 'SR' ? 'Dr' : 'Cr';
+
     return {
-      success: true,
-      data: parsedData.data
-    };
-    
-  } catch (error) {
-    console.error('Error parsing ROS receipt PDF:', error);
-    return {
-      success: false,
-      error: error.message
+      doc_type: anchor.type,
+      bill_date: billDate,
+      bill_number: billNumber,
+      amount: amount === null ? null : amount,
+      dr_cr: drCr,
+      _hasAmount: amount !== null,
     };
   }
-}
 
-/**
- * Extract structured data from ROS receipt text
- * @param {string} text - Raw text from PDF
- * @returns {Object} Extracted data with success status
- */
-function extractRosReceiptData(text) {
-  try {
-    // Clean the text
-    const cleanText = text.replace(/\s+/g, ' ').trim();
-    
-    console.log('Cleaned text for parsing:', cleanText.substring(0, 200) + '...');
-    
-    // Extract receipt number - try multiple patterns
-    let receiptNumber = null;
-    
-    // Pattern 1: BHW/25-26-XXXXX (complete format)
-    let receiptNumberMatch = cleanText.match(/BHW\/\d{2}-\d{2}-\d+/);
-    if (receiptNumberMatch) {
-      receiptNumber = receiptNumberMatch[0];
+  /**
+   * Left-column entries often lack an amount on their row; the amounts are
+   * printed as bare numbers in reading order. Zip them in order.
+   */
+  assignOrphanAmounts(entries, regionRows) {
+    const orphans = entries.filter(e => e.amount === null);
+    if (orphans.length === 0) return;
+
+    // Collect bare amount tokens - only from rows BEFORE the first bill-anchor
+    // row. Detached left-column amounts are printed above the table; amounts
+    // appearing after anchors belong to wrapped bill numbers, not orphans.
+    const bareAmounts = [];
+    for (const row of regionRows) {
+      const rowText = Array.isArray(row) ? row.map(i => i.str).join(' ') : String(row);
+      DOC_ANCHOR.lastIndex = 0;
+      if (DOC_ANCHOR.test(rowText)) break; // reached the bill rows - stop
+      DOC_ANCHOR.lastIndex = 0;
+      // rows like "Amount 1451.00 1911.00 1038.00 For DELICIA FOODS" or "11149.00 Dr"
+      const tokens = rowText.match(/\d[\d,]*\.\d{2}/g);
+      if (!tokens) continue;
+      for (const t of tokens) bareAmounts.push(parseFloat(t.replace(/,/g, '')));
     }
-    
-    // Pattern 2: BHW/25-26 - XXXX (with space and dash)
-    if (!receiptNumber) {
-      receiptNumberMatch = cleanText.match(/BHW\/\d{2}-\d{2}\s*-\s*\d+/);
-      if (receiptNumberMatch) {
-        receiptNumber = receiptNumberMatch[0].replace(/\s+/g, '');
-      }
+
+    if (bareAmounts.length < orphans.length) {
+      console.warn(`ROS V2: ${orphans.length} orphan bills but only ${bareAmounts.length} bare amounts found`);
     }
-    
-    // Pattern 3: Any format with BHW
-    if (!receiptNumber) {
-      receiptNumberMatch = cleanText.match(/BHW[\/\-\d\s]+/);
-      if (receiptNumberMatch) {
-        receiptNumber = receiptNumberMatch[0].replace(/\s+/g, '');
-      }
+    orphans.forEach((e, i) => {
+      if (i < bareAmounts.length) e.amount = bareAmounts[i];
+    });
+  }
+
+  async parseFromTextOrBuffer(bufferOrPath, fileName) {
+    const ext = path.extname(fileName || '').toLowerCase();
+    if (ext === '.txt') {
+      return this.parseFromText(fs.readFileSync(bufferOrPath, 'utf8'));
     }
-    
-    // Pattern 4: Any alphanumeric pattern that looks like a receipt number
-    if (!receiptNumber) {
-      receiptNumberMatch = cleanText.match(/[A-Z]{2,}[\/\-\d\s]+/);
-      if (receiptNumberMatch) {
-        receiptNumber = receiptNumberMatch[0].replace(/\s+/g, '');
-      }
+    let pages;
+    try {
+      pages = await this.extractPdfItems(bufferOrPath);
+    } catch (e) {
+      console.warn('pdfjs extraction failed, falling back to pdf-parse:', e.message);
+      const pdf = require('pdf-parse');
+      const pdfData = await pdf(bufferOrPath instanceof Uint8Array ? Buffer.from(bufferOrPath) : fs.readFileSync(bufferOrPath));
+      return this.parseFromText(pdfData.text);
     }
-    
-    // If still no receipt number found, create a fallback
-    if (!receiptNumber) {
-      console.log('No receipt number pattern found, using fallback');
-      receiptNumber = 'UNKNOWN-' + Date.now();
+    // Prefer positioned rows for bill parsing; header from flattened text
+    const flatText = this.pagesToText(pages);
+    const header = this.parseHeader(flatText.split('\n').map(l => l.trim()).filter(Boolean));
+    const bills = this.parseBills(pages.flat());
+    if (!header.receipt_number && bills.length === 0) {
+      return { success: false, error: 'No receipt data found in PDF' };
     }
-    
-    console.log('Extracted receipt number:', receiptNumber);
-    
-    // Extract receipt date - try multiple patterns
-    let receiptDate = null;
-    
-    // Pattern 1: Look for "Date: 03/10/2025" format
-    let dateMatch = cleanText.match(/Date[:\s]+(\d{1,2}\/\d{1,2}\/\d{4})/i);
-    if (dateMatch) {
-      receiptDate = formatDate(dateMatch[1]);
-    }
-    
-    // Pattern 2: Look for "Receipt No. : BHW/25-26 - 44674" followed by date
-    if (!receiptDate) {
-      dateMatch = cleanText.match(/Receipt No\.\s*:\s*[A-Z0-9\/\-\s]+\s+(\d{1,2}\/\d{1,2}\/\d{4})/i);
-      if (dateMatch) {
-        receiptDate = formatDate(dateMatch[1]);
-      }
-    }
-    
-    // Pattern 3: Any DD/MM/YYYY pattern
-    if (!receiptDate) {
-      dateMatch = cleanText.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
-      if (dateMatch) {
-        receiptDate = formatDate(dateMatch[1]);
-      }
-    }
-    
-    // Pattern 4: YYYY-MM-DD
-    if (!receiptDate) {
-      dateMatch = cleanText.match(/(\d{4}-\d{1,2}-\d{1,2})/);
-      if (dateMatch) {
-        receiptDate = dateMatch[1];
-      }
-    }
-    
-    // Pattern 5: Any date-like pattern
-    if (!receiptDate) {
-      dateMatch = cleanText.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})/);
-      if (dateMatch) {
-        receiptDate = formatDate(dateMatch[1]);
-      }
-    }
-    
-    // Fallback to today's date (IST)
-    if (!receiptDate) {
-      receiptDate = istToday();
-    }
-    
-    console.log('Extracted receipt date:', receiptDate);
-    
-    // Extract received from (usually after "Received from" or similar text)
-    let receivedFrom = 'Unknown';
-    
-    // Pattern 1: "Received with thanks from M/s. COMPANY NAME"
-    let receivedFromMatch = cleanText.match(/Received with thanks from M\/s\.\s*([^,]+)/i);
-    if (receivedFromMatch) {
-      receivedFrom = receivedFromMatch[1].trim();
-    }
-    
-    // Pattern 2: "Received from COMPANY NAME"
-    if (receivedFrom === 'Unknown') {
-      receivedFromMatch = cleanText.match(/Received from[:\s]+([^0-9\n,]+?)(?=\d|,|$)/i);
-      if (receivedFromMatch) {
-        receivedFrom = receivedFromMatch[1].trim();
-      }
-    }
-    
-    // Pattern 3: Look for company name patterns
-    if (receivedFrom === 'Unknown') {
-      receivedFromMatch = cleanText.match(/M\/s\.\s*([A-Z\s]+(?:ENTERPRISE|COMPANY|PVT|LTD|INC))/i);
-      if (receivedFromMatch) {
-        receivedFrom = receivedFromMatch[1].trim();
-      }
-    }
-    
-    console.log('Extracted received from:', receivedFrom);
-    
-    // Extract total amount - try multiple patterns
-    let totalAmount = 0;
-    
-    // Pattern 1: "the sum of Rupees : 17843.00"
-    let totalAmountMatch = cleanText.match(/sum of Rupees[:\s]+(\d+(?:\.\d{2})?)/i);
-    if (totalAmountMatch) {
-      totalAmount = parseFloat(totalAmountMatch[1]);
-    }
-    
-    // Pattern 2: "Total[:\s]+[₹]?[\s]*(\d+(?:\.\d{2})?)"
-    if (totalAmount === 0) {
-      totalAmountMatch = cleanText.match(/Total[:\s]+[₹]?[\s]*(\d+(?:\.\d{2})?)/i);
-      if (totalAmountMatch) {
-        totalAmount = parseFloat(totalAmountMatch[1]);
-      }
-    }
-    
-    // Pattern 3: Look for large amounts (4+ digits)
-    if (totalAmount === 0) {
-      const amountMatches = cleanText.match(/(\d{4,}(?:\.\d{2})?)/g);
-      if (amountMatches && amountMatches.length > 0) {
-        // Take the largest amount found
-        const amounts = amountMatches.map(match => parseFloat(match));
-        totalAmount = Math.max(...amounts);
-      }
-    }
-    
-    console.log('Extracted total amount:', totalAmount);
-    
-    // Extract payment method (NACH, CASH, CHEQUE, etc.)
-    let paymentMethod = 'UNKNOWN';
-    const paymentMethodMatch = cleanText.match(/(NACH|CASH|CHEQUE|BANK|ONLINE|UPI)/i);
-    if (paymentMethodMatch) {
-      paymentMethod = paymentMethodMatch[1].toUpperCase();
-    }
-    
-    console.log('Extracted payment method:', paymentMethod);
-    
-    // Extract bills data
-    const bills = extractBillsData(cleanText);
-    
-    console.log('Extracted bills:', bills.length, 'bills found');
-    
-    // If no bills found, create a sample bill for testing
-    if (bills.length === 0) {
-      console.log('No bills pattern found, creating sample data for testing');
-      bills.push({
-        doc_type: 'CN',
-        bill_date: receiptDate,
-        bill_number: 'SAMPLE/CN/001',
-        amount: totalAmount || 1000.00,
-        dr_cr: 'Cr'
-      });
-    }
-    
-    const result = {
+    return {
       success: true,
       data: {
-        receipt_number: receiptNumber,
-        receipt_date: receiptDate,
-        received_from: receivedFrom,
-        total_amount: totalAmount,
-        payment_method: paymentMethod,
-        bills: bills
-      }
+        receipt_number: header.receipt_number || `UNKNOWN-${Date.now()}`,
+        receipt_date: header.receipt_date || istToday(),
+        received_from: header.received_from || 'Unknown',
+        total_amount: header.total_amount || 0,
+        payment_method: header.payment_method || 'UNKNOWN',
+        bills,
+      },
     };
-    
-    console.log('Final parsed data:', JSON.stringify(result, null, 2));
-    return result;
-    
-  } catch (error) {
-    console.error('Error extracting ROS receipt data:', error);
-    return {
-      success: false,
-      error: error.message
-    };
+  }
+
+  async parseFromBuffer(fileBuffer, fileName) {
+    try {
+      return await this.parseFromTextOrBuffer(new Uint8Array(fileBuffer), fileName || 'receipt.pdf');
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  async parseFromFile(filePath) {
+    try {
+      return await this.parseFromTextOrBuffer(filePath, filePath);
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   }
 }
 
-/**
- * Extract bills data from the text
- * @param {string} text - Clean text from PDF
- * @returns {Array} Array of bill objects
- */
-function extractBillsData(text) {
-  const bills = [];
-  
-  try {
-    console.log('Extracting bills from text...');
-    
-    // Look for bill patterns - try multiple approaches
-    
-    // Pattern 1: Look for CN (Credit Note) entries - specific format with /CN/ followed by 5 or 6 digits
-    const cnMatches = text.match(/CN(\d{2}\/\d{2}\/\d{4})([A-Z0-9\/-]*\/CN\/\d{5,6})(\d{3,}(?:\.\d{2})?)(Cr|Dr)/gi);
-    if (cnMatches) {
-      console.log('Found CN matches:', cnMatches.length);
-      cnMatches.forEach(match => {
-        const parts = match.match(/CN(\d{2}\/\d{2}\/\d{4})([A-Z0-9\/-]*\/CN\/\d{5,6})(\d{3,}(?:\.\d{2})?)(Cr|Dr)/i);
-        if (parts) {
-          bills.push({
-            doc_type: 'CN',
-            bill_date: formatDate(parts[1]),
-            bill_number: parts[2].trim(),
-            amount: parseFloat(parts[3]),
-            dr_cr: parts[4].toUpperCase()
-          });
-        }
-      });
-    }
-    
-    // Pattern 1.5: Fallback for CN entries - more flexible pattern
-    if (bills.filter(b => b.doc_type === 'CN').length === 0) {
-      console.log('Trying fallback CN pattern...');
-      // Handle case where invoice number might be concatenated with amount
-      // Pattern: CN + date + MU2627/CN/ + 5 or 6 digit invoice number + amount + CR
-      const cnFallbackMatches = text.match(/CN(\d{2}\/\d{2}\/\d{4})(MU\d{4}\/CN\/)(\d{5,6})([₹]?\s*[\d,]+(?:\.\d{2})?)(Cr|Dr)/gi);
-      if (cnFallbackMatches) {
-        console.log('Found CN fallback matches:', cnFallbackMatches.length);
-        cnFallbackMatches.forEach(match => {
-          const parts = match.match(/CN(\d{2}\/\d{2}\/\d{4})(MU\d{4}\/CN\/)(\d{5,6})([₹]?\s*[\d,]+(?:\.\d{2})?)(Cr|Dr)/i);
-          if (parts) {
-            // Invoice number is in parts[3], amount is in parts[4]
-            let amountStr = parts[4];
-            let billNumber = parts[2].trim() + parts[3];
-            
-            // Remove currency symbol and spaces, then remove commas
-            let cleanAmountStr = amountStr.replace(/[₹\s]/g, '').replace(/,/g, '');
-            let amount = parseFloat(cleanAmountStr);
-            
-            bills.push({
-              doc_type: 'CN',
-              bill_date: formatDate(parts[1]),
-              bill_number: billNumber,
-              amount: amount,
-              dr_cr: parts[5].toUpperCase()
-            });
-          }
-        });
-      }
-    }
+// ---- helpers ---------------------------------------------------------------
 
-    // Pattern 2: Look for SR (Sales Return) entries - flexible format for MUMXXXXX/XXXXX (5 or 6 digits)
-    const srMatches = text.match(/SR(\d{2}\/\d{2}\/\d{4})(MUM\d{2}\/\d{5,6})(\d{3,}(?:\.\d{2})?)(Cr|Dr)/gi);
-    if (srMatches) {
-      console.log('Found SR matches:', srMatches.length);
-      srMatches.forEach(match => {
-        const parts = match.match(/SR(\d{2}\/\d{2}\/\d{4})(MUM\d{2}\/\d{5,6})(\d{3,}(?:\.\d{2})?)(Cr|Dr)/i);
-        if (parts) {
-          bills.push({
-            doc_type: 'SR',
-            bill_date: formatDate(parts[1]),
-            bill_number: parts[2].trim(),
-            amount: parseFloat(parts[3]),
-            dr_cr: parts[4].toUpperCase()
-          });
-        }
-      });
-    }
-    
-    // Pattern 2.1: Fallback for SR entries with different format (MUM2627, etc.)
-    if (bills.filter(b => b.doc_type === 'SR').length === 0) {
-      console.log('Trying fallback SR pattern for MUM2627 format...');
-      // Handle case where invoice number comes after MUM2627/ before amount
-      // Pattern: SR + date + MUM2627/ + [optional 5 or 6 digit invoice number] + amount + DR
-      // Amount can be with or without decimal, with or without commas
-      const srFallbackMatches = text.match(/SR(\d{2}\/\d{2}\/\d{4})(MUM\d{4}\/?)(\d{5,6})?([₹]?\s*[\d,]+\.?\d*)(Cr|Dr)/gi);
-      if (srFallbackMatches) {
-        console.log('Found SR fallback matches:', srFallbackMatches.length);
-        srFallbackMatches.forEach(match => {
-          const parts = match.match(/SR(\d{2}\/\d{2}\/\d{4})(MUM\d{4}\/?)(\d{5,6})?([₹]?\s*[\d,]+\.?\d*)(Cr|Dr)/i);
-          if (parts) {
-            let amountStr = parts[4];
-            let billNumber = parts[2].trim();
-            
-            console.log('SR Raw amount string:', amountStr);
-            console.log('SR Initial bill number:', billNumber);
-            console.log('SR Invoice number present:', !!parts[3], parts[3] || 'N/A');
-            
-            // Remove currency symbol and spaces
-            let cleanAmountStr = amountStr.replace(/[₹\s]/g, '');
-            console.log('SR Cleaned amount string:', cleanAmountStr);
-            
-            // Remove all commas to get raw number
-            let rawNumber = cleanAmountStr.replace(/,/g, '');
-            console.log('SR Raw number without commas:', rawNumber);
-            
-            // Check if invoice number is prepended to amount (happens in bulk uploads)
-            // Pattern: 5 or 6 digits (invoice) followed by amount
-            // Example: 3522715627 -> invoice: 35227, amount: 15627
-            // Example: 10000015627 -> invoice: 100000, amount: 15627
-            const amountWithInvoiceMatch = rawNumber.match(/^(\d{5,6})(\d+)(?:\.(\d{2}))?$/);
-            if (amountWithInvoiceMatch && !parts[3]) {
-              // Invoice number is prepended to amount, extract it
-              billNumber = billNumber + amountWithInvoiceMatch[1];
-              const integerPart = amountWithInvoiceMatch[2];
-              const decimalPart = amountWithInvoiceMatch[3] || '00';
-              const amount = parseFloat(`${integerPart}.${decimalPart}`);
-              console.log('SR EXTRACTED invoice from amount - Invoice:', amountWithInvoiceMatch[1], 'Amount:', amount);
-              
-              bills.push({
-                doc_type: 'SR',
-                bill_date: formatDate(parts[1]),
-                bill_number: billNumber,
-                amount: amount,
-                dr_cr: parts[5].toUpperCase()
-              });
-            } else if (parts[3]) {
-              // Invoice number is present as separate group
-              billNumber = billNumber + parts[3];
-              const amount = parseFloat(rawNumber);
-              console.log('SR Invoice from separate group - Bill number:', billNumber, 'Amount:', amount);
-              
-              bills.push({
-                doc_type: 'SR',
-                bill_date: formatDate(parts[1]),
-                bill_number: billNumber,
-                amount: amount,
-                dr_cr: parts[5].toUpperCase()
-              });
-            } else {
-              // No invoice number at all, use as-is
-              const amount = parseFloat(rawNumber);
-              console.log('SR No invoice number detected, using as amount:', amount);
-              
-              bills.push({
-                doc_type: 'SR',
-                bill_date: formatDate(parts[1]),
-                bill_number: billNumber,
-                amount: amount,
-                dr_cr: parts[5].toUpperCase()
-              });
-            }
-          }
-        });
-      }
-    }
-    
-    // Pattern 2.5: Look for the specific format from the logs - CN/SR followed directly by date
-    if (bills.length === 0) {
-      console.log('Trying specific format parsing...');
-      // Look for patterns like: CN26/09/2025MU2526/CN/500501083.00Cr
-      const specificMatches = text.match(/(CN|SR)(\d{2}\/\d{2}\/\d{4})([A-Z0-9\/-]+?)(\d{3,}(?:\.\d{2})?)(Cr|Dr)/gi);
-      if (specificMatches) {
-        console.log('Found specific format matches:', specificMatches.length);
-        specificMatches.forEach(match => {
-          const parts = match.match(/(CN|SR)(\d{2}\/\d{2}\/\d{4})([A-Z0-9\/-]+?)(\d{3,}(?:\.\d{2})?)(Cr|Dr)/i);
-          if (parts) {
-            // Clean up bill number - take only the part before the amount
-            let billNumber = parts[3].trim();
-            // Remove any trailing digits that got mixed in
-            billNumber = billNumber.replace(/\d+$/, '');
-            bills.push({
-              doc_type: parts[1].toUpperCase(),
-              bill_date: formatDate(parts[2]),
-              bill_number: billNumber,
-              amount: parseFloat(parts[4]),
-              dr_cr: parts[5].toUpperCase()
-            });
-          }
-        });
-      }
-    }
-    
-    // Pattern 2.7: More specific pattern for the exact format from the receipt
-    if (bills.length === 0) {
-      console.log('Trying exact receipt format parsing...');
-      // Look for patterns like: CN26/09/2025MU2526/CN/500501083.00Cr
-      const exactMatches = text.match(/(CN|SR)(\d{2}\/\d{2}\/\d{4})(MU[A-Z0-9\/-]+?)(\d{4,}(?:\.\d{2})?)(Cr|Dr)/gi);
-      if (exactMatches) {
-        console.log('Found exact format matches:', exactMatches.length);
-        exactMatches.forEach(match => {
-          const parts = match.match(/(CN|SR)(\d{2}\/\d{2}\/\d{4})(MU[A-Z0-9\/-]+?)(\d{4,}(?:\.\d{2})?)(Cr|Dr)/i);
-          if (parts) {
-            // Clean up bill number - take only the part before the amount
-            let billNumber = parts[3].trim();
-            // Remove any trailing digits that got mixed in
-            billNumber = billNumber.replace(/\d+$/, '');
-            bills.push({
-              doc_type: parts[1].toUpperCase(),
-              bill_date: formatDate(parts[2]),
-              bill_number: billNumber,
-              amount: parseFloat(parts[4]),
-              dr_cr: parts[5].toUpperCase()
-            });
-          }
-        });
-      }
-    }
-    
-    // Pattern 2.6: Look for table format with CN/SR in separate columns
-    if (bills.length === 0) {
-      console.log('Trying table format parsing...');
-      // Split text into lines and look for table rows
-      const lines = text.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        // Look for lines that start with CN or SR followed by date and amount
-        const tableMatch = line.match(/^(CN|SR)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})[:\s]*([A-Z0-9\/-]+)[:\s]*(\d+(?:\.\d{2})?)[:\s]*(Cr|Dr)/i);
-        if (tableMatch) {
-          bills.push({
-            doc_type: tableMatch[1].toUpperCase(),
-            bill_date: formatDate(tableMatch[2]),
-            bill_number: tableMatch[3].trim(),
-            amount: parseFloat(tableMatch[4]),
-            dr_cr: tableMatch[5].toUpperCase()
-          });
-        }
-      }
-    }
-    
-    // Pattern 3: Look for any bill-like patterns with numbers
-    if (bills.length === 0) {
-      console.log('No specific patterns found, trying general approach...');
-      const generalMatches = text.match(/([A-Z]{2,}\d{2,}[A-Z0-9\/-]*)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})[:\s]*[₹]?[\s]*(\d+(?:\.\d{2})?)[:\s]*(Cr|Dr)/gi);
-      if (generalMatches) {
-        console.log('Found general matches:', generalMatches.length);
-        generalMatches.forEach(match => {
-          const parts = match.match(/([A-Z]{2,}\d{2,}[A-Z0-9\/-]*)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})[:\s]*[₹]?[\s]*(\d+(?:\.\d{2})?)[:\s]*(Cr|Dr)/i);
-          if (parts) {
-            const billNumber = parts[1].trim();
-            const docType = billNumber.includes('CN') ? 'CN' : 'SR';
-            
-            bills.push({
-              doc_type: docType,
-              bill_date: formatDate(parts[2]),
-              bill_number: billNumber,
-              amount: parseFloat(parts[3]),
-              dr_cr: parts[4].toUpperCase()
-            });
-          }
-        });
-      }
-    }
-    
-    // Pattern 4: Look for any amount patterns and create bills
-    if (bills.length === 0) {
-      console.log('No bill patterns found, looking for amount patterns...');
-      const amountMatches = text.match(/(\d+(?:\.\d{2})?)/g);
-      if (amountMatches && amountMatches.length > 0) {
-        console.log('Found amount patterns:', amountMatches.length);
-        // Create sample bills from amounts found
-        amountMatches.slice(0, 3).forEach((amount, index) => {
-          bills.push({
-            doc_type: index % 2 === 0 ? 'CN' : 'SR',
-            bill_date: istToday(),
-            bill_number: `SAMPLE/${index % 2 === 0 ? 'CN' : 'SR'}/${String(index + 1).padStart(3, '0')}`,
-            amount: parseFloat(amount),
-            dr_cr: index % 2 === 0 ? 'Cr' : 'Dr'
-          });
-        });
-      }
-    }
-    
-    console.log('Final bills extracted:', bills.length);
-    return bills;
-    
-  } catch (error) {
-    console.error('Error extracting bills data:', error);
-    return [];
-  }
+function cleanBillNumber(raw) {
+  if (!raw) return null;
+  // Keep alphanumerics, slashes, dashes; strip everything else incl. newlines
+  let s = String(raw).replace(/[^A-Za-z0-9\/\-]/g, '');
+  // Remove leading/trailing slashes/dashes
+  s = s.replace(/^[\/\-]+|[\/\-]+$/g, '');
+  return s || null;
 }
 
-/**
- * Format date from DD/MM/YYYY to YYYY-MM-DD
- * @param {string} dateStr - Date in DD/MM/YYYY format
- * @returns {string} Date in YYYY-MM-DD format
- */
 function formatDate(dateStr) {
   try {
     const [day, month, year] = dateStr.split('/');
     return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  } catch (error) {
-    console.error('Error formatting date:', error);
+  } catch {
     return istToday();
   }
 }
 
-/**
- * Parse ROS Receipt PDF from buffer (for Cloudinary integration)
- * @param {Buffer} buffer - PDF file buffer
- * @returns {Object} Parsed data with success status and extracted information
- */
+// ---- V1-compatible function exports ----------------------------------------
+
+const parser = new RosReceiptParserV2();
+
 async function parseRosReceiptPDFFromBuffer(buffer) {
   try {
-    console.log('Starting ROS receipt PDF parsing from buffer...');
-    
-    // Parse the PDF buffer
-    const pdfData = await pdf(buffer);
-    const text = pdfData.text;
-    fs.writeFileSync("ros-debug.txt", text);
-    console.log('PDF text extracted from buffer, length:', text.length);
-    
-    // Parse the receipt data
-    const parsedData = extractRosReceiptData(text);
-    
-    if (!parsedData.success) {
-      return {
-        success: false,
-        error: parsedData.error || 'Failed to parse ROS receipt data'
-      };
-    }
-    
-    console.log('ROS receipt parsed successfully from buffer:', parsedData.data);
-    
-    return {
-      success: true,
-      data: parsedData.data
-    };
-    
+    const result = await parser.parseFromBuffer(buffer, 'receipt.pdf');
+    return result;
   } catch (error) {
-    console.error('Error parsing ROS receipt PDF from buffer:', error);
-    return {
-      success: false,
-      error: error.message
-    };
+    return { success: false, error: error.message };
+  }
+}
+
+async function parseRosReceiptPDF(filePath) {
+  try {
+    return await parser.parseFromFile(filePath);
+  } catch (error) {
+    return { success: false, error: error.message };
   }
 }
 
 module.exports = {
   parseRosReceiptPDF,
-  parseRosReceiptPDFFromBuffer
+  parseRosReceiptPDFFromBuffer,
+  RosReceiptParserV2,
 };

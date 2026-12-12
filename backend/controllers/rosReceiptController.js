@@ -261,6 +261,13 @@ const uploadRosReceipt = async (req, res) => {
     
     // Process bills and update invoice/credit note statuses
     await processBillsAndUpdateStatuses(rosReceiptId, parsedData.data.bills);
+
+    // Reconcile: clear any pending invoice/CN whose number appeared in ANY of
+    // this store's ROS receipts (covers bills uploaded before the invoice/CN)
+    const reconciled = await reconcileClearedStatuses(storeId);
+    if (reconciled.invoices || reconciled.creditNotes) {
+      console.log(`Status reconciliation for store ${storeId}: ${reconciled.invoices} invoices, ${reconciled.creditNotes} credit notes cleared`);
+    }
     
     res.json({
       success: true,
@@ -281,16 +288,35 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
     console.log(`Processing ${bills.length} bills for ROS receipt ${rosReceiptId}`);
 
     // Scope all clearing updates to the receipt's own store
-    const [receiptRows] = await db.execute('SELECT store_id FROM ros_receipts WHERE id = ?', [rosReceiptId]);
-    const storeId = receiptRows[0]?.store_id || null;
+    const [receiptRows] = await db.execute('SELECT store_id, receipt_number, receipt_date, received_from FROM ros_receipts WHERE id = ?', [rosReceiptId]);
+    const receipt = receiptRows[0] || {};
+    const storeId = receipt.store_id || null;
     const storeFilter = storeId ? ' AND store_id = ?' : '';
     const storeParams = storeId ? [storeId] : [];
+    const receiptNumber = receipt.receipt_number || null;
+    const receiptDate = receipt.receipt_date || null;
+    const receivedFrom = receipt.received_from || 'ROS Receipt';
     
     for (const bill of bills) {
-      const { doc_type, bill_number, amount } = bill;
-      
-      console.log(`Processing bill: ${doc_type} - ${bill_number} - ${amount}`);
-      
+      // Sanitize: bill_number must be a plausible doc number, amount must be
+      // a sane positive number. Glued bill+amount parses (6-digit serials)
+      // previously produced huge amounts that overflowed DECIMAL(10,2).
+      const billNo = typeof bill?.bill_number === 'string' ? bill.bill_number.trim() : '';
+      const rawAmount = Number(bill?.amount);
+      const amount = Number.isFinite(rawAmount) && rawAmount > 0 && rawAmount < 10000000 ? rawAmount : null;
+
+      if (!billNo || billNo.length > 50 || !/\d{3,}/.test(billNo)) {
+        console.warn(`Skipping malformed bill entry: ${JSON.stringify(bill)}`);
+        continue;
+      }
+      if (amount === null) {
+        console.warn(`Bill ${billNo} has missing/invalid amount (${bill?.amount}), matching by number only`);
+      }
+
+      const { doc_type, bill_date } = bill;
+      const billDate = bill_date || receiptDate;
+      console.log(`Processing bill: ${doc_type} - ${billNo} - ${amount}`);
+
       if (doc_type === 'SR') {
         // Update invoice status - try multiple matching strategies
         // Strategy 1: Exact match by invoice number and amount
@@ -299,7 +325,9 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           SET status = 'cleared' 
           WHERE invoice_number = ? AND ABS(total_amount - ?) < 0.01${storeFilter}
         `;
-        let [invoiceResult] = await db.execute(invoiceQuery, [bill_number, amount, ...storeParams]);
+        let invoiceResult = amount !== null
+          ? (await db.execute(invoiceQuery, [billNo, amount, ...storeParams]))[0]
+          : { affectedRows: 0 };
         
         // Strategy 2: Match by invoice number only (if amount doesn't match)
         if (invoiceResult.affectedRows === 0) {
@@ -308,28 +336,37 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
             SET status = 'cleared' 
             WHERE invoice_number = ?${storeFilter}
           `;
-          [invoiceResult] = await db.execute(invoiceQuery, [bill_number, ...storeParams]);
+          [invoiceResult] = await db.execute(invoiceQuery, [billNo, ...storeParams]);
         }
         
-        // Strategy 3: Try to match partial invoice number (remove prefixes/suffixes)
+        // Strategy 3: Match by trailing serial (e.g. '/47365' or '/123456')
         if (invoiceResult.affectedRows === 0) {
-          const cleanBillNumber = bill_number.replace(/^[A-Z\/]+/, '').replace(/[\/\d]+$/, '');
-          invoiceQuery = `
-            UPDATE invoices 
-            SET status = 'cleared' 
-            WHERE (invoice_number LIKE ? OR invoice_number LIKE ?)${storeFilter}
-          `;
-          [invoiceResult] = await db.execute(invoiceQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`, ...storeParams]);
+          const serialMatch = billNo.match(/(\d{4,})\s*$/);
+          if (serialMatch) {
+            invoiceQuery = `
+              UPDATE invoices 
+              SET status = 'cleared' 
+              WHERE invoice_number LIKE ?${storeFilter}
+            `;
+            [invoiceResult] = await db.execute(invoiceQuery, [`%/${serialMatch[1]}`, ...storeParams]);
+          }
         }
         
         console.log(`Invoice update result: ${invoiceResult.affectedRows} rows affected`);
         
         if (invoiceResult.affectedRows > 0) {
-          // Get the actual invoice ID that was updated
-          const [invoiceIdResult] = await db.execute(
+          // Get the actual invoice ID that was updated (same match cascade)
+          const serialMatch = billNo.match(/(\d{4,})\s*$/);
+          let [invoiceIdResult] = await db.execute(
             `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter} LIMIT 1`,
-            [bill_number, ...storeParams]
+            [billNo, ...storeParams]
           );
+          if (invoiceIdResult.length === 0 && serialMatch) {
+            [invoiceIdResult] = await db.execute(
+              `SELECT id FROM invoices WHERE invoice_number LIKE ?${storeFilter} LIMIT 1`,
+              [`%/${serialMatch[1]}`, ...storeParams]
+            );
+          }
           
           if (invoiceIdResult.length > 0) {
             // Record the clearing with the actual invoice ID
@@ -338,11 +375,41 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
               (ros_receipt_id, item_type, item_id, bill_number, amount) 
               VALUES (?, 'invoice', ?, ?, ?)
             `;
-            await db.execute(clearQuery, [rosReceiptId, invoiceIdResult[0].id, bill_number, amount]);
-            console.log(`Recorded clearing for invoice: ${bill_number}`);
+            await db.execute(clearQuery, [rosReceiptId, invoiceIdResult[0].id, billNo, amount !== null ? amount : 0]);
+            console.log(`Recorded clearing for invoice: ${billNo}`);
           }
         } else {
-          console.log(`No matching invoice found for: ${bill_number} with amount ${amount}`);
+          // No matching invoice - auto-create it from the ROS bill so sales
+          // and business calculations include it (item detail unavailable).
+          let newInvoiceId = null;
+          try {
+            const [ins] = await db.execute(
+              `INSERT INTO invoices (invoice_number, invoice_date, store, customer_name, total_amount, status, file_reference, store_id, created_at)
+               VALUES (?, ?, ?, ?, ?, 'cleared', ?, ?, NOW())`,
+              [billNo, billDate, receivedFrom, receivedFrom, amount !== null ? amount : 0, receiptNumber, storeId]
+            );
+            newInvoiceId = ins.insertId;
+            console.log(`Auto-created invoice ${billNo} (id ${newInvoiceId}) from ROS receipt ${receiptNumber}`);
+          } catch (insErr) {
+            // Unique (store_id, invoice_number) race - fetch the existing row
+            console.warn(`Auto-create invoice ${billNo} failed: ${insErr.message}`);
+            const [existing] = await db.execute(
+              `SELECT id FROM invoices WHERE invoice_number = ?${storeFilter} LIMIT 1`,
+              [billNo, ...storeParams]
+            );
+            if (existing.length > 0) newInvoiceId = existing[0].id;
+          }
+
+          if (newInvoiceId) {
+            try {
+              await db.execute(
+                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount) VALUES (?, 'invoice', ?, ?, ?)`,
+                [rosReceiptId, newInvoiceId, billNo, amount !== null ? amount : 0]
+              );
+            } catch (e) {
+              console.warn(`cleared_items insert for auto-created invoice ${billNo}: ${e.message}`);
+            }
+          }
         }
       } else if (doc_type === 'CN') {
         // Update credit note status - try multiple matching strategies
@@ -352,27 +419,36 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           SET status = 'cleared' 
           WHERE credit_note_number = ?${storeFilter}
         `;
-        let [creditNoteResult] = await db.execute(creditNoteQuery, [bill_number, ...storeParams]);
+        let [creditNoteResult] = await db.execute(creditNoteQuery, [billNo, ...storeParams]);
         
-        // Strategy 2: Match by partial credit note number
+        // Strategy 2: Match by trailing serial
         if (creditNoteResult.affectedRows === 0) {
-          const cleanBillNumber = bill_number.replace(/^[A-Z\/]+/, '').replace(/[\/\d]+$/, '');
-          creditNoteQuery = `
-            UPDATE credit_notes 
-            SET status = 'cleared' 
-            WHERE (credit_note_number LIKE ? OR credit_note_number LIKE ?)${storeFilter}
-          `;
-          [creditNoteResult] = await db.execute(creditNoteQuery, [`%${cleanBillNumber}%`, `%${bill_number}%`, ...storeParams]);
+          const serialMatch = billNo.match(/(\d{4,})\s*$/);
+          if (serialMatch) {
+            creditNoteQuery = `
+              UPDATE credit_notes 
+              SET status = 'cleared' 
+              WHERE credit_note_number LIKE ?${storeFilter}
+            `;
+            [creditNoteResult] = await db.execute(creditNoteQuery, [`%/${serialMatch[1]}`, ...storeParams]);
+          }
         }
         
         console.log(`Credit note update result: ${creditNoteResult.affectedRows} rows affected`);
         
         if (creditNoteResult.affectedRows > 0) {
           // Get the actual credit note ID that was updated
-          const [creditNoteIdResult] = await db.execute(
+          const serialMatch = billNo.match(/(\d{4,})\s*$/);
+          let [creditNoteIdResult] = await db.execute(
             `SELECT id FROM credit_notes WHERE credit_note_number = ?${storeFilter} LIMIT 1`,
-            [bill_number, ...storeParams]
+            [billNo, ...storeParams]
           );
+          if (creditNoteIdResult.length === 0 && serialMatch) {
+            [creditNoteIdResult] = await db.execute(
+              `SELECT id FROM credit_notes WHERE credit_note_number LIKE ?${storeFilter} LIMIT 1`,
+              [`%/${serialMatch[1]}`, ...storeParams]
+            );
+          }
           
           if (creditNoteIdResult.length > 0) {
             // Record the clearing with the actual credit note ID
@@ -381,12 +457,45 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
               (ros_receipt_id, item_type, item_id, bill_number, amount) 
               VALUES (?, 'credit_note', ?, ?, ?)
             `;
-            await db.execute(clearQuery, [rosReceiptId, creditNoteIdResult[0].id, bill_number, amount]);
-            console.log(`Recorded clearing for credit note: ${bill_number}`);
+            await db.execute(clearQuery, [rosReceiptId, creditNoteIdResult[0].id, billNo, amount !== null ? amount : 0]);
+            console.log(`Recorded clearing for credit note: ${billNo}`);
           }
         } else {
-          console.log(`No matching credit note found for: ${bill_number}`);
+          // No matching credit note - auto-create it from the ROS bill so
+          // returns/credit calculations include it (item detail unavailable).
+          let newCreditNoteId = null;
+          try {
+            const [ins] = await db.execute(
+              `INSERT INTO credit_notes
+                 (credit_note_number, date, return_date, receiver_name, receiver_gstin, reason,
+                  total_items, gross_value, net_value, file_name, original_name, items, status, store_id, created_at)
+               VALUES (?, ?, ?, ?, NULL, 'ROS RECEIPT', 0, ?, ?, ?, ?, '[]', 'cleared', ?, NOW())`,
+              [billNo, billDate, billDate, receivedFrom, amount !== null ? amount : 0, amount !== null ? amount : 0, receiptNumber, receiptNumber, storeId]
+            );
+            newCreditNoteId = ins.insertId;
+            console.log(`Auto-created credit note ${billNo} (id ${newCreditNoteId}) from ROS receipt ${receiptNumber}`);
+          } catch (insErr) {
+            console.warn(`Auto-create credit note ${billNo} failed: ${insErr.message}`);
+            const [existing] = await db.execute(
+              `SELECT id FROM credit_notes WHERE credit_note_number = ? AND DATE(date) = DATE(?)${storeFilter} LIMIT 1`,
+              [billNo, billDate, ...storeParams]
+            );
+            if (existing.length > 0) newCreditNoteId = existing[0].id;
+          }
+
+          if (newCreditNoteId) {
+            try {
+              await db.execute(
+                `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount) VALUES (?, 'credit_note', ?, ?, ?)`,
+                [rosReceiptId, newCreditNoteId, billNo, amount !== null ? amount : 0]
+              );
+            } catch (e) {
+              console.warn(`cleared_items insert for auto-created credit note ${billNo}: ${e.message}`);
+            }
+          }
         }
+      } else {
+        console.warn(`Skipping bill ${billNo}: unrecognized doc_type '${doc_type}' (expected SR or CN)`);
       }
     }
     
@@ -395,6 +504,90 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
     console.error('Error processing bills:', error);
     throw error;
   }
+};
+
+// Reconcile statuses: any invoice/credit_note still 'pending' whose number
+// appears in ANY of this store's ROS receipts gets marked 'cleared' and the
+// clearing is recorded. Runs after every ROS upload so history self-heals.
+const reconcileClearedStatuses = async (storeId) => {
+  const result = { invoices: 0, creditNotes: 0 };
+  if (!storeId) return result;
+
+  try {
+    const [receipts] = await db.execute(
+      'SELECT id, receipt_number, receipt_date, bills FROM ros_receipts WHERE store_id = ?',
+      [storeId]
+    );
+
+    // Index every bill ever seen: exact bill_number + tolerant prefix:serial key
+    const serialKeyOf = (no) => {
+      const m = String(no || '').match(/^([A-Za-z]+).*?(\d{4,})\s*$/);
+      return m ? `${m[1].toUpperCase()}:${m[2]}` : null;
+    };
+    const idx = { SR: { exact: new Map(), serial: new Map() }, CN: { exact: new Map(), serial: new Map() } };
+    const put = (type, bill, receipt) => {
+      const no = typeof bill?.bill_number === 'string' ? bill.bill_number.trim() : '';
+      if (!no || no.length > 50) return;
+      const amt = Number(bill?.amount);
+      const info = {
+        amount: Number.isFinite(amt) && amt > 0 && amt < 10000000 ? amt : 0,
+        receiptId: receipt.id,
+      };
+      const bucket = idx[type];
+      if (!bucket) return;
+      if (!bucket.exact.has(no)) bucket.exact.set(no, info);
+      const sk = serialKeyOf(no);
+      if (sk && !bucket.serial.has(sk)) bucket.serial.set(sk, info);
+    };
+
+    for (const receipt of receipts) {
+      let bills;
+      try {
+        bills = typeof receipt.bills === 'string' ? JSON.parse(receipt.bills) : receipt.bills;
+      } catch { continue; }
+      if (!Array.isArray(bills)) continue;
+      for (const bill of bills) {
+        const t = String(bill?.doc_type || '').toUpperCase();
+        if (t === 'SR' || t === 'CN') put(t, bill, receipt);
+      }
+    }
+
+    const clearPending = async (table, numberCol, type) => {
+      const bucket = idx[type];
+      const [rows] = await db.execute(
+        `SELECT id, ${numberCol} AS num FROM ${table} WHERE store_id = ? AND COALESCE(status, 'pending') != 'cleared'`,
+        [storeId]
+      );
+      let cleared = 0;
+      for (const row of rows) {
+        const sk = serialKeyOf(row.num);
+        const info = bucket.exact.get(row.num) || (sk ? bucket.serial.get(sk) : null);
+        if (!info) continue;
+        await db.execute(
+          `UPDATE ${table} SET status = 'cleared' WHERE id = ? AND store_id = ?`,
+          [row.id, storeId]
+        );
+        try {
+          await db.execute(
+            `INSERT INTO ros_receipt_cleared_items (ros_receipt_id, item_type, item_id, bill_number, amount)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE amount = VALUES(amount)`,
+            [info.receiptId, type === 'SR' ? 'invoice' : 'credit_note', row.id, row.num, info.amount]
+          );
+        } catch (e) {
+          console.warn(`reconcile cleared_items insert failed for ${table} ${row.num}: ${e.message}`);
+        }
+        cleared++;
+      }
+      return cleared;
+    };
+
+    result.invoices = await clearPending('invoices', 'invoice_number', 'SR');
+    result.creditNotes = await clearPending('credit_notes', 'credit_note_number', 'CN');
+  } catch (error) {
+    console.error('Error reconciling cleared statuses:', error);
+  }
+  return result;
 };
 
 // Preview ROS receipt (parse without saving)
