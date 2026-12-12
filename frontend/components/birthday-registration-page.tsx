@@ -88,7 +88,7 @@ export function BirthdayRegistrationPage() {
       {/* BACKGROUND */}
       <div className="pointer-events-none absolute inset-0">
         <img
-          src="/birthday-cake-bg.png"
+          src="/birthday-cake-bg.jpg"
           alt=""
           className="h-full w-full object-cover object-center"
         />
@@ -125,6 +125,50 @@ export function BirthdayRegistrationPage() {
         <section className="relative shrink-0 rounded-[28px] border-2 border-white bg-white/65 p-4 shadow-[0_0_0_2px_rgba(229,0,91,0.22),0_16px_50px_rgba(160,20,75,0.25)] backdrop-blur-xl ring-1 ring-white/80 sm:p-6">
 
           <form onSubmit={handleSubmit} className="space-y-4">
+
+            {/* NAME */}
+            <div>
+              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                <Cake className="h-5 w-5" />
+                {eventType === "birthday"
+                  ? "Your Loved One's Name"
+                  : "First Person's Name"}
+              </label>
+
+              <input
+                type="text"
+                placeholder={
+                  eventType === "birthday"
+                    ? "Enter their name"
+                    : "Enter first person's name"
+                }
+                value={lovedOneName}
+                onChange={(e) => setLovedOneName(e.target.value)}
+                required
+                maxLength={150}
+                className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
+              />
+            </div>
+
+            {/* SECOND NAME - ANNIVERSARY ONLY */}
+            {eventType === "anniversary" && (
+              <div>
+                <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
+                  <Heart className="h-5 w-5" />
+                  Second Person's Name
+                </label>
+
+                <input
+                  type="text"
+                  placeholder="Enter second person's name"
+                  value={partnerName}
+                  onChange={(e) => setPartnerName(e.target.value)}
+                  required
+                  maxLength={150}
+                  className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
+                />
+              </div>
+            )}
 
             {/* EVENT TYPE */}
             <div>
@@ -222,50 +266,6 @@ export function BirthdayRegistrationPage() {
                 />
               </div>
             </div>
-
-            {/* FIRST NAME */}
-            <div>
-              <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
-                <Cake className="h-5 w-5" />
-                {eventType === "birthday"
-                  ? "Your Loved One's Name"
-                  : "First Person's Name"}
-              </label>
-
-              <input
-                type="text"
-                placeholder={
-                  eventType === "birthday"
-                    ? "Enter their name"
-                    : "Enter first person's name"
-                }
-                value={lovedOneName}
-                onChange={(e) => setLovedOneName(e.target.value)}
-                required
-                maxLength={150}
-                className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
-              />
-            </div>
-
-            {/* SECOND NAME - ANNIVERSARY ONLY */}
-            {eventType === "anniversary" && (
-              <div>
-                <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
-                  <Heart className="h-5 w-5" />
-                  Second Person's Name
-                </label>
-
-                <input
-                  type="text"
-                  placeholder="Enter second person's name"
-                  value={partnerName}
-                  onChange={(e) => setPartnerName(e.target.value)}
-                  required
-                  maxLength={150}
-                  className="w-full rounded-xl border-2 border-pink-300 bg-white/75 px-4 py-3 text-base text-gray-800 outline-none placeholder:text-gray-400 focus:border-[#e5005b]"
-                />
-              </div>
-            )}
 
             {/* MESSAGE */}
             {message && (

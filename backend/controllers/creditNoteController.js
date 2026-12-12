@@ -898,7 +898,9 @@ const storeCreditNote = async (req, res) => {
 // Get all credit notes with month filter - from credit_notes table (original with items/loss)
 const getAllCreditNotes = async (req, res) => {
   try {
-    const { month } = req.query;
+    const { month, by } = req.query;
+    // by=cn_date groups by the credit note's own date; default groups by return date
+    const dateExpr = by === 'cn_date' ? 'date' : 'COALESCE(return_date, date)';
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     // Handle "all" case for full year data
@@ -966,7 +968,7 @@ const getAllCreditNotes = async (req, res) => {
           created_at,
           COALESCE(status, 'pending') as status
         FROM credit_notes
-        WHERE YEAR(COALESCE(return_date, date)) = ?
+        WHERE YEAR(${dateExpr}) = ?
         ${storeId ? 'AND store_id = ?' : ''}
         ORDER BY date DESC, created_at DESC LIMIT 100
       `;
@@ -1073,7 +1075,7 @@ const getAllCreditNotes = async (req, res) => {
     const params = [];
     
     if (month) {
-      query += ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
+      query += ` WHERE DATE_FORMAT(${dateExpr}, '%Y-%m') = ?`;
       params.push(month);
     }
     

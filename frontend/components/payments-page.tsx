@@ -233,7 +233,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
       const monthYear = selectedMonth === 0 ? `${yearStr}-all` : `${yearStr}-${monthParam}`;
       
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/credit-notes?month=${monthYear}`,
+        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/credit-notes?month=${monthYear}&by=cn_date`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
