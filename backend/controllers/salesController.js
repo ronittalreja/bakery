@@ -1415,32 +1415,47 @@ const getSalesSummaryAccurateByRange = async (req, res) => {
       });
     }
 
-    // Fetch sales summary for the date range - filter by store_id
-    const [rows] = await db.execute(
-      `SELECT COUNT(*) as totalTransactions, COALESCE(SUM(total_amount), 0) as totalSales 
-       FROM sales 
-       WHERE sale_date BETWEEN ? AND ? AND store_id = ?`,
+    // Net sales from invoices: MRP (rate * 1.33 rounded to 5) minus credit notes
+    const roundUpToNearest5 = (value) => {
+      const remainder = value % 5;
+      return remainder === 0 ? value : value + (5 - remainder);
+    };
+    const computeMrp = (invoicePrice) => roundUpToNearest5(Math.ceil(invoicePrice * 1.33));
+
+    const [invoiceItems] = await db.execute(
+      `SELECT ii.qty, ii.rate
+       FROM invoices i
+       JOIN invoice_items ii ON i.id = ii.invoice_id
+       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND i.store_id = ?
+         AND ii.item_code NOT IN (SELECT item_code FROM products WHERE category = 'packing_material' AND item_code IS NOT NULL)`,
       [startDate, endDate, storeId]
     );
 
-    // Exclude packing_material products from the total
-    const [packingRows] = await db.execute(
-      `SELECT COALESCE(SUM(si.total_price), 0) as packingTotal
-       FROM sale_items si
-       JOIN sales s ON s.id = si.sale_id
-       JOIN products p ON p.id = si.item_id
-       WHERE s.sale_date BETWEEN ? AND ? AND s.store_id = ?
-         AND si.item_type = 'product' AND p.category = 'packing_material'`,
+    const [transRows] = await db.execute(
+      `SELECT COUNT(DISTINCT i.id) as totalTransactions
+       FROM invoices i
+       WHERE DATE(i.invoice_date) BETWEEN ? AND ? AND i.store_id = ?`,
       [startDate, endDate, storeId]
     );
 
-    const totalSales = Number(rows[0].totalSales) - Number(packingRows[0].packingTotal);
+    const [cnRows] = await db.execute(
+      `SELECT COALESCE(SUM(gross_value), 0) as totalCreditNotes
+       FROM credit_notes
+       WHERE DATE(date) BETWEEN ? AND ? AND store_id = ?`,
+      [startDate, endDate, storeId]
+    );
+
+    let mrpTotal = 0;
+    invoiceItems.forEach(item => {
+      mrpTotal += computeMrp(Number(item.rate)) * Number(item.qty);
+    });
+    const totalSales = mrpTotal - Number(cnRows[0].totalCreditNotes);
 
     return res.json({ 
       success: true, 
       data: {
         current: {
-          totalTransactions: rows[0].totalTransactions,
+          totalTransactions: Number(transRows[0].totalTransactions),
           totalSales
         }
       }

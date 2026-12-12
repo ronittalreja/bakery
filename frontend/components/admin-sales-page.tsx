@@ -535,7 +535,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
               <div className="text-sm font-medium text-slate-600">Total Revenue</div>
             </div>
             <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalRevenue.toLocaleString()}</div>
-            {prevMonthMtd && revenueGrowthVsPrevMtd !== null && (
+            {!useDateRange && prevMonthMtd && revenueGrowthVsPrevMtd !== null && (
               <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <div className="text-xs text-slate-500">vs {prevMtdRangeLabel} (same period last month)</div>
                 <div className="mt-0.5 flex items-center gap-2">
@@ -562,7 +562,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
             <div className="text-xl sm:text-2xl font-bold text-slate-900">
               ₹{Math.round(avgDailyRevenue).toLocaleString()}
             </div>
-            {prevMonthMtd && avgDailyGrowthVsPrevMtd !== null && (
+            {!useDateRange && prevMonthMtd && avgDailyGrowthVsPrevMtd !== null && (
               <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <div className="text-xs text-slate-500">vs {prevMtdRangeLabel} (same period last month)</div>
                 <div className="mt-0.5 flex items-center gap-2">
