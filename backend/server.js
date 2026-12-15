@@ -125,6 +125,9 @@ app.use("/api/birthdays", birthdayRoutes);
 // Fixed events roll-forward - every Oct 31 creates next year's fixed event dates
 require('./jobs/rollForwardFixedEvents').start();
 
+// Birthday/anniversary WhatsApp reminders - daily 09:00 IST
+require('./jobs/birthdayReminderJob').start();
+
 // Migration endpoint
 app.post('/api/migrate', async (req, res) => {
   try {
