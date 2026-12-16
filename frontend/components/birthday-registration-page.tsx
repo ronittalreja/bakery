@@ -95,18 +95,17 @@ export function BirthdayRegistrationPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#fff0f6]/50 via-[#fff0f6]/25 to-[#ffe5ef]/50" />
       </div>
 
-      <div className="relative mx-auto flex h-full w-full max-w-xl flex-col justify-start gap-3 overflow-y-auto px-4 pb-3 pt-6 sm:pt-10">
+      <div className="font-round relative mx-auto flex h-full w-full max-w-xl flex-col justify-center gap-4 overflow-y-auto px-4 py-4">
 
         {/* INTRO */}
         <section className="shrink-0 text-center">
-          <h1 className="text-3xl font-extrabold leading-tight text-[#d4145a] sm:text-4xl">
-            Never Miss
+          <h1 className="font-handwritten text-5xl font-bold leading-[1.05] text-[#d4145a] sm:text-6xl">
+            Let us remember
             <br />
-            Their Special Day!
+            their special day!
           </h1>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-gray-700 sm:text-sm">
-            Tell us your loved one's birthday or anniversary date — we'll send
-            you a sweet WhatsApp reminder so you never forget to celebrate.
+          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-gray-700 sm:text-base">
+            Tell us the date — we'll handle the remembering. 🎂
           </p>
         </section>
 

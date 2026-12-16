@@ -47,7 +47,7 @@ export function LoginForm() {
             <div className="w-16 h-16 bg-gradient-to-br from-pink-500 to-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
               <Cake className="h-8 w-8 text-white" />
             </div>
-            <CardTitle className="text-2xl font-bold text-slate-900 tracking-tight">{APP_NAME.toUpperCase()}</CardTitle>
+            <CardTitle className="text-2xl font-bold text-slate-900 tracking-tight">{APP_NAME}</CardTitle>
             <p className="text-xs font-medium uppercase tracking-widest text-pink-600 mt-1">{APP_TAGLINE}</p>
             <CardDescription className="text-slate-600 mt-2">Enter your credentials to continue</CardDescription>
           </CardHeader>
