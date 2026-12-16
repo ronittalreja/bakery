@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ReturnsInsiderAnalysis } from "@/components/returns-insider-analysis"
-import { ArrowLeft, Plus, Edit2, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search } from "lucide-react"
+import { Plus, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search, KeyRound } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
 import { usePersistedState } from "@/hooks/use-persisted-state"
 
@@ -18,6 +18,11 @@ interface Store {
   store_code: string
   store_name: string
   status: string
+  address?: string
+  contact_phone?: string
+  gmaps_link?: string
+  zomato_link?: string
+  swiggy_link?: string
   created_at?: string
 }
 
@@ -34,24 +39,19 @@ interface ManageStoresPageProps {
   onNavigateToStore?: (storeId: number, page: string) => void
 }
 
-export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNavigateToStore }: ManageStoresPageProps) {
+export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPageProps) {
   const [stores, setStores] = useState<Store[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
   const [showCreateForm, setShowCreateForm] = usePersistedState('manage_stores_show_create', false)
-  const [editingStore, setEditingStore] = useState<Store | null>(propEditingStore || null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [storeToDelete, setStoreToDelete] = useState<number | null>(null)
   const [insiderStore, setInsiderStore] = useState<Store | null>(null)
-  
+
   // Create form state
   const [newUsername, setNewUsername] = useState("")
   const [newPassword, setNewPassword] = useState("")
-  
-  // Edit form state
-  const [editUsername, setEditUsername] = useState("")
-  const [editPassword, setEditPassword] = useState("")
 
   const fetchStores = async () => {
     try {
@@ -113,43 +113,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
     }
   }
 
-  const handleEditStore = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError("")
-
-    if (!editUsername || !editPassword) {
-      setError("Username and password are required")
-      return
-    }
-
-    try {
-      const token = localStorage.getItem("token")
-      const data = await apiClient<{ success: boolean }>(
-        `/api/stores/${editingStore?.id}`,
-        {
-          method: "PUT",
-          headers: { 
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            username: editUsername,
-            password: editPassword
-          })
-        }
-      )
-
-      if (data.success) {
-        setEditingStore(null)
-        setEditUsername("")
-        setEditPassword("")
-        fetchStores()
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to update store")
-    }
-  }
-
   const handleDeleteStore = async (storeId: number) => {
     setStoreToDelete(storeId)
     setDeleteDialogOpen(true)
@@ -179,12 +142,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
     }
   }
 
-  const openEditForm = (store: Store) => {
-    setEditingStore(store)
-    setEditUsername(store.store_code)
-    setEditPassword("")
-  }
-
   // Username == store_code for store logins, so matching code/name covers both
   const filteredStores = stores.filter((store) => {
     const term = searchTerm.trim().toLowerCase();
@@ -210,10 +167,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
-            <Button variant="outline" onClick={onBack} className="flex items-center gap-2">
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Manage Stores</h1>
               <p className="text-sm text-slate-600">Create and manage bakery stores</p>
@@ -296,56 +249,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
           </Card>
         )}
 
-        {/* Edit Store Form */}
-        {editingStore && (
-          <Card className="mb-6 border-primary">
-            <CardHeader>
-              <CardTitle>Edit Store Credentials</CardTitle>
-              <CardDescription>Update credentials for {editingStore.store_name}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleEditStore} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="editUsername">Username</Label>
-                  <Input
-                    id="editUsername"
-                    value={editUsername}
-                    onChange={(e) => setEditUsername(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="editPassword">New Password</Label>
-                  <Input
-                    id="editPassword"
-                    type="password"
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    required
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button type="submit" className="flex-1">
-                    Update
-                  </Button>
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={() => {
-                      setEditingStore(null)
-                      setEditUsername("")
-                      setEditPassword("")
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
-
         {/* Stores List */}
         <div className="grid gap-4">
           {filteredStores.length === 0 ? (
@@ -375,15 +278,6 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openEditForm(store)}
-                        className="flex items-center gap-2"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                        Edit
-                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -495,7 +389,19 @@ export function ManageStoresPage({ onBack, editingStore: propEditingStore, onNav
                       <BarChart3 className="h-5 w-5 text-cyan-600" />
                       <span className="text-sm font-medium">Insider</span>
                     </Button>
+                    <Button
+                      variant="outline"
+                      className="h-20 flex flex-col items-center justify-center gap-2 hover:bg-slate-50"
+                      onClick={() => {
+                        localStorage.setItem('selectedStoreId', store.id.toString());
+                        onNavigateToStore?.(store.id, 'store-credentials');
+                      }}
+                    >
+                      <KeyRound className="h-5 w-5 text-pink-600" />
+                      <span className="text-sm font-medium">Credentials</span>
+                    </Button>
                   </div>
+
                 </CardContent>
               </Card>
             ))

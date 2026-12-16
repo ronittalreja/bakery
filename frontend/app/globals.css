@@ -4,40 +4,40 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Updated color tokens to match bakery design brief */
-  --background: #ffffff;
-  --foreground: #4b5563;
-  --card: #f9fafb;
-  --card-foreground: #4b5563;
+  /* Soft pink + white theme */
+  --background: #fff8f9;
+  --foreground: #3f3f46;
+  --card: #ffffff;
+  --card-foreground: #3f3f46;
   --popover: #ffffff;
-  --popover-foreground: #4b5563;
-  --primary: #0891b2;
+  --popover-foreground: #3f3f46;
+  --primary: #ec4899;
   --primary-foreground: #ffffff;
-  --secondary: #6366f1;
+  --secondary: #f472b6;
   --secondary-foreground: #ffffff;
-  --muted: #ecfeff;
-  --muted-foreground: #4b5563;
-  --accent: #6366f1;
+  --muted: #fdf0f4;
+  --muted-foreground: #71717a;
+  --accent: #f472b6;
   --accent-foreground: #ffffff;
-  --destructive: #e3342f;
+  --destructive: #e11d48;
   --destructive-foreground: #ffffff;
-  --border: #d1d5db;
-  --input: #f9fafb;
-  --ring: rgba(8, 145, 178, 0.5);
+  --border: #f5d0da;
+  --input: #fdf0f4;
+  --ring: rgba(236, 72, 153, 0.4);
   --chart-1: #fbbf24;
   --chart-2: #f43f5e;
   --chart-3: #3b82f6;
   --chart-4: #4ade80;
   --chart-5: #a855f7;
   --radius: 0.5rem;
-  --sidebar: #f9fafb;
-  --sidebar-foreground: #4b5563;
-  --sidebar-primary: #0891b2;
+  --sidebar: #fff8f9;
+  --sidebar-foreground: #3f3f46;
+  --sidebar-primary: #ec4899;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #6366f1;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #d1d5db;
-  --sidebar-ring: rgba(8, 145, 178, 0.5);
+  --sidebar-accent: #fdf0f4;
+  --sidebar-accent-foreground: #3f3f46;
+  --sidebar-border: #f5d0da;
+  --sidebar-ring: rgba(236, 72, 153, 0.4);
 }
 
 .dark {
@@ -123,4 +123,93 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Prevent pull-to-refresh / overscroll weirdness inside the app shell */
+  html, body {
+    overscroll-behavior-y: contain;
+  }
+}
+
+@layer utilities {
+  /* Padding for phone home-indicator / gesture bar */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* Page transition when navigating between cards */
+  .page-enter {
+    animation: page-enter 0.22s ease-out both;
+  }
+  /* Standard content panel used across pages */
+  .app-panel {
+    @apply bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-xl border border-slate-200 shadow-lg;
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ------------------------------------------------------------------
+   SOFT PINK + WHITE THEME — gentle pink-tinted surfaces everywhere.
+   Components keep their markup; only colors change.
+------------------------------------------------------------------- */
+
+/* Shared panel gradients → soft pink-white with rose-tinted border/shadow */
+.bg-gradient-to-br.from-white.via-slate-50.to-slate-100,
+.bg-gradient-to-br.from-slate-50.via-white.to-slate-100,
+.bg-gradient-to-r.from-white.to-slate-50 {
+  background: linear-gradient(135deg, #ffffff 0%, #fff5f8 55%, #fdf0f5 100%) !important;
+  border-color: #f3d3de !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 1px 2px rgba(190, 24, 93, 0.05),
+    0 12px 32px -16px rgba(190, 24, 93, 0.18) !important;
+}
+/* Header gradient variant (from-white via-slate-50, no 'to') */
+.bg-gradient-to-br.from-white.via-slate-50 {
+  background: linear-gradient(135deg, #ffffff 0%, #fff0f5 100%) !important;
+  border-color: #f3d3de !important;
+}
+
+/* Borders → soft rose */
+.border-slate-200 { border-color: #f0d3dd !important; }
+.border-slate-300 { border-color: #e8b8c9 !important; }
+
+/* Flat slate/gray surfaces → soft pink tints */
+.bg-slate-50, .bg-gray-50 { background-color: #fdf2f6 !important; }
+.bg-slate-100 { background-color: #f9dce8 !important; }
+.hover\:bg-slate-50:hover, .hover\:bg-gray-50:hover { background-color: #fce7ef !important; }
+.hover\:bg-slate-100:hover { background-color: #f7d3e2 !important; }
+
+/* Inputs focus ring → pink */
+input:focus, textarea:focus, select:focus {
+  outline-color: rgba(236, 72, 153, 0.4);
+}
+
+/* Text selection → pink */
+::selection {
+  background: rgba(236, 72, 153, 0.2);
+  color: #9d174d;
+}
+
+/* Slim styled scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #f0b8cb;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #e58fb0;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }

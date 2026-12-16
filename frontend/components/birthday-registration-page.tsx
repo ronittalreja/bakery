@@ -50,8 +50,8 @@ export function BirthdayRegistrationPage() {
               ? partnerName.trim()
               : null,
             eventDate: celebrationMode,
-            storeCode:
-              new URLSearchParams(window.location.search).get("store_code") ||
+            storeToken:
+              new URLSearchParams(window.location.search).get("store") ||
               undefined,
           }),
         }
@@ -95,29 +95,18 @@ export function BirthdayRegistrationPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#fff0f6]/50 via-[#fff0f6]/25 to-[#ffe5ef]/50" />
       </div>
 
-      <div className="relative mx-auto flex h-full w-full max-w-xl flex-col justify-center gap-3 overflow-y-auto px-4 py-3">
-
-        {/* LOGO */}
-        <header className="shrink-0 text-center">
-          <img
-            src="/Logo2.png"
-            alt="Monginis"
-            className="mx-auto h-auto w-[180px] object-contain"
-          />
-          <p className="mt-1 text-[10px] font-bold tracking-[0.3em] text-[#d4145a]">
-            MAGIC EVERY TIME
-          </p>
-        </header>
+      <div className="relative mx-auto flex h-full w-full max-w-xl flex-col justify-start gap-3 overflow-y-auto px-4 pb-3 pt-6 sm:pt-10">
 
         {/* INTRO */}
         <section className="shrink-0 text-center">
           <h1 className="text-3xl font-extrabold leading-tight text-[#d4145a] sm:text-4xl">
-            Make Their Special Day
+            Never Miss
             <br />
-            Sweeter!
+            Their Special Day!
           </h1>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-gray-700 sm:text-sm">
-            Share your details and let us make their special day sweeter.
+            Tell us your loved one's birthday or anniversary date — we'll send
+            you a sweet WhatsApp reminder so you never forget to celebrate.
           </p>
         </section>
 

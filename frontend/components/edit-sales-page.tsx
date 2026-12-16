@@ -568,14 +568,6 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Button
-                variant="ghost"
-                onClick={onBack}
-                className="text-slate-600 hover:text-slate-900"
-              >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back
-              </Button>
               <div>
                 <h1 className="text-xl font-bold text-slate-900">Add Historical Sale</h1>
                 <p className="text-sm text-slate-600">Record sales for {selectedDate}</p>

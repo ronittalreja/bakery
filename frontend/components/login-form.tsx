@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/hooks/use-auth"
-import { User } from "lucide-react"
+import { APP_NAME, APP_TAGLINE } from "@/lib/brand"
+import { Cake } from "lucide-react"
 
 export function LoginForm() {
   const [username, setUsername] = useState("")
@@ -43,10 +44,11 @@ export function LoginForm() {
       <div className="w-full max-w-md">
         <Card className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-200 shadow-lg">
           <CardHeader className="text-center pb-6">
-            <div className="w-16 h-16 bg-gradient-to-br from-primary to-primary/80 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
-              <User className="h-8 w-8 text-white" />
+            <div className="w-16 h-16 bg-gradient-to-br from-pink-500 to-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+              <Cake className="h-8 w-8 text-white" />
             </div>
-            <CardTitle className="text-2xl font-bold text-slate-900">MONGINIE - BAKERY MANAGEMENT</CardTitle>
+            <CardTitle className="text-2xl font-bold text-slate-900 tracking-tight">{APP_NAME.toUpperCase()}</CardTitle>
+            <p className="text-xs font-medium uppercase tracking-widest text-pink-600 mt-1">{APP_TAGLINE}</p>
             <CardDescription className="text-slate-600 mt-2">Enter your credentials to continue</CardDescription>
           </CardHeader>
           <CardContent className="px-6 pb-6">

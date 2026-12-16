@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
 import { usePersistedState } from "@/hooks/use-persisted-state"
+import { useRefresh } from "@/hooks/use-refresh"
 import { formatTime } from "@/lib/dateUtils"
 import { istToday } from "@/lib/businessDates";
 
@@ -61,6 +62,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const [invoiceAvailable, setInvoiceAvailable] = useState(false)
   const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null)
   const bothAvailable = invoiceAvailable && !!crdrStatus?.available
+  const { refreshKey, setIsRefreshing } = useRefresh()
 
   useEffect(() => {
     const fetchSalesData = async () => {
@@ -88,6 +90,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           setInvoiceAvailable(false)
           setCrdrStatus(salesData.crdrStatus || null)
           setSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+          setIsRefreshing(false)
           return
         }
 
@@ -155,16 +158,18 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           totalItems: summaryData.summary.totalItems,
           totalSales: summaryData.summary.totalSales,
         })
+        setIsRefreshing(false)
       } catch (err: any) {
         setError(err.message)
         setTimeout(() => setError(""), 3000)
         setTransactions([])
         setInvoiceAvailable(false)
         setCrdrStatus(null)
+        setIsRefreshing(false)
       }
     }
     fetchSalesData()
-  }, [selectedDate])
+  }, [selectedDate, refreshKey])
 
   // Reset admin date back to today when leaving this page
   useEffect(() => {
@@ -227,15 +232,6 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
       <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6 mb-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onBack}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
                 <Clock className="h-5 w-5" />

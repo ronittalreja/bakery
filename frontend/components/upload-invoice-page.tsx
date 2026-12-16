@@ -1123,15 +1123,6 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
       <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6 mb-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onBack}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Upload</h1>
               <p className="text-slate-600 text-sm sm:text-base">Upload invoices, ROS receipts, and credit notes</p>

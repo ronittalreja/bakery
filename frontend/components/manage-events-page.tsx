@@ -334,11 +334,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="space-y-6 max-w-6xl mx-auto px-4 py-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <Button variant="ghost" onClick={onBack}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Dashboard
-        </Button>
+      <div className="flex items-center justify-end">
         <Button onClick={fetchEvents} disabled={isLoading} variant="outline">
           <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
           Refresh

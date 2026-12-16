@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAuth } from "@/hooks/use-auth"
@@ -35,12 +35,14 @@ import { AddSalesPage } from "@/components/edit-sales-page"
 import { MLGroupsPage } from "@/components/ml-groups-page"
 import { ManageEventsPage } from "@/components/manage-events-page"
 import { ManageStoresPage } from "@/components/manage-stores-page"
+import { StoreCredentialsPage } from "@/components/store-credentials-page"
 import { OverallAnalyticsPage } from "@/components/overall-analytics-page"
 import { MasterProductsPage } from "@/components/master-products-page"
 import { useToast } from "@/hooks/use-toast"
 import { apiClient } from "@/lib/apiClient"
+import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
 
-type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "overall-analytics" | "master-products" | "store-view" | "demo"
+type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "store-credentials" | "overall-analytics" | "master-products" | "store-view" | "demo"
 
 interface Store {
   id: number
@@ -107,9 +109,30 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
     }
   }
 
+  // ---- In-app navigation: simple stack for reliable one-step back ----
+  const navStackRef = useRef<StaffPage[]>([])
+
+  const applyPage = (page: StaffPage) => {
+    bumpFetchEpoch()
+    if (page === "dashboard") setSelectedStore(null)
+    setCurrentPage(page)
+  }
+
+  const navigate = (page: StaffPage) => {
+    if (page === currentPage) return
+    navStackRef.current.push(currentPage)
+    if (navStackRef.current.length > 20) navStackRef.current.shift()
+    applyPage(page)
+  }
+
+  const goBack = () => {
+    const prev = navStackRef.current.pop()
+    applyPage(prev ?? "dashboard")
+  }
+
   const handleNavigateToStore = (storeId: number, page: string) => {
     setSelectedStore(stores.find(s => s.id === storeId) || null)
-    setCurrentPage(page as StaffPage)
+    navigate(page as StaffPage)
   }
 
   const renderStoreView = () => {
@@ -118,17 +141,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
     return (
       <main className="container mx-auto px-4 py-8">
         <div className="mb-6">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setSelectedStore(null)
-              setCurrentPage("dashboard")
-            }}
-            className="flex items-center gap-2 mb-4"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </Button>
           <h1 className="text-3xl font-bold">{selectedStore.store_name}</h1>
           <p className="text-muted-foreground">Store Code: {selectedStore.store_code}</p>
         </div>
@@ -142,7 +154,7 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
                 onClick={() => {
                   if (!item.disabled) {
                     localStorage.setItem('selectedStoreId', selectedStore.id.toString());
-                    setCurrentPage(item.page);
+                    navigate(item.page);
                   }
                 }}
                 className={`group cursor-pointer ${item.disabled ? "opacity-50" : ""}`}
@@ -272,33 +284,35 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
     const storeId = selectedStore?.id
     switch (currentPage) {
       case "upload-invoice":
-        return <UploadInvoicePage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <UploadInvoicePage onBack={goBack} storeId={storeId} />
       case "record-sale":
-        return <RecordSalePage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <RecordSalePage onBack={goBack} storeId={storeId} />
       case "stock":
-        return <TodaysStockPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <TodaysStockPage onBack={goBack} storeId={storeId} />
       case "sales-summary":
-        return <TodaysSalesPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <TodaysSalesPage onBack={goBack} storeId={storeId} />
       case "returns":
-        return <ReturnsPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <ReturnsPage onBack={goBack} storeId={storeId} />
       case "manage-products":
-        return <ManageProductsPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <ManageProductsPage onBack={goBack} storeId={storeId} />
       case "manage-decorations":
-        return <ManageDecorationsPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <ManageDecorationsPage onBack={goBack} storeId={storeId} />
       case "manage-stock":
-        return <AdminStockManagementPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <AdminStockManagementPage onBack={goBack} storeId={storeId} />
       case "edit-sales":
-        return <AddSalesPage onBack={() => setCurrentPage(selectedStore ? "store-view" : "dashboard")} storeId={storeId} />
+        return <AddSalesPage onBack={goBack} storeId={storeId} />
       case "ml-groups":
-        return <MLGroupsPage onBack={() => setCurrentPage("dashboard")} />
+        return <MLGroupsPage onBack={goBack} />
       case "manage-events":
-        return <ManageEventsPage onBack={() => setCurrentPage("dashboard")} />
+        return <ManageEventsPage onBack={goBack} />
       case "manage-stores":
-        return <ManageStoresPage onBack={() => setCurrentPage("dashboard")} onNavigateToStore={handleNavigateToStore} />
+        return <ManageStoresPage onBack={goBack} onNavigateToStore={handleNavigateToStore} />
+      case "store-credentials":
+        return <StoreCredentialsPage storeId={storeId} onBack={goBack} />
       case "overall-analytics":
-        return <OverallAnalyticsPage onBack={() => setCurrentPage("dashboard")} />
+        return <OverallAnalyticsPage onBack={goBack} />
       case "master-products":
-        return <MasterProductsPage onBack={() => setCurrentPage("dashboard")} />
+        return <MasterProductsPage onBack={goBack} />
       case "demo":
         handleDemoLogin()
         return null
@@ -316,7 +330,7 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
                     return (
                       <div
                         key={item.title}
-                        onClick={() => !item.disabled && (item.isDemo ? handleDemoLogin() : setCurrentPage(item.page))}
+                        onClick={() => !item.disabled && (item.isDemo ? handleDemoLogin() : navigate(item.page))}
                         className={`group cursor-pointer ${item.disabled ? "opacity-50" : ""}`}
                       >
                         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
@@ -342,24 +356,30 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
   }
 
   return (
+    <PageLoaderProvider activePage={currentPage}>
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card">
+      <header className="bg-gradient-to-r from-pink-50 via-rose-50/70 to-white border-b border-pink-100 shadow-sm shadow-pink-100/50">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
             {currentPage !== "dashboard" && (
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setCurrentPage("dashboard")}
-                className="flex items-center gap-2"
+                onClick={goBack}
+                className="flex items-center gap-2 bg-white/80 hover:bg-pink-50 text-pink-700 hover:text-pink-800 border border-pink-200 hover:border-pink-300 rounded-full transition-all duration-200 shadow-sm"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
             )}
-            <div>
-              <p className="text-muted-foreground">Welcome back, {user?.username}</p>
-            </div>
+            <button
+              onClick={() => currentPage !== "dashboard" && navigate("dashboard")}
+              className="rounded-xl px-3 py-2 -ml-3 hover:bg-pink-100/60 transition-colors text-left"
+              title="Go to home"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-pink-500 leading-none">Welcome back</p>
+              <p className="text-base sm:text-lg font-bold text-slate-900 leading-tight mt-0.5">{user?.username}</p>
+            </button>
           </div>
           <div className="flex items-center gap-2">
             {staffCanEndDay && (
@@ -376,8 +396,11 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
         </div>
       </header>
 
-      {renderPage()}
+      <div key={currentPage} className="page-enter">
+        {renderPage()}
+      </div>
     </div>
+    </PageLoaderProvider>
   )
 }
 

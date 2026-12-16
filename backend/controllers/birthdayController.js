@@ -2,6 +2,7 @@
 const db = require("../config/database");
 const { istToday, addDays, istDateString } = require("../utils/businessDates");
 const { sendWhatsAppMessage, isConfigured: whatsappConfigured } = require("../utils/whatsapp");
+const { getCredits, consumeCredit, getCreditsSummary } = require("../utils/waCredits");
 
 // ==========================================
 // SCHEMA HELPERS (lazy, idempotent)
@@ -14,6 +15,7 @@ const ensureCustomerColumns = async () => {
         'ALTER TABLE birthday_customers ADD COLUMN celebration_month TINYINT NULL',
         'ALTER TABLE birthday_customers ADD COLUMN celebration_day TINYINT NULL',
         'ALTER TABLE birthday_customers ADD COLUMN reminder_sent_at DATETIME NULL',
+        'ALTER TABLE birthday_customers ADD COLUMN last_message_sent_at DATETIME NULL',
     ]) {
         try {
             await db.execute(ddl);
@@ -27,12 +29,17 @@ const ensureCustomerColumns = async () => {
 let storeColsEnsured = false;
 const ensureStoreColumns = async () => {
     if (storeColsEnsured) return;
-    for (const col of ['swiggy_link', 'zomato_link']) {
+    for (const col of ['swiggy_link', 'zomato_link', 'gmaps_link']) {
         try {
             await db.execute(`ALTER TABLE stores ADD COLUMN ${col} VARCHAR(500) NULL`);
         } catch (e) {
             if (e.code !== 'ER_DUP_FIELDNAME') throw e;
         }
+    }
+    try {
+        await db.execute('ALTER TABLE stores ADD COLUMN birthday_token VARCHAR(64) NULL');
+    } catch (e) {
+        if (e.code !== 'ER_DUP_FIELDNAME') throw e;
     }
     storeColsEnsured = true;
 };
@@ -86,6 +93,7 @@ const registerBirthday = async (req, res) => {
             lovedOneName,
             partnerName,
             storeCode,
+            storeToken,
             store_id: bodyStoreId,
             eventDate
         } = req.body;
@@ -128,14 +136,27 @@ const registerBirthday = async (req, res) => {
         const secondName =
             eventType === "anniversary" ? partnerName.trim() : null;
 
-        // Resolve which store this registration belongs to (optional)
+        // Resolve which store this registration belongs to.
+        // Public QR signups may ONLY use the unguessable birthday_token -
+        // store_id/store_code in an unauthenticated body are ignored so nobody
+        // can register into another store by editing the URL params.
+        // Authenticated staff/admin entries may still pass store_id/storeCode.
         let storeId = null;
-        if (bodyStoreId) {
-            storeId = parseInt(bodyStoreId, 10) || null;
-        } else if (storeCode) {
+        if (req.user) {
+            if (bodyStoreId) {
+                storeId = parseInt(bodyStoreId, 10) || null;
+            } else if (storeCode) {
+                const [stores] = await db.execute(
+                    'SELECT id FROM stores WHERE store_code = ?',
+                    [storeCode]
+                );
+                storeId = stores.length > 0 ? stores[0].id : null;
+            }
+        } else if (storeToken) {
+            await ensureStoreColumns();
             const [stores] = await db.execute(
-                'SELECT id FROM stores WHERE store_code = ?',
-                [storeCode]
+                'SELECT id FROM stores WHERE birthday_token = ?',
+                [String(storeToken)]
             );
             storeId = stores.length > 0 ? stores[0].id : null;
         }
@@ -236,6 +257,12 @@ const getBirthdayCustomers = async (req, res) => {
                 celebration_month,
                 celebration_day,
                 reminder_sent_at,
+
+                DATE_FORMAT(
+                    CONVERT_TZ(last_message_sent_at, '+00:00', '+05:30'),
+                    '%Y-%m-%dT%H:%i:%s+05:30'
+                ) AS last_message_sent_at,
+
                 store_id,
 
                 DATE_FORMAT(
@@ -324,7 +351,7 @@ const getStoreDetails = async (storeId) => {
     try {
         await ensureStoreColumns();
         const [rows] = await db.execute(
-            'SELECT store_name, contact_phone, address, city, state, pincode, swiggy_link, zomato_link FROM stores WHERE id = ?',
+            'SELECT store_name, contact_phone, address, city, state, pincode, swiggy_link, zomato_link, gmaps_link FROM stores WHERE id = ?',
             [storeId]
         );
         if (!rows.length) return fallback;
@@ -335,7 +362,8 @@ const getStoreDetails = async (storeId) => {
             phone: s.contact_phone || fallback.phone,
             address: addressParts.join(', ') || fallback.address,
             swiggyLink: s.swiggy_link || fallback.swiggyLink,
-            zomatoLink: s.zomato_link || fallback.zomatoLink
+            zomatoLink: s.zomato_link || fallback.zomatoLink,
+            gmapsLink: s.gmaps_link || ''
         };
     } catch {
         return fallback;
@@ -366,7 +394,8 @@ const composeMessage = (record, store) => {
         `Make it memorable with a fresh cake from ${store.name}!`,
     ];
     if (store.phone) lines.push(`📞 Order now: ${store.phone}`);
-    if (store.address) lines.push(`📍 Visit us: ${store.address}`);
+    if (store.gmapsLink) lines.push(`📍 Location: ${store.gmapsLink}`);
+    if (store.address) lines.push(`🏠 Address: ${store.address}`);
     if (store.swiggyLink) lines.push(`🛵 Swiggy: ${store.swiggyLink}`);
     if (store.zomatoLink) lines.push(`🍕 Zomato: ${store.zomatoLink}`);
     lines.push(``, `Order early — freshly baked cakes sell out fast! 🍰`);
@@ -384,7 +413,10 @@ const personalizeMessage = (template, record, store) => {
         .replace(/\{\{?occasion\}?\}/gi, occasionLabel(record))
         .replace(/\{\{?store\}?\}/gi, store.name)
         .replace(/\{\{?store_phone\}?\}/gi, store.phone)
-        .replace(/\{\{?store_address\}?\}/gi, store.address);
+        .replace(/\{\{?store_address\}?\}/gi, store.address)
+        .replace(/\{\{?zomato\}\}?/gi, store.zomatoLink || '')
+        .replace(/\{\{?swiggy\}\}?/gi, store.swiggyLink || '')
+        .replace(/\{\{?gmaps\}\}?/gi, store.gmapsLink || '');
 };
 
 const templateParamsFor = (record, store) => [
@@ -444,6 +476,25 @@ const bulkScope = (req) => {
 
 const sendOne = async (record, customMessage) => {
     const store = await getStoreDetails(record.store_id);
+
+    // Credit gate: one credit per successful message; block when balance is 0
+    let credits = null;
+    if (record.store_id) {
+        credits = await getCredits(record.store_id);
+        if (credits.balance <= 0) {
+            const result = { success: false, error: 'no_credits', configured: true };
+            await recordLog({
+                storeId: record.store_id,
+                customerId: record.id,
+                recipient: record.whatsapp_number,
+                eventType: record.event_type,
+                messageType: 'blocked_no_credits',
+                result
+            });
+            return { record, store, text: '', result };
+        }
+    }
+
     const text = customMessage
         ? personalizeMessage(customMessage, record, store)
         : composeMessage(record, store);
@@ -453,6 +504,10 @@ const sendOne = async (record, customMessage) => {
         text,
         templateParams: templateParamsFor(record, store)
     });
+
+    if (result.success && record.store_id) {
+        await consumeCredit(record.store_id);
+    }
 
     await recordLog({
         storeId: record.store_id,
@@ -474,9 +529,14 @@ const getMessagePreview = async (req, res) => {
         const record = await loadRecordForUser(req, res, req.params.id);
         if (!record) return;
         const store = await getStoreDetails(record.store_id);
+        const customTemplate = typeof req.query.template === 'string' && req.query.template.trim()
+            ? req.query.template
+            : null;
         res.json({
             success: true,
-            message: composeMessage(record, store),
+            message: customTemplate
+                ? personalizeMessage(customTemplate, record, store)
+                : composeMessage(record, store),
             record: {
                 id: record.id,
                 name: displayName(record),
@@ -516,10 +576,128 @@ const sendBirthdayWhatsApp = async (req, res) => {
             return res.status(502).json({ success: false, error: result.error });
         }
 
+        await db.execute('UPDATE birthday_customers SET last_message_sent_at = NOW() WHERE id = ?', [record.id]);
+
         res.json({ success: true, message: "WhatsApp message sent", messageId: result.messageId });
     } catch (error) {
         console.error('sendBirthdayWhatsApp error:', error);
         res.status(500).json({ success: false, message: "Failed to send WhatsApp message" });
+    }
+};
+
+// GET /api/birthdays/credits - remaining WhatsApp credits for the caller's scope
+const getMessageCredits = async (req, res) => {
+    try {
+        const role = req.user?.mappedRole || req.user?.role;
+        const isAdmin = role === 'super_admin' || role === 'admin';
+
+        if (isAdmin && !req.query.store_id) {
+            return res.json({ success: true, data: await getCreditsSummary() });
+        }
+
+        const storeId = isAdmin
+            ? parseInt(req.query.store_id, 10)
+            : (req.user?.store_id || req.store_id);
+        if (!storeId) {
+            return res.status(400).json({ success: false, message: "Store ID is required" });
+        }
+
+        res.json({ success: true, data: await getCredits(storeId) });
+    } catch (error) {
+        console.error('getMessageCredits error:', error);
+        res.status(500).json({ success: false, message: "Failed to load credits" });
+    }
+};
+
+// GET /api/birthdays/form-url - public registration link token for the caller's store
+const getFormUrl = async (req, res) => {
+    try {
+        const role = req.user?.mappedRole || req.user?.role;
+        const isAdmin = role === 'super_admin' || role === 'admin';
+
+        const storeId = isAdmin
+            ? parseInt(req.query.store_id, 10)
+            : (req.user?.store_id || req.store_id);
+
+        await ensureStoreColumns();
+
+        // Admin without a store picked: return every store's link token so the
+        // UI can offer a store selector.
+        if (isAdmin && !storeId) {
+            const [stores] = await db.execute(
+                'SELECT id, store_code, store_name, birthday_token FROM stores WHERE birthday_token IS NOT NULL AND birthday_token <> \'\' ORDER BY store_code'
+            );
+            return res.json({
+                success: true,
+                stores: stores.map((s) => ({
+                    id: s.id,
+                    store_code: s.store_code,
+                    store_name: s.store_name,
+                    token: s.birthday_token
+                }))
+            });
+        }
+
+        if (!storeId) {
+            return res.status(400).json({ success: false, message: "Store ID is required" });
+        }
+
+        const [rows] = await db.execute(
+            'SELECT store_code, birthday_token FROM stores WHERE id = ?',
+            [storeId]
+        );
+        if (!rows.length || !rows[0].birthday_token) {
+            return res.status(404).json({ success: false, message: "Store not found" });
+        }
+
+        res.json({
+            success: true,
+            store_code: rows[0].store_code,
+            token: rows[0].birthday_token
+        });
+    } catch (error) {
+        console.error('getFormUrl error:', error);
+        res.status(500).json({ success: false, message: "Failed to load form link" });
+    }
+};
+
+// GET /api/birthdays/history - delivered/attempted WhatsApp messages log
+const getMessageHistory = async (req, res) => {
+    try {
+        await ensureLogTable();
+        const role = req.user?.mappedRole || req.user?.role;
+        const isAdmin = role === 'super_admin' || role === 'admin';
+        const storeId = req.user?.store_id || req.store_id;
+
+        const params = [];
+        let where = '1=1';
+        if (!isAdmin) {
+            if (!storeId) {
+                return res.status(400).json({ success: false, message: "Store ID is required" });
+            }
+            where = 'l.store_id = ?';
+            params.push(storeId);
+        } else if (req.query.store_id) {
+            where = 'l.store_id = ?';
+            params.push(parseInt(req.query.store_id, 10));
+        }
+
+        const [rows] = await db.execute(
+            `SELECT l.id, l.recipient, l.event_type, l.message_type, l.status, l.error,
+                    DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', '+05:30'), '%Y-%m-%dT%H:%i:%s+05:30') AS sent_at_ist,
+                    c.loved_one_name, c.partner_name
+             FROM whatsapp_message_log l
+             LEFT JOIN birthday_customers c ON c.id = l.birthday_customer_id
+             WHERE ${where}
+             ORDER BY l.created_at DESC
+             LIMIT 200`,
+            params
+        );
+
+        res.json({ success: true, data: rows });
+    } catch (error) {
+        console.error('getMessageHistory error:', error);
+        res.status(500).json({ success: false, message: "Failed to load message history" });
     }
 };
 
@@ -577,6 +755,9 @@ const sendBulkBirthdayWhatsApp = async (req, res) => {
         for (const record of records) {
             try {
                 const { result } = await sendOne(record, customMessage);
+                if (result.success) {
+                    await db.execute('UPDATE birthday_customers SET last_message_sent_at = NOW() WHERE id = ?', [record.id]);
+                }
                 results.push({
                     id: record.id,
                     name: displayName(record),
@@ -669,6 +850,9 @@ module.exports = {
     getMessagePreview,
     sendBirthdayWhatsApp,
     sendBulkBirthdayWhatsApp,
+    getMessageHistory,
+    getMessageCredits,
+    getFormUrl,
     sendReminderForRecord,
     processBirthdayReminders,
     composeMessage,

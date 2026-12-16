@@ -1,13 +1,6 @@
 "use client"
 
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { CalendarIcon } from "lucide-react"
-import { formatDisplayDate } from "@/lib/dateUtils"
-import { cn } from "@/lib/utils"
-import { localDateStr } from "@/lib/businessDates";
+import { localDateStr } from "@/lib/businessDates"
 
 interface DateSelectorProps {
   selectedDate: string
@@ -15,36 +8,18 @@ interface DateSelectorProps {
   disabled?: boolean
 }
 
-export function DateSelector({ selectedDate, onDateChange, disabled }: DateSelectorProps) {
-  const [open, setOpen] = useState(false)
+const prettyDate = (ds: string) => {
+  const d = new Date(`${ds}T00:00:00`)
+  if (isNaN(d.getTime())) return ds
+  return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+}
 
-  const handleDateSelect = (date: Date | undefined) => {
-    if (date) {
-      onDateChange(localDateStr(date))
-      setOpen(false)
-    }
-  }
-
+// Static date display — the date is fixed by the business day, not user-editable
+export function DateSelector({ selectedDate }: DateSelectorProps) {
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className={cn("flex items-center gap-2 bg-transparent", !selectedDate && "text-muted-foreground")}
-          disabled={disabled}
-        >
-          <CalendarIcon className="h-4 w-4" />
-          {selectedDate ? formatDisplayDate(selectedDate) : "Select date"}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="end">
-        <Calendar
-          mode="single"
-          selected={selectedDate ? new Date(selectedDate) : undefined}
-          onSelect={handleDateSelect}
-          initialFocus
-        />
-      </PopoverContent>
-    </Popover>
+    <div className="flex items-center gap-2 rounded-full bg-white/90 border border-pink-200 px-3.5 py-1.5 text-sm font-semibold text-slate-700 shadow-sm shadow-pink-100/60">
+      <span className="w-1.5 h-1.5 rounded-full bg-pink-400 flex-shrink-0" />
+      <span className="whitespace-nowrap">{selectedDate ? prettyDate(selectedDate) : localDateStr(new Date())}</span>
+    </div>
   )
 }

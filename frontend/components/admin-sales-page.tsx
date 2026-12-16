@@ -11,6 +11,7 @@ import { BarChart3, Clock, DollarSign, TrendingUp, Package, TrendingDown, Calend
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
 import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { useRefresh } from "@/hooks/use-refresh";
 import { formatDisplayDate, formatTime } from "@/lib/dateUtils";
 import { Alert, AlertDescription } from "./ui/alert";
 import { DateRangePicker } from "./date-range-picker";
@@ -146,6 +147,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
   // Date range state
   const [useDateRange, setUseDateRange] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const { refreshKey } = useRefresh();
 
   useEffect(() => {
     const fetchSales = async () => {
@@ -310,7 +312,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
     fetchAnalytics();
     fetchYTDMTD();
     fetchSummaryAccurate();
-  }, [selectedMonthOnly, selectedYear, comparisonYear, useDateRange, dateRange]);
+  }, [selectedMonthOnly, selectedYear, comparisonYear, useDateRange, dateRange, refreshKey]);
 
   // Reset admin date back to today when leaving Admin Sales page
   useEffect(() => {

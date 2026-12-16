@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth, getAuthToken } from "@/hooks/use-auth"; // Import useAuth and getAuthToken
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { useRefresh } from "@/hooks/use-refresh";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -71,6 +72,7 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
   const [successMessage, setSuccessMessage] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const { refreshKey, setIsRefreshing } = useRefresh();
 
   const categories = [
     { value: "Cakes", label: "Cakes" },
@@ -194,11 +196,12 @@ export function AdminStockManagementPage({ onBack, storeId }: AdminStockManageme
         setTimeout(() => setError(""), 5000);
       } finally {
         setIsLoading(false);
+        setIsRefreshing(false);
       }
     };
     fetchStock();
     fetchProducts();
-  }, [user]);
+  }, [user, refreshKey]);
 
   const resetForm = () => {
     setFormData({

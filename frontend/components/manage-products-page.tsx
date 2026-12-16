@@ -404,10 +404,6 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                 <Plus className="h-4 w-4" />
                 Add Product
               </Button>
-              <Button variant="ghost" onClick={onBack} className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200">
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
             </div>
           </div>
         </div>

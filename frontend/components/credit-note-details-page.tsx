@@ -160,13 +160,6 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
 
   return (
     <main className="container mx-auto px-4 py-8">
-      <div className="mb-6">
-        <Button variant="ghost" onClick={() => onBack(selectedMonth)} className="flex items-center gap-2 mb-4">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Credit Notes
-        </Button>
-      </div>
-
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <Card>

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDate, formatDisplayDate } from "@/lib/dateUtils";
+import { useRefresh } from "@/hooks/use-refresh";
 
 interface StockItem {
   id: string;
@@ -50,6 +51,7 @@ export function TodaysStockPage({ onBack, storeId }: TodaysStockPageProps) {
   const [searchTerm, setSearchTerm] = usePersistedState('todays_stock_search', "");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const { refreshKey, setIsRefreshing } = useRefresh();
 
   useEffect(() => {
     const fetchStock = async () => {
@@ -143,10 +145,11 @@ export function TodaysStockPage({ onBack, storeId }: TodaysStockPageProps) {
         setTimeout(() => setError(""), 5000);
       } finally {
         setIsLoading(false);
+        setIsRefreshing(false);
       }
     };
     fetchStock();
-  }, [selectedDate]);
+  }, [selectedDate, refreshKey]);
 
   const isExpiringSoon = (expiryDate?: string) => {
     if (!expiryDate) return false;
@@ -200,10 +203,6 @@ export function TodaysStockPage({ onBack, storeId }: TodaysStockPageProps) {
                 Inventory for {formatDisplayDate(selectedDate)}
               </p>
             </div>
-            <Button variant="ghost" onClick={onBack} className="flex items-center gap-2 bg-white hover:bg-white text-gray-600 hover:text-black border border-gray-300 hover:border-black transition-all duration-200">
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
           </div>
         </div>
 

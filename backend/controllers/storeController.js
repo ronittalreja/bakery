@@ -3,6 +3,35 @@
 
 const db = require('../config/database');
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
+const { getCredits, addCredits } = require('../utils/waCredits');
+
+const newBirthdayToken = () => crypto.randomBytes(16).toString('hex');
+
+let storeLinkColsEnsured = false;
+const ensureStoreLinkColumns = async () => {
+  if (storeLinkColsEnsured) return;
+  for (const col of ['zomato_link', 'swiggy_link', 'gmaps_link']) {
+    try {
+      await db.execute(`ALTER TABLE stores ADD COLUMN ${col} VARCHAR(500) NULL`);
+    } catch (e) {
+      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+    }
+  }
+  try {
+    await db.execute('ALTER TABLE stores ADD COLUMN birthday_token VARCHAR(64) NULL');
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
+  // Backfill tokens for stores created before this column existed
+  const [missing] = await db.execute(
+    'SELECT id FROM stores WHERE birthday_token IS NULL OR birthday_token = \'\''
+  );
+  for (const row of missing) {
+    await db.execute('UPDATE stores SET birthday_token = ? WHERE id = ?', [newBirthdayToken(), row.id]);
+  }
+  storeLinkColsEnsured = true;
+};
 
 /**
  * Get all stores
@@ -12,6 +41,7 @@ const bcrypt = require('bcrypt');
  */
 const getAllStores = async (req, res) => {
   try {
+    await ensureStoreLinkColumns();
     const user = req.user;
     
     // If no user (unauthenticated), return only active stores
@@ -53,6 +83,7 @@ const getAllStores = async (req, res) => {
  */
 const getStoreById = async (req, res) => {
   try {
+    await ensureStoreLinkColumns();
     const { id } = req.params;
     const [stores] = await db.execute('SELECT * FROM stores WHERE id = ?', [id]);
     
@@ -73,6 +104,7 @@ const getStoreById = async (req, res) => {
 const createStore = async (req, res) => {
   const connection = await db.getConnection();
   try {
+    await ensureStoreLinkColumns();
     await connection.beginTransaction();
 
     const {
@@ -112,9 +144,9 @@ const createStore = async (req, res) => {
 
     // Insert store (store_name will be same as store_code)
     const [result] = await connection.execute(
-      `INSERT INTO stores (store_code, store_name, status)
-       VALUES (?, ?, 'active')`,
-      [store_code, store_code]
+      `INSERT INTO stores (store_code, store_name, status, birthday_token)
+       VALUES (?, ?, 'active', ?)`,
+      [store_code, store_code, newBirthdayToken()]
     );
 
     const storeId = result.insertId;
@@ -130,6 +162,13 @@ const createStore = async (req, res) => {
     }
 
     await connection.commit();
+
+    // Eagerly create the WhatsApp credits row (100 free credits for the month)
+    try {
+      await getCredits(storeId);
+    } catch (creditsErr) {
+      console.error('Failed to init WA credits for new store:', creditsErr.message);
+    }
 
     const [newStore] = await db.execute('SELECT * FROM stores WHERE id = ?', [storeId]);
     
@@ -162,14 +201,17 @@ const updateStore = async (req, res) => {
 
     const { id } = req.params;
     const { username, password, ...storeUpdates } = req.body;
-    
+
+    await ensureStoreLinkColumns();
+
     const updates = [];
     const values = [];
 
     const allowedFields = [
       'store_code', 'store_name', 'address', 'city', 'state', 'pincode',
       'contact_person', 'contact_phone', 'contact_email', 'area_manager_id',
-      'regional_manager_id', 'status'
+      'regional_manager_id', 'status',
+      'zomato_link', 'swiggy_link', 'gmaps_link'
     ];
 
     allowedFields.forEach(field => {
@@ -279,6 +321,38 @@ const deleteStore = async (req, res) => {
 };
 
 /**
+ * Get WhatsApp message credits for a store
+ */
+const getStoreCredits = async (req, res) => {
+  try {
+    const credits = await getCredits(parseInt(req.params.id, 10));
+    res.json({ success: true, credits });
+  } catch (error) {
+    console.error('Error fetching store credits:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Add WhatsApp message credits to a store (top-up)
+ */
+const addStoreCredits = async (req, res) => {
+  try {
+    const storeId = parseInt(req.params.id, 10);
+    const amount = parseInt(req.body?.amount, 10);
+    const result = await addCredits(storeId, amount);
+    if (!result.success) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    const credits = await getCredits(storeId);
+    res.json({ success: true, added: result.added, credits });
+  } catch (error) {
+    console.error('Error adding store credits:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
  * Get users for a store
  */
 const getStoreUsers = async (req, res) => {
@@ -321,5 +395,7 @@ module.exports = {
   updateStore,
   deleteStore,
   getStoreUsers,
-  assignUserToStore
+  assignUserToStore,
+  getStoreCredits,
+  addStoreCredits
 };

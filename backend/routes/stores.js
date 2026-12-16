@@ -27,6 +27,10 @@ router.put('/:id', superAdminOnly, storeController.updateStore);
 // Delete store (Super admin only)
 router.delete('/:id', superAdminOnly, storeController.deleteStore);
 
+// WhatsApp message credits for a store
+router.get('/:id/credits', storeController.getStoreCredits);
+router.post('/:id/credits', superAdminOnly, storeController.addStoreCredits);
+
 // Get users for a store
 router.get('/:storeId/users', storeController.getStoreUsers);
 

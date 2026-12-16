@@ -13,6 +13,7 @@ import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X, Chev
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
+import { useRefresh } from "@/hooks/use-refresh";
 
 interface Invoice {
   id: number;
@@ -99,6 +100,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [isLoading, setIsLoading] = useState(false);
+  const { refreshKey, setIsRefreshing } = useRefresh();
   const [error, setError] = useState("");
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
@@ -152,9 +154,9 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
         fetchCreditNotes();
         fetchInvoicesFromRos();
         fetchCreditNotesFromRos();
-      });
+      }).finally(() => setIsRefreshing(false));
     }
-  }, [user, selectedMonth, selectedYear]);
+  }, [user, selectedMonth, selectedYear, refreshKey]);
 
   // Calculate invoice status based on ROS receipts
   useEffect(() => {
@@ -499,15 +501,6 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
       <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6 mb-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onBack}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Payments</h1>
               <p className="text-slate-600 text-sm sm:text-base">Manage invoices and credit notes</p>

@@ -85,14 +85,6 @@ export function OverallAnalyticsPage({ onBack }: OverallAnalyticsPageProps) {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mb-6">
-        <Button
-          variant="ghost"
-          onClick={onBack}
-          className="flex items-center gap-2 mb-4"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
         <h1 className="text-3xl font-bold">Overall Analytics</h1>
         <p className="text-muted-foreground">Analytics across all stores for {selectedDate}</p>
       </div>

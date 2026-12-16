@@ -12,6 +12,7 @@ import { CreditCard, Calendar, Search, FileText, ArrowLeft, AlertCircle } from "
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { istMonth } from "@/lib/businessDates";
+import { useRefresh } from "@/hooks/use-refresh";
 
 interface CreditNoteItem {
   itemCode: string;
@@ -56,6 +57,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   const [error, setError] = useState("");
   const [missingDates, setMissingDates] = useState<string[]>([]);
   const [categoryFilter, setCategoryFilter] = usePersistedState<'GRM' | 'GVN' | 'OTHERS'>('credit_notes_category_filter', 'GRM');
+  const { refreshKey, setIsRefreshing } = useRefresh();
 
   // Category follows the parser's reason mapping: EXPIRED GOODS -> GRM,
   // DAMAGED GOODS / SHORT RECEIVE / ADDITIONAL DISCOUNT GIVEN -> GVN, else OTHERS
@@ -110,6 +112,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
       setFilteredCreditNotes([]);
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
   };
 
@@ -156,7 +159,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
     } else {
       setMissingDates([]);
     }
-  }, [selectedMonth, categoryFilter]);
+  }, [selectedMonth, categoryFilter, refreshKey]);
 
   useEffect(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -240,15 +243,6 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
       <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6 mb-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onBack}
-              className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
                 <CreditCard className="h-5 w-5" />

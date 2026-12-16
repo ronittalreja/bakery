@@ -1,7 +1,7 @@
 // File: app/admin/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,7 +24,6 @@ import {
   CreditCard,
   Edit3,
   Shield,
-  User,
   Cake,
 } from "lucide-react";
 import { AdminSalesPage } from "@/components/admin-sales-page";
@@ -47,6 +46,9 @@ import TomorrowAIPage from "@/components/tomorrow-ai-page";
 import { BirthdayRegistrationPage } from "@/components/birthday-registration-page";
 import { BirthdayAnniversariesPage } from "@/components/birthday-anniversaries-page";
 import { istMonth } from "@/lib/businessDates";
+import { PullToRefresh } from "@/components/pull-to-refresh";
+import { RefreshProvider, useRefresh } from "@/hooks/use-refresh";
+import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader";
 
 type AdminPage =
   | "dashboard"
@@ -112,6 +114,23 @@ useEffect(() => {
 
   fetchBirthdayCounts();
 }, []);
+
+  // ---- In-app navigation: simple stack for reliable one-step back ----
+  const navStackRef = useRef<AdminPage[]>([]);
+
+  const navigate = (page: AdminPage) => {
+    if (page === currentPage) return;
+    bumpFetchEpoch();
+    navStackRef.current.push(currentPage);
+    if (navStackRef.current.length > 20) navStackRef.current.shift();
+    setCurrentPage(page);
+  };
+
+  const goBack = () => {
+    bumpFetchEpoch();
+    const prev = navStackRef.current.pop();
+    setCurrentPage(prev ?? "dashboard");
+  };
 
   const dashboardItems = [
     {
@@ -184,18 +203,18 @@ useEffect(() => {
   const renderPage = () => {
     switch (currentPage) {
       case "sales-summary":
-        return <AdminSalesPage onBack={() => setCurrentPage("dashboard")} />;
+        return <AdminSalesPage onBack={goBack} />;
       case "returns-summary":
-        return <ReturnsSummaryPage onBack={() => setCurrentPage("dashboard")} />;
+        return <ReturnsSummaryPage onBack={goBack} />;
       case "admin":
         return (
-          <div className="h-full bg-white flex items-center justify-center">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-4xl mx-auto p-6">
+          <div className="flex-1 bg-white flex px-[3px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-4xl m-auto p-6">
               <div
-                onClick={() => setCurrentPage("manage-products")}
+                onClick={() => navigate("manage-products")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-200 flex items-center justify-center">
                       <Settings className="h-6 w-6 text-white" />
@@ -207,10 +226,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("manage-decorations")}
+                onClick={() => navigate("manage-decorations")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-rose-200 flex items-center justify-center">
                       <Sparkles className="h-6 w-6 text-white" />
@@ -222,10 +241,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("manage-stock")}
+                onClick={() => navigate("manage-stock")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-indigo-200 flex items-center justify-center">
                       <Database className="h-6 w-6 text-white" />
@@ -237,10 +256,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("edit-sales")}
+                onClick={() => navigate("edit-sales")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-orange-200 flex items-center justify-center">
                       <Edit3 className="h-6 w-6 text-white" />
@@ -252,10 +271,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("record-sale")}
+                onClick={() => navigate("record-sale")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-emerald-200 flex items-center justify-center">
                       <BarChart3 className="h-6 w-6 text-white" />
@@ -267,10 +286,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("grm")}
+                onClick={() => navigate("grm")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-green-500 to-green-600 text-white shadow-green-200 flex items-center justify-center">
                       <Package className="h-6 w-6 text-white" />
@@ -282,10 +301,10 @@ useEffect(() => {
                 </div>
               </div>
               <div
-                onClick={() => setCurrentPage("todays-stock")}
+                onClick={() => navigate("todays-stock")}
                 className="group cursor-pointer"
               >
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">
+                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full hover:-translate-y-0.5">
                   <div className="flex flex-col items-center text-center space-y-4">
                     <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-blue-200 flex items-center justify-center">
                       <Calendar className="h-6 w-6 text-white" />
@@ -300,29 +319,29 @@ useEffect(() => {
           </div>
         );
       case "manage-products":
-        return <ManageProductsPage onBack={() => setCurrentPage("admin")} />;
+        return <ManageProductsPage onBack={goBack} />;
       case "manage-decorations":
-        return <ManageDecorationsPage onBack={() => setCurrentPage("admin")} />;
+        return <ManageDecorationsPage onBack={goBack} />;
       case "manage-stock":
-        return <AdminStockManagementPage onBack={() => setCurrentPage("admin")} />;
+        return <AdminStockManagementPage onBack={goBack} />;
       case "edit-sales":
-        return <AddSalesPage onBack={() => setCurrentPage("admin")} />;
+        return <AddSalesPage onBack={goBack} />;
       case "record-sale":
-        return <RecordSalePage onBack={() => setCurrentPage("admin")} />;
+        return <RecordSalePage onBack={goBack} />;
       case "grm":
-        return <ReturnsPage onBack={() => setCurrentPage("admin")} />;
+        return <ReturnsPage onBack={goBack} />;
       case "todays-stock":
-        return <TodaysStockPage onBack={() => setCurrentPage("admin")} />;
+        return <TodaysStockPage onBack={goBack} />;
       case "sales":
-        return <TodaysSalesPage onBack={() => setCurrentPage("dashboard")} />;
+        return <TodaysSalesPage onBack={goBack} />;
       case "credit-notes":
         return (
           <CreditNotesPage
-            onBack={() => setCurrentPage("dashboard")}
+            onBack={goBack}
             onViewCreditNote={(id, month) => {
               setSelectedCreditNoteId(id);
               setSelectedCreditNoteMonth(month);
-              setCurrentPage("credit-note-details");
+              navigate("credit-note-details");
             }}
             initialMonth={istMonth()}
           />
@@ -332,44 +351,44 @@ useEffect(() => {
           <CreditNoteDetailsPage 
             creditNoteId={selectedCreditNoteId} 
             selectedMonth={selectedCreditNoteMonth}
-            onBack={() => setCurrentPage("credit-notes")} 
+            onBack={goBack} 
           />
         ) : (
           <div className="h-full bg-white flex items-center justify-center">
             <div className="text-center">
               <p className="text-muted-foreground">No credit note selected</p>
-              <Button onClick={() => setCurrentPage("credit-notes")} className="mt-4">
+              <Button onClick={goBack} className="mt-4">
                 Go Back
               </Button>
             </div>
           </div>
         );
       case "expenses":
-        return <ExpensesTrackingPage onBack={() => setCurrentPage("dashboard")} />;
+        return <ExpensesTrackingPage onBack={goBack} />;
       case "insights":
-        return <InsightsPage onBack={() => setCurrentPage("dashboard")} />;
+        return <InsightsPage onBack={goBack} />;
       case "payments":
-        return <PaymentsPage onBack={() => setCurrentPage("dashboard")} />;
+        return <PaymentsPage onBack={goBack} />;
       case "tomorrow-ai":
         return <TomorrowAIPage />;  
       case "birthdays":
   return (
     <BirthdayAnniversariesPage
-      onBack={() => setCurrentPage("dashboard")}
+      onBack={goBack}
     />
   );
       default:
         return (
-          <div className="h-full bg-white flex items-center justify-center">
+          <div className="flex-1 bg-white flex px-[3px]">
             {/* Dashboard Grid */}
-            <div className="grid grid-cols-2 gap-6 max-w-4xl mx-auto p-6">
+            <div className="grid grid-cols-2 gap-6 max-w-4xl m-auto p-6">
               {dashboardItems.map((item) => {
                 const Icon = item.icon;
                 const isDarkCard = item.isDark;
                 return (
                   <div
                     key={item.title}
-                    onClick={() => setCurrentPage(item.page)}
+                    onClick={() => navigate(item.page)}
                     className={`group cursor-pointer ${
   item.page === "birthdays" ? "col-span-2 w-full" : ""
 }`}
@@ -377,28 +396,24 @@ useEffect(() => {
                     <div className={`${isDarkCard 
                       ? 'bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 border-slate-600 shadow-slate-300' 
                       : 'bg-gradient-to-br from-white via-slate-50 to-slate-100 border-slate-200 shadow-lg'
-                    } rounded-lg border transition-all duration-200 p-6 h-full`}>
+                    } rounded-lg border transition-all duration-200 p-6 h-full hover:-translate-y-0.5`}>
                       <div className="flex flex-col items-center text-center space-y-4">
-                        {/* Icon */}
                         <div className={`w-12 h-12 rounded-lg ${item.color} flex items-center justify-center`}>
                           <Icon className="h-6 w-6 text-white" />
                         </div>
-                        
-                        {/* Title */}
                         <h3 className={`text-sm font-medium leading-tight ${isDarkCard ? 'text-white' : 'text-slate-900'}`}>
-  {item.title}
-</h3>
-
-{item.page === "birthdays" && (
-  <div className="flex gap-3 text-xs font-medium text-slate-600">
-    <span className="rounded-full bg-orange-100 px-2 py-1 text-orange-700">
-      🎂 {birthdayCount} Birthdays
-    </span>
-    <span className="rounded-full bg-pink-100 px-2 py-1 text-pink-700">
-      ❤️ {anniversaryCount} Anniversaries
-    </span>
-  </div>
-)}
+                          {item.title}
+                        </h3>
+                        {item.page === "birthdays" && (
+                          <div className="flex gap-3 text-xs font-medium text-slate-600">
+                            <span className="rounded-full bg-orange-100 px-2 py-1 text-orange-700">
+                              🎂 {birthdayCount} Birthdays
+                            </span>
+                            <span className="rounded-full bg-pink-100 px-2 py-1 text-pink-700">
+                              ❤️ {anniversaryCount} Anniversaries
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -413,8 +428,10 @@ useEffect(() => {
   if (!user) return <div className="container mx-auto px-4 py-8 text-center text-red-600">Please log in</div>;
 
   return (
-    <div className={`${currentPage === "dashboard" ? "h-screen overflow-hidden" : "min-h-screen"} bg-background ${currentPage === "dashboard" ? "flex flex-col" : ""}`}>
-      <header className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border-b border-slate-200 shadow-lg flex-shrink-0">
+    <RefreshProvider>
+    <PageLoaderProvider activePage={currentPage}>
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
+      <header className="bg-gradient-to-r from-pink-50 via-rose-50/70 to-white border-b border-pink-100 shadow-sm shadow-pink-100/50 flex-shrink-0">
         <div className="container mx-auto px-3 sm:px-4 py-3 sm:py-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
@@ -422,22 +439,31 @@ useEffect(() => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setCurrentPage("dashboard")}
-                  className="flex items-center gap-2 bg-white hover:bg-white text-gray-600 hover:text-black border border-gray-300 hover:border-black transition-all duration-200 flex-shrink-0"
+                  onClick={goBack}
+                  className="flex items-center gap-2 bg-white/80 hover:bg-pink-50 text-pink-700 hover:text-pink-800 border border-pink-200 hover:border-pink-300 rounded-full transition-all duration-200 flex-shrink-0 shadow-sm"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Back
                 </Button>
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <User className="h-6 w-6 text-slate-900" />
-                  <h1 className="text-lg sm:text-2xl font-bold text-slate-900 truncate">Welcome back, {user?.username}</h1>
-                </div>
+                <button
+                  onClick={() => currentPage !== "dashboard" && navigate("dashboard")}
+                  className="flex items-center gap-3 rounded-2xl px-3 py-2 -ml-3 hover:bg-pink-100/60 transition-colors text-left"
+                  title="Go to home"
+                >
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center font-bold text-sm shadow-md shadow-pink-200 flex-shrink-0">
+                    {(user?.username || "U").charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-pink-500 leading-none">Welcome back</p>
+                    <h1 className="text-base sm:text-xl font-bold text-slate-900 truncate leading-tight mt-1">{user?.username}</h1>
+                  </div>
+                </button>
               </div>
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="flex-1 sm:flex-none">
+              <div className="flex-1 sm:flex-none bg-white/80 backdrop-blur rounded-full border border-pink-100 shadow-sm shadow-pink-100/40 px-2 py-1">
                 <DateSelector selectedDate={adminMainDate} onDateChange={setAdminMainDate} />
               </div>
               {user?.isDemo && onBackToDeveloper && (
@@ -451,7 +477,7 @@ useEffect(() => {
                   <span className="sm:hidden">Staff</span>
                 </Button>
               )}
-              <Button variant="outline" onClick={logout} className="flex items-center gap-2 bg-white hover:bg-white text-gray-600 hover:text-black border border-gray-300 hover:border-black transition-all duration-200 flex-shrink-0">
+              <Button variant="outline" onClick={logout} className="flex items-center gap-2 bg-white/80 hover:bg-pink-50 text-pink-700 hover:text-pink-800 border border-pink-200 hover:border-pink-300 rounded-full transition-all duration-200 flex-shrink-0">
                 <LogOut className="h-4 w-4" />
                 <span className="hidden sm:inline">Sign Out</span>
                 <span className="sm:hidden">Out</span>
@@ -460,9 +486,20 @@ useEffect(() => {
           </div>
         </div>
       </header>
-      <div className={currentPage === "dashboard" ? "flex-1 overflow-hidden" : ""}>
-        {renderPage()}
+      <div className="flex-1 min-h-0 flex flex-col">
+        <PTRBridge>
+          <div key={currentPage} className="page-enter flex-1 min-h-0 flex flex-col">
+            {renderPage()}
+          </div>
+        </PTRBridge>
       </div>
     </div>
+    </PageLoaderProvider>
+    </RefreshProvider>
   );
+}
+
+function PTRBridge({ children }: { children: React.ReactNode }) {
+  const { triggerRefresh } = useRefresh();
+  return <PullToRefresh onRefresh={triggerRefresh}>{children}</PullToRefresh>;
 }
