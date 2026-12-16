@@ -396,9 +396,12 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
         </div>
       </header>
 
-      <div key={currentPage} className="page-enter">
+      <div key={currentPage} className="page-enter flex-1">
         {renderPage()}
       </div>
+      <footer className="shrink-0 py-2 text-center text-[10px] text-slate-400">
+        © 2027 MonGenie. All rights reserved.
+      </footer>
     </div>
     </PageLoaderProvider>
   )

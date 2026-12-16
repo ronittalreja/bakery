@@ -99,6 +99,9 @@ export function LoginForm() {
             </form>
           </CardContent>
         </Card>
+        <p className="mt-4 text-center text-xs text-slate-400">
+          © 2027 MonGenie. All rights reserved.
+        </p>
       </div>
     </div>
   )

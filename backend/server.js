@@ -21,6 +21,7 @@ const allowedOrigins = [
   'https://bakery-git-main-talrejaronit13-gmailcoms-projects.vercel.app', // Your Vercel project domain
   'https://monginis-frontend.vercel.app', // Placeholder
   'https://r3309.vercel.app', // Current Vercel domain
+  'https://mongenie.vercel.app', // New MonGenie domain
   process.env.FRONTEND_URL // Allow custom frontend URL
 ].filter(Boolean);
 
@@ -127,6 +128,9 @@ require('./jobs/rollForwardFixedEvents').start();
 
 // Birthday/anniversary WhatsApp reminders - daily 09:00 IST
 require('./jobs/birthdayReminderJob').start();
+
+// Events AI auto-sync - daily 23:55 IST (today) + 00:30 IST (yesterday), all stores
+require('./jobs/tomorrowAISyncJob').start();
 
 // Migration endpoint
 app.post('/api/migrate', async (req, res) => {

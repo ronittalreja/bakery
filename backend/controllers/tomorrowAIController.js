@@ -110,18 +110,16 @@ function creditQtyForItem(itemName, saleDate, deductionsByDate, productsByName) 
 }
 
 /**
- * Sync invoice/CRDR data to Tomorrow AI daily_sales table
- * This reads from existing tables and writes to separate Tomorrow AI tables
+ * Sync invoice/CRDR data to Tomorrow AI daily_sales table for ONE store+date.
+ * Shared by the HTTP endpoint and the automated daily cron job.
+ * Returns sync stats; throws on failure.
  */
-async function syncSalesToTomorrowAI(req, res) {
+async function syncStoreSalesForDate(storeId, requestedDate) {
+  const syncDate = requestedDate || toBusinessDate(new Date());
   let connection;
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
-
-    const { date } = req.body;
-    const syncDate = date || toBusinessDate(new Date());
-    const storeId = req.user?.store_id;
 
     console.log(`Starting sync for date: ${syncDate}, store_id: ${storeId}`);
 
@@ -248,37 +246,46 @@ async function syncSalesToTomorrowAI(req, res) {
 
     console.log(`✓ Sync completed: ${recordsInserted} records processed`);
 
-    res.json({
-      success: true,
-      message: 'Sales data synced to Tomorrow AI successfully',
-      data: {
-        date: syncDate,
-        recordsProcessed: recordsInserted,
-        invoiceItems: invoiceItems.length,
-        creditNotes: creditNotes.length
-      }
-    });
+    return {
+      date: syncDate,
+      recordsProcessed: recordsInserted,
+      invoiceItems: invoiceItems.length,
+      creditNotes: creditNotes.length
+    };
 
   } catch (error) {
     if (connection) await connection.rollback();
     console.error('Error syncing sales to Tomorrow AI:', error);
-    
+
     // Log the failure
     if (connection) {
       await connection.execute(
-        `INSERT INTO tomorrow_ai_sync_log 
+        `INSERT INTO tomorrow_ai_sync_log
          (sync_date, sync_type, records_processed, status, error_message, completed_at)
          VALUES (?, 'INCREMENTAL', 0, 'FAILED', ?, NOW())`,
-        [syncDate || toBusinessDate(new Date()), error.message]
+        [syncDate, error.message]
       );
     }
-    
+    throw error;
+  } finally {
+    if (connection) connection.release();
+  }
+}
+
+// HTTP wrapper: POST /api/tomorrow-ai/sync { date? }
+async function syncSalesToTomorrowAI(req, res) {
+  try {
+    const data = await syncStoreSalesForDate(req.user?.store_id, req.body?.date);
+    res.json({
+      success: true,
+      message: 'Sales data synced to Tomorrow AI successfully',
+      data
+    });
+  } catch (error) {
     res.status(500).json({
       success: false,
       error: error.message
     });
-  } finally {
-    if (connection) connection.release();
   }
 }
 
@@ -741,6 +748,7 @@ async function getSyncProgress(req, res) {
 
 module.exports = {
   syncSalesToTomorrowAI,
+  syncStoreSalesForDate,
   fullHistoricalSync,
   getDailySalesData,
   getSyncProgress

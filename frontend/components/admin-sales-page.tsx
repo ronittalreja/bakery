@@ -461,7 +461,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
             <div>
               <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
                 <BarChart3 className="h-6 w-6" />
-                Sales Summary - Admin View
+                Sales Summary
               </h1>
               <p className="text-slate-600 mt-1">
                 {useDateRange
@@ -471,7 +471,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                   : `Complete sales overview with financial totals and analytics for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <Button
                 variant={useDateRange ? "default" : "outline"}
                 size="sm"
@@ -490,7 +490,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                 <>
                   <label className="text-sm font-medium text-slate-700">Month:</label>
                   <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
-                    <SelectTrigger className="h-9 w-[140px] bg-white border-slate-300 focus:border-slate-500">
+                    <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
                       <SelectValue placeholder="Month" />
                     </SelectTrigger>
                     <SelectContent>
@@ -507,7 +507,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                 <>
                   <label className="text-sm font-medium text-slate-700">Year:</label>
                   <Select value={selectedYear.toString()} onValueChange={(value) => setSelectedYear(parseInt(value))}>
-                    <SelectTrigger className="h-9 w-[100px] bg-white border-slate-300 focus:border-slate-500">
+                    <SelectTrigger className="h-9 w-[90px] sm:w-[100px] bg-white border-slate-300 focus:border-slate-500">
                       <SelectValue placeholder="Year" />
                     </SelectTrigger>
                     <SelectContent>
