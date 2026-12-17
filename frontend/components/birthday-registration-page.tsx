@@ -95,7 +95,8 @@ export function BirthdayRegistrationPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#fff0f6]/50 via-[#fff0f6]/25 to-[#ffe5ef]/50" />
       </div>
 
-      <div className="font-round relative mx-auto flex h-full w-full max-w-xl flex-col justify-start gap-4 overflow-y-auto px-4 py-4">
+      <div className="font-round relative h-full w-full overflow-y-auto px-4 py-4">
+      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center gap-4">
 
         {/* INTRO */}
         <section className="shrink-0 text-center">
@@ -104,7 +105,7 @@ export function BirthdayRegistrationPage() {
             <br />
             their special day!
           </h1>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-gray-700 sm:text-base">
+          <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-gray-700 sm:text-base">
             Tell us the date — we'll handle the remembering. 🎂
           </p>
         </section>
@@ -281,7 +282,7 @@ export function BirthdayRegistrationPage() {
 
           <p className="mt-3 text-center text-[10px] leading-relaxed text-gray-700 sm:text-xs">
             By submitting, you agree to receive birthday and anniversary-related
-            WhatsApp messages from MonGenie.
+            WhatsApp messages from Monginis.
           </p>
         </section>
 
@@ -290,6 +291,7 @@ export function BirthdayRegistrationPage() {
           © 2027 MonGenie. All rights reserved.
         </footer>
 
+      </div>
       </div>
     </main>
   );
