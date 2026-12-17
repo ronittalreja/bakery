@@ -613,14 +613,20 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
     setTemplatesOpen(false);
   };
 
-  // Use created_at as the month reference.
+  // Month selector applies only to B&A view — matched on the celebration
+  // month (recurring yearly), not the record's created_at. Events view shows all.
   const monthRecords = useMemo(() => {
-    return records.filter(
-      (record) => getISTMonthKey(record.created_at) === selectedMonth
-    );
-  }, [records, selectedMonth]);
+    if (view === "events") return records;
+    const targetMonth = Number(selectedMonth.split("-")[1]);
+    return records.filter((record) => {
+      let m = record.celebration_month;
+      if (!m && record.event_date) {
+        m = Number(String(record.event_date).slice(0, 10).split("-")[1]);
+      }
+      return m === targetMonth;
+    });
+  }, [records, selectedMonth, view]);
 
-  // Month selector applies to both views
   const viewRecords = monthRecords;
 
   const filteredRecords = useMemo(() => {
@@ -738,6 +744,95 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredRecords, view]);
+
+  // Pending records surface first under a highlighted divider; the rest
+  // follow under their own divider. Each group numbers from 1.
+  const { pendingRecords, otherRecords } = useMemo(() => {
+    const pending: Registration[] = [];
+    const other: Registration[] = [];
+    filteredRecords.forEach((r) =>
+      (statusMap.get(r.id) === "pending" ? pending : other).push(r)
+    );
+    return { pendingRecords: pending, otherRecords: other };
+  }, [filteredRecords, statusMap]);
+
+  const renderRecordRow = (record: Registration, rowNum: number) => {
+    const isSelected = selectedIds.has(record.id);
+    const status = statusMap.get(record.id) || "not_needed";
+    return (
+      <tr
+        key={record.id}
+        className={
+          isSelected
+            ? "bg-pink-50/60"
+            : status === "pending"
+            ? "bg-amber-50/70 hover:bg-amber-100/70"
+            : "hover:bg-slate-50"
+        }
+      >
+        <td className="px-5 py-4">
+          <button
+            type="button"
+            onClick={() => toggleSelect(record.id)}
+            className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold transition ${
+              isSelected
+                ? "border-pink-500 bg-pink-500 text-white"
+                : "border-slate-300 text-slate-500 hover:border-pink-400 hover:text-pink-600"
+            }`}
+            title={isSelected ? "Deselect" : "Select"}
+          >
+            {isSelected ? "✓" : rowNum}
+          </button>
+        </td>
+
+        <td className="px-5 py-4">
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              record.event_type === "birthday"
+                ? "bg-orange-100 text-orange-700"
+                : "bg-pink-100 text-pink-700"
+            }`}
+          >
+            {record.event_type === "birthday" ? "Birthday" : record.event_type === "anniversary" ? "Anniversary" : "Event"}
+          </span>
+        </td>
+
+        <td className="px-5 py-4 font-medium text-slate-900">
+          {record.event_type === "anniversary"
+            ? `${record.loved_one_name} & ${record.partner_name || ""}`
+            : record.loved_one_name}
+        </td>
+
+        <td className="px-5 py-4 text-slate-600">{record.whatsapp_number}</td>
+
+        <td className="whitespace-nowrap px-5 py-4 text-slate-600">
+          {formatEventDate(record.event_date)}
+          {record.reminder_sent_at && (
+            <span
+              className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700"
+              title={`Reminder sent ${formatIST(record.reminder_sent_at)}`}
+            >
+              sent
+            </span>
+          )}
+        </td>
+
+        <td className="px-5 py-4">
+          <span
+            className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              status === "pending"
+                ? "bg-amber-100 text-amber-700"
+                : status === "sent"
+                ? "bg-green-100 text-green-700"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {status === "pending" ? "Pending" : status === "sent" ? "Sent" : "Not needed"}
+          </span>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="h-full p-4 sm:p-6">
@@ -1010,110 +1105,37 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                     <th className="px-5 py-3">Name</th>
                     <th className="px-5 py-3">WhatsApp Number</th>
                     <th className="px-5 py-3">Celebration Date</th>
-                    <th className="px-5 py-3 text-right">Message</th>
                     <th className="px-5 py-3">Status</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-slate-100">
-                  {filteredRecords.map((record, index) => {
-                    const isSelected = selectedIds.has(record.id);
-                    const status = statusMap.get(record.id) || "not_needed";
-                    return (
-                    <tr
-                      key={record.id}
-                      className={
-                        isSelected
-                          ? "bg-pink-50/60"
-                          : status === "pending"
-                          ? "bg-amber-50/70 hover:bg-amber-100/70"
-                          : "hover:bg-slate-50"
-                      }
-                    >
-                      <td className="px-5 py-4">
-                        <button
-                          type="button"
-                          onClick={() => toggleSelect(record.id)}
-                          className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold transition ${
-                            isSelected
-                              ? "border-pink-500 bg-pink-500 text-white"
-                              : "border-slate-300 text-slate-500 hover:border-pink-400 hover:text-pink-600"
-                          }`}
-                          title={isSelected ? "Deselect" : "Select"}
-                        >
-                          {isSelected ? "✓" : index + 1}
-                        </button>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            record.event_type === "birthday"
-                              ? "bg-orange-100 text-orange-700"
-                              : "bg-pink-100 text-pink-700"
-                          }`}
-                        >
-                          {record.event_type === "birthday"
-                            ? "Birthday"
-                            : "Anniversary"}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 font-medium text-slate-900">
-                        {record.event_type === "anniversary"
-                          ? `${record.loved_one_name} & ${
-                              record.partner_name || ""
-                            }`
-                          : record.loved_one_name}
-                      </td>
-
-                      <td className="px-5 py-4 text-slate-600">
-                        {record.whatsapp_number}
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-600">
-                        {formatEventDate(record.event_date)}
-                        {record.reminder_sent_at && (
-                          <span
-                            className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700"
-                            title={`Reminder sent ${formatIST(record.reminder_sent_at)}`}
-                          >
-                            🔔 sent
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          onClick={() => openMessageModal(record)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-pink-50 px-3 py-1.5 text-xs font-semibold text-pink-700 hover:bg-pink-100"
-                          title="Choose a message to send"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                          Select
-                        </button>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                            status === "pending"
-                              ? "bg-amber-100 text-amber-700"
-                              : status === "sent"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          {status === "pending"
-                            ? "Pending"
-                            : status === "sent"
-                            ? "Sent"
-                            : "Not needed"}
-                        </span>
+                  {pendingRecords.length > 0 && (
+                    <tr className="bg-amber-100/80">
+                      <td
+                        colSpan={6}
+                        className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-amber-800"
+                      >
+                        Pending — action needed ({pendingRecords.length})
                       </td>
                     </tr>
-                    )
-                  })}
+                  )}
+                  {pendingRecords.map((record, index) =>
+                    renderRecordRow(record, index + 1)
+                  )}
+                  {pendingRecords.length > 0 && otherRecords.length > 0 && (
+                    <tr className="bg-slate-100/80">
+                      <td
+                        colSpan={6}
+                        className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-600"
+                      >
+                        Other records
+                      </td>
+                    </tr>
+                  )}
+                  {otherRecords.map((record, index) =>
+                    renderRecordRow(record, index + 1)
+                  )}
                 </tbody>
               </table>
             </div>

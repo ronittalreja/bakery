@@ -359,14 +359,7 @@ import { istMonth, localDateStr } from "@/lib/businessDates";
                 </Alert>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-                  <div className="flex items-center gap-2">
-                    <TrendingDown className="h-4 w-4 text-red-500" />
-                    <div className="text-sm font-medium text-slate-600">Total Loss</div>
-                  </div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{summary.grm.totalLoss.toLocaleString()}</div>
-                </div>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-blue-500" />
@@ -383,14 +376,21 @@ import { istMonth, localDateStr } from "@/lib/businessDates";
                   <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.gvn.totalDamages}</div>
                   <div className="text-sm text-slate-600">{summary.gvn.totalQuantity} items</div>
                 </div>
-                <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-green-500" />
-                    <div className="text-sm font-medium text-slate-600">Total Items</div>
-                  </div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalReturns}</div>
-                  <div className="text-sm text-slate-600">All returns</div>
+              </div>
+              <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-green-500" />
+                  <div className="text-sm font-medium text-slate-600">Total Items</div>
                 </div>
+                <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalReturns}</div>
+                <div className="text-sm text-slate-600">All returns</div>
+              </div>
+              <div className="bg-gradient-to-br from-red-50 via-red-100 to-red-50 rounded-lg border border-red-300 shadow-lg p-4 sm:p-6">
+                <div className="flex items-center gap-2">
+                  <TrendingDown className="h-4 w-4 text-red-600" />
+                  <div className="text-sm font-medium text-red-700">Total Loss</div>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-red-700">₹{summary.grm.totalLoss.toLocaleString()}</div>
               </div>
 
               {/* Outliers and Analytics Sections */}

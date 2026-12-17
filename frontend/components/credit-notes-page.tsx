@@ -287,7 +287,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-blue-100 rounded-lg">
@@ -299,6 +299,19 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
               </div>
             </div>
           </div>
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-purple-100 rounded-lg">
+                <Calendar className="h-5 w-5 text-purple-600" />
+              </div>
+              <div>
+                <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalItems}</div>
+                <div className="text-sm text-slate-600">Total Items</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-green-100 rounded-lg">
@@ -321,16 +334,11 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
               </div>
             </div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg">
-                <Calendar className="h-5 w-5 text-purple-600" />
-              </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalItems}</div>
-                <div className="text-sm text-slate-600">Total Items</div>
-              </div>
-            </div>
+        </div>
+        <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium text-slate-600">Net Receivable</div>
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">{formatCurrency(Math.max(0, totalValue - totalLoss))}</div>
           </div>
         </div>
 

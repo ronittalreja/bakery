@@ -5,9 +5,8 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Clock, Filter, User, Receipt, TrendingUp, AlertCircle, RefreshCw, CheckCircle, XCircle, DollarSign } from "lucide-react";
+import { Clock, User, Receipt, TrendingUp, AlertCircle, RefreshCw, CheckCircle, XCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useAuth } from "@/hooks/use-auth";
 import { useDateContext } from "@/hooks/use-date-context";
@@ -285,7 +284,7 @@ setCrdrStatus(null);          // NEW
        {/* Invoice / CRDR Status Card */}
 <Card>
   <CardContent className="p-4 space-y-4">
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3">
       {/* Invoice */}
       <div
         className={`flex items-center gap-3 p-3 rounded-lg border ${
@@ -549,7 +548,7 @@ setCrdrStatus(null);          // NEW
             </Card>
 
             {/* Summary Cards - Moved Down */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Card>
                 <CardContent className="p-4">
                   <div className="flex items-center gap-3">
@@ -565,24 +564,17 @@ setCrdrStatus(null);          // NEW
               </Card>
               <Card>
                 <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-secondary/10 rounded-lg">
-                      <TrendingUp className="h-5 w-5 text-secondary" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-secondary/10 rounded-lg">
+                        <TrendingUp className="h-5 w-5 text-secondary" />
+                      </div>
+                      <div>
+                        <div className="text-2xl font-bold">{summary.totalItems}</div>
+                        <div className="text-sm text-muted-foreground">Items Sold</div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="text-2xl font-bold">{summary.totalItems}</div>
-                      <div className="text-sm text-muted-foreground">Items Sold</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-green-100 rounded-lg">
-                      <DollarSign className="h-5 w-5 text-green-600" />
-                    </div>
-                    <div>
+                    <div className="text-right">
                       <div className="text-2xl font-bold">₹{transactions.reduce((sum, t) => sum + (Number(t.totalAmount) || 0), 0).toLocaleString()}</div>
                       <div className="text-sm text-muted-foreground">Total Sales</div>
                     </div>
@@ -612,41 +604,6 @@ setCrdrStatus(null);          // NEW
               </Card>
             </div>
 
-            {/* Filters Card - Moved Down */}
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex flex-wrap gap-4 items-center">
-                  <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4" />
-                    <span className="text-sm font-medium">Filters:</span>
-                  </div>
-                  <Select value={filterBy} onValueChange={setFilterBy}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="All Transactions" />
-                    </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="cash">Cash</SelectItem>
-                    <SelectItem value="hdfc">HDFC</SelectItem>
-                    <SelectItem value="gpay">GPay</SelectItem>
-                    <SelectItem value="zomato">Zomato</SelectItem>
-                    <SelectItem value="swiggy">Swiggy</SelectItem>
-                  </SelectContent>
-                  </Select>
-                  <Select value={sortBy} onValueChange={setSortBy}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Latest First" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="time-desc">Latest First</SelectItem>
-                      <SelectItem value="time-asc">Oldest First</SelectItem>
-                      <SelectItem value="amount-desc">Highest Amount</SelectItem>
-                      <SelectItem value="amount-asc">Lowest Amount</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </CardContent>
-            </Card>
           </>
         ) : null}
       </div>

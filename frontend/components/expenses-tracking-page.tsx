@@ -444,7 +444,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                 </h1>
                 <p className="text-slate-600 mt-1 text-sm sm:text-base">Track and manage all business expenses</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Calendar className="h-4 w-4 text-slate-500" />
                 <Select 
                   value={selectedMonth.toString()} 
@@ -478,13 +478,11 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                     ))}
                   </SelectContent>
                 </Select>
+                <Button onClick={openAddDialog} className="flex items-center gap-2 bg-pink-600 hover:bg-pink-700 text-white font-semibold shadow-sm">
+                  <Plus className="h-4 w-4" />
+                  Add Expense
+                </Button>
               </div>
-            </div>
-            <div className="flex gap-2 w-full sm:w-auto">
-              <Button onClick={openAddDialog} className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200">
-                <Plus className="h-4 w-4" />
-                Add Expense
-              </Button>
             </div>
           </div>
         </div>
@@ -650,7 +648,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="date" className="text-sm font-medium text-slate-700">Date</Label>
                   <Input
@@ -660,7 +658,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     required
                     disabled={isLoading}
-                    className="bg-white border-slate-300 focus:border-slate-500"
+                    className="w-full bg-white border-slate-300 focus:border-slate-500"
                   />
                 </div>
                 <div className="space-y-2">
@@ -669,12 +667,13 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                     id="amount"
                     type="number"
                     step="0.01"
+                    inputMode="decimal"
                     value={formData.amount}
                     onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                     placeholder="1500"
                     required
                     disabled={isLoading}
-                    className="bg-white border-slate-300 focus:border-slate-500"
+                    className="w-full bg-white border-slate-300 focus:border-slate-500"
                   />
                 </div>
               </div>
