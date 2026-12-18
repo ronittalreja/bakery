@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,30 +12,69 @@ import { useAuth } from "@/hooks/use-auth"
 import { APP_NAME, APP_TAGLINE } from "@/lib/brand"
 import { Cake } from "lucide-react"
 
+const DEVICE_KEY = "mg_device"
+const DEVICE_TTL_MS = 365 * 24 * 60 * 60 * 1000
+
+interface DeviceRecord {
+  username: string
+  deviceToken: string
+  savedAt: number
+}
+
+const loadDevice = (): DeviceRecord | null => {
+  try {
+    const raw = localStorage.getItem(DEVICE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (
+      !parsed?.username ||
+      !parsed?.deviceToken ||
+      Date.now() - parsed.savedAt > DEVICE_TTL_MS
+    ) {
+      localStorage.removeItem(DEVICE_KEY)
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
 export function LoginForm() {
+  const [device, setDevice] = useState<DeviceRecord | null>(null)
+  const [mounted, setMounted] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
+  const [pin, setPin] = useState("")
+  const [normalMode, setNormalMode] = useState(false)
   const [error, setError] = useState("")
   const { login, loading } = useAuth()
+
+  useEffect(() => {
+    const saved = loadDevice()
+    setDevice(saved)
+    if (saved) setUsername(saved.username)
+    setMounted(true)
+  }, [])
+
+  // Locked mode: this device already trusts a store → PIN only.
+  // normalMode: user tapped "Another Store Login?" → full store ID + password.
+  const lockedMode = mounted && device !== null && !normalMode
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
 
-    const success = await login(username, password)
-    if (!success) {
-      setError("Invalid credentials. Please try again.")
-    }
-  }
+    const success = lockedMode
+      ? await login(device!.username, "", { pin, deviceToken: device!.deviceToken })
+      : await login(username, password)
 
-  const handleDemoLogin = async () => {
-    setUsername("demo")
-    setPassword("demo123")
-    setError("")
-
-    const success = await login("demo", "demo123")
     if (!success) {
-      setError("Demo login failed. Please try again.")
+      setError(
+        lockedMode
+          ? "Incorrect PIN. Use \"Another Store Login?\" to sign in with password."
+          : "Invalid credentials. Please try again."
+      )
     }
   }
 
@@ -49,34 +88,57 @@ export function LoginForm() {
             </div>
             <CardTitle className="text-2xl font-bold text-slate-900 tracking-tight">{APP_NAME}</CardTitle>
             <p className="text-xs font-medium uppercase tracking-widest text-pink-600 mt-1">{APP_TAGLINE}</p>
-            <CardDescription className="text-slate-600 mt-2">Enter your credentials to continue</CardDescription>
+            <CardDescription className="text-slate-600 mt-2">
+              {lockedMode ? "Enter your PIN to continue" : "Enter your store credentials to continue"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="px-6 pb-6">
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="username" className="text-sm font-medium text-slate-700">Username</Label>
+                <Label htmlFor="username" className="text-sm font-medium text-slate-700">Store ID</Label>
                 <Input
                   id="username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter your username"
+                  placeholder="e.g., R3310"
                   className="h-11 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-200"
                   required
+                  disabled={lockedMode}
+                  readOnly={lockedMode}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="h-11 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-200"
-                  required
-                />
-              </div>
+              {lockedMode ? (
+                <div className="space-y-2">
+                  <Label htmlFor="pin" className="text-sm font-medium text-slate-700">PIN</Label>
+                  <Input
+                    id="pin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={6}
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter your PIN"
+                    className="h-11 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-200 text-center text-lg tracking-[0.5em]"
+                    required
+                    autoFocus
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="h-11 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-200"
+                    required
+                  />
+                </div>
+              )}
               {error && (
                 <Alert variant="destructive" className="bg-red-50 border-red-200">
                   <AlertDescription className="text-red-800">{error}</AlertDescription>
@@ -97,6 +159,21 @@ export function LoginForm() {
                 )}
               </Button>
             </form>
+            {lockedMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNormalMode(true)
+                  setUsername("")
+                  setPassword("")
+                  setPin("")
+                  setError("")
+                }}
+                className="mt-4 w-full text-center text-sm font-medium text-pink-600 hover:text-pink-700 hover:underline"
+              >
+                Another Store Login?
+              </button>
+            )}
           </CardContent>
         </Card>
         <p className="mt-4 text-center text-xs text-slate-400">

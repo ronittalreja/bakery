@@ -1,6 +1,16 @@
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
 
+// Sessions reset daily at midnight IST — reject tokens issued on a
+// previous IST calendar day even if the JWT exp hasn't been reached.
+const istDayKey = (d) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+
 const auth = async (req, res, next) => {
   try {
     const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -12,6 +22,13 @@ const auth = async (req, res, next) => {
     const secret = process.env.JWT_SECRET || 'your_jwt_secret';
     console.log('JWT Secret used:', secret ? 'Set' : 'Using fallback');
     const decoded = jwt.verify(token, secret);
+
+    if (
+      decoded.iat &&
+      istDayKey(new Date(decoded.iat * 1000)) !== istDayKey(new Date())
+    ) {
+      return res.status(401).json({ error: 'Session expired', sessionExpired: true });
+    }
 
     // Tokens issued before store_id was added to the payload won't have it -
     // backfill from the users table so store-scoped routes keep working

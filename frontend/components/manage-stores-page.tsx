@@ -208,7 +208,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
             <CardContent>
               <form onSubmit={handleCreateStore} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="newUsername">Username (Store ID)</Label>
+                  <Label htmlFor="newUsername">Store ID</Label>
                   <Input
                     id="newUsername"
                     value={newUsername}

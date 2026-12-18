@@ -5,6 +5,47 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@/types";
 
+// Global fetch guard: any API call that comes back 401 while carrying the
+// stored session token means the session died (e.g. midnight-IST reset) —
+// clear it and notify auth listeners so the app returns to the login page.
+if (typeof window !== "undefined" && !(window as any).__mgFetchGuard) {
+  (window as any).__mgFetchGuard = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (...args: Parameters<typeof fetch>) => {
+    const response = await originalFetch(...args);
+    if (response.status === 401) {
+      try {
+        const token = localStorage.getItem("token");
+        const headers = JSON.stringify(
+          args[1]?.headers ?? (args[0] instanceof Request ? args[0].headers : {})
+        );
+        const url =
+          typeof args[0] === "string"
+            ? args[0]
+            : args[0] instanceof URL
+            ? args[0].toString()
+            : (args[0] as Request | undefined)?.url || "";
+        if (
+          token &&
+          headers.includes(token) &&
+          !url.includes("/api/auth/login")
+        ) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("bakery_user");
+          window.dispatchEvent(
+            new CustomEvent("authStateChanged", {
+              detail: { user: null, action: "session_expired" },
+            })
+          );
+        }
+      } catch {
+        // ignore — session cleanup is best-effort
+      }
+    }
+    return response;
+  };
+}
+
 interface TokenPayload {
   id: string;
   username: string;
@@ -23,15 +64,27 @@ export const getAuthToken = (): string | null => {
   }
 };
 
+// Sessions reset at midnight IST — a token issued on a previous IST
+// calendar day counts as expired even if its JWT exp is still valid.
+const istDayKey = (timeMs: number): string =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(timeMs));
+
 export const isTokenValid = (token: string): boolean => {
   try {
     const tokenParts = token.split(".");
     if (tokenParts.length !== 3) return false;
-    
+
     const decodedPayload = JSON.parse(atob(tokenParts[1]));
     const currentTime = Math.floor(Date.now() / 1000);
-    
-    return decodedPayload.exp && decodedPayload.exp > currentTime;
+
+    if (!decodedPayload.exp || decodedPayload.exp <= currentTime) return false;
+    if (!decodedPayload.iat) return true;
+    return istDayKey(decodedPayload.iat * 1000) === istDayKey(Date.now());
   } catch (error) {
     return false;
   }
@@ -141,16 +194,34 @@ export const useAuth = () => {
     // Run session check immediately
     checkExistingSession();
 
+    // Re-check on tab focus so a session that crossed midnight IST
+    // logs out as soon as the user comes back to the app.
+    const handleFocus = () => {
+      const token = getAuthToken();
+      if (token && !isTokenValid(token)) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("bakery_user");
+        setUser(null);
+        setForceUpdate((prev) => prev + 1);
+      }
+    };
+
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('authStateChanged', handleAuthStateChange as EventListener);
-    
+    window.addEventListener('focus', handleFocus);
+
     return () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('authStateChanged', handleAuthStateChange as EventListener);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (
+    username: string,
+    password: string,
+    extra?: { pin?: string; deviceToken?: string }
+  ): Promise<boolean> => {
     setLoading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -159,12 +230,33 @@ export const useAuth = () => {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username,
+          password: password || undefined,
+          pin: extra?.pin,
+          deviceToken: extra?.deviceToken,
+        }),
       });
 
       const data = await response.json();
 
       if (response.ok && data.success && data.token && data.role) {
+        // First password login returns a device token — remember this device
+        // for the store so future logins only need the PIN.
+        if (data.deviceToken) {
+          try {
+            localStorage.setItem(
+              "mg_device",
+              JSON.stringify({
+                username,
+                deviceToken: data.deviceToken,
+                savedAt: Date.now(),
+              })
+            );
+          } catch {
+            // storage unavailable — PIN login just won't be offered
+          }
+        }
         try {
           const tokenParts = data.token.split(".");
           if (tokenParts.length !== 3) {
