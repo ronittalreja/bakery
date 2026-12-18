@@ -231,18 +231,4 @@ router.delete("/developers/:id", auth, requireDeveloper, async (req, res) => {
   }
 });
 
-router.put("/staff/password", async (req, res) => {
-  const { newPassword } = req.body;
-  try {
-    if (!newPassword) {
-      return res.status(400).json({ success: false, error: "New password is required" });
-    }
-    await User.updatePassword("R3309", newPassword);
-    res.json({ success: true, message: "Staff password updated" });
-  } catch (err) {
-    console.error("Password update error:", err);
-    res.status(500).json({ success: false, error: "Failed to update password" });
-  }
-});
-
 module.exports = router;

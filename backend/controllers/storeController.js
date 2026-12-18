@@ -56,8 +56,9 @@ const getAllStores = async (req, res) => {
     let query = 'SELECT * FROM stores WHERE status = ?';
     const params = ['active'];
 
-    // Filter based on user role
-    if (user.role === 'store_manager') {
+    // Filter based on user role (mappedRole covers legacy 'staff' → store_manager)
+    const userRole = user.mappedRole || user.role;
+    if (userRole === 'store_manager') {
       query += ' AND id = ?';
       params.push(user.store_id);
     } else if (user.role === 'area_manager') {

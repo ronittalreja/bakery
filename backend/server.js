@@ -2,6 +2,7 @@
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express = require('express');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 const dotenv = require('dotenv');
 const jwt = require('jsonwebtoken');
 const morgan = require('morgan');
@@ -17,31 +18,18 @@ const app = express();
 // Middleware
 const allowedOrigins = [
   'http://localhost:3000',
-  'https://bakery-phi-two.vercel.app', // Your actual Vercel domain
-  'https://bakery-git-main-talrejaronit13-gmailcoms-projects.vercel.app', // Your Vercel project domain
-  'https://monginis-frontend.vercel.app', // Placeholder
-  'https://r3309.vercel.app', // Current Vercel domain
-  'https://mongenie.vercel.app', // New MonGenie domain
+  'https://mongenie.vercel.app',
   process.env.FRONTEND_URL // Allow custom frontend URL
 ].filter(Boolean);
 
-app.use(cors({ 
+app.use(cors({
   origin: function (origin, callback) {
     // Allow requests with no origin (mobile apps, Postman, etc.)
     if (!origin) return callback(null, true);
-    
-    // Log the origin for debugging
-    console.log('CORS request from origin:', origin);
-    
-    // Allow all Vercel domains (more permissive)
-    if (origin.includes('vercel.app') || origin.includes('localhost')) {
-      return callback(null, true);
-    }
-    
+
     if (allowedOrigins.indexOf(origin) !== -1) {
       callback(null, true);
     } else {
-      console.log('CORS blocked origin:', origin);
       callback(new Error('Not allowed by CORS'));
     }
   },
@@ -50,6 +38,16 @@ app.use(cors({
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('combined')); // Logger for all requests
+
+// Sessions reset daily at midnight IST — reject tokens issued on a
+// previous IST calendar day even if the JWT exp hasn't been reached.
+const istDayKey = (d) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
 
 // Auth middleware
 const authMiddleware = (roles = []) => async (req, res, next) => {
@@ -60,7 +58,14 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
-    
+
+    if (
+      decoded.iat &&
+      istDayKey(new Date(decoded.iat * 1000)) !== istDayKey(new Date())
+    ) {
+      return res.status(401).json({ error: 'Session expired', sessionExpired: true });
+    }
+
     // Map old roles to new multi-tenant roles
     const roleMapping = {
       'staff': 'store_manager',
@@ -94,6 +99,25 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     res.status(401).json({ error: 'Invalid token' });
   }
 };
+
+// Rate limiting — brute-force protection on credential endpoints.
+// Login: 10 attempts per 15 min per IP. Public birthday form: 30 per 15 min.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: "Too many login attempts — try again in 15 minutes" },
+});
+const publicFormLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: "Too many submissions — try again later" },
+});
+app.use('/api/auth/login', authLimiter);
+app.use('/api/birthdays/register', publicFormLimiter);
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));

@@ -273,6 +273,11 @@ export const useAuth = () => {
 
           localStorage.setItem("token", data.token);
           localStorage.setItem("bakery_user", JSON.stringify(user));
+          // Fresh login always lands on the home/dashboard page — clear any
+          // persisted in-app page and store selection from the last session.
+          localStorage.removeItem("staff_current_page");
+          localStorage.removeItem("dashboard_currentPage");
+          localStorage.removeItem("selectedStoreId");
           setUser(user);
           setForceUpdate(prev => prev + 1); // Force re-render
           
