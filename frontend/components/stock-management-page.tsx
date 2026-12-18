@@ -42,12 +42,12 @@ interface Product {
   sale_price: number;
 }
 
-interface AdminStockManagementPageProps {
+interface StockManagementPageProps {
   onBack: () => void;
   storeId?: number;
 }
 
-export function AdminStockManagementPage({ onBack, storeId }: AdminStockManagementPageProps) {
+export function StockManagementPage({ onBack, storeId }: StockManagementPageProps) {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const effectiveStoreId = storeId || (typeof window !== 'undefined' ? parseInt(localStorage.getItem('selectedStoreId') || '0') : 0);

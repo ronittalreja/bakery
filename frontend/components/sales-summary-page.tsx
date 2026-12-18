@@ -1,4 +1,4 @@
-// File: components/admin-sales-page.jsx
+// File: components/sales-summary-page.tsx
 "use client";
 
 import { useState, useEffect } from "react";
@@ -83,7 +83,7 @@ interface YTDMTDData {
   }[];
 }
 
-interface AdminSalesPageProps {
+interface SalesSummaryPageProps {
   onBack: () => void;
 }
 
@@ -132,7 +132,7 @@ function YearComparisonGrid({ data, valueKey }: { data: YTDMTDData; valueKey: 'y
   );
 }
 
-export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
+export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
   const { selectedDate, setSelectedDate, setAdminMainDate } = useDateContext();
   const [sales, setSales] = useState<SaleItem[]>([]);
   const [analytics, setAnalytics] = useState<SalesAnalytics | null>(null);

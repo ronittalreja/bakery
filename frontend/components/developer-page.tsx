@@ -22,6 +22,7 @@ import {
   Store,
   TrendingUp,
   Play,
+  UserCog,
 } from "lucide-react"
 import { UploadInvoicePage } from "@/components/upload-invoice-page"
 import { RecordSalePage } from "@/components/record-sale-page"
@@ -30,11 +31,12 @@ import { TodaysSalesPage } from "@/components/todays-sales-page"
 import { ReturnsPage } from "@/components/newreturns"
 import { ManageProductsPage } from "@/components/manage-products-page"
 import { ManageDecorationsPage } from "@/components/manage-decorations-page"
-import { AdminStockManagementPage } from "@/components/admin-stock-management-page"
+import { StockManagementPage } from "@/components/stock-management-page"
 import { AddSalesPage } from "@/components/edit-sales-page"
 import { MLGroupsPage } from "@/components/ml-groups-page"
 import { ManageEventsPage } from "@/components/manage-events-page"
 import { ManageStoresPage } from "@/components/manage-stores-page"
+import { ManageDevelopersPage } from "@/components/manage-developers-page"
 import { StoreCredentialsPage } from "@/components/store-credentials-page"
 import { OverallAnalyticsPage } from "@/components/overall-analytics-page"
 import { MasterProductsPage } from "@/components/master-products-page"
@@ -42,7 +44,7 @@ import { useToast } from "@/hooks/use-toast"
 import { apiClient } from "@/lib/apiClient"
 import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
 
-type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "store-credentials" | "overall-analytics" | "master-products" | "store-view" | "demo"
+type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "overall-analytics" | "master-products" | "store-view" | "demo"
 
 interface Store {
   id: number
@@ -212,6 +214,14 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       disabled: false,
     },
     {
+      title: "Manage Developer",
+      description: "Create and manage developer credentials",
+      icon: UserCog,
+      page: "manage-developers" as StaffPage,
+      color: "bg-gradient-to-br from-fuchsia-500 to-fuchsia-600 text-white shadow-fuchsia-200",
+      disabled: false,
+    },
+    {
       title: "Manage Products",
       description: "Manage products (common catalog for all stores)",
       icon: Settings,
@@ -298,7 +308,7 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       case "manage-decorations":
         return <ManageDecorationsPage onBack={goBack} storeId={storeId} />
       case "manage-stock":
-        return <AdminStockManagementPage onBack={goBack} storeId={storeId} />
+        return <StockManagementPage onBack={goBack} storeId={storeId} />
       case "edit-sales":
         return <AddSalesPage onBack={goBack} storeId={storeId} />
       case "ml-groups":
@@ -307,6 +317,8 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
         return <ManageEventsPage onBack={goBack} />
       case "manage-stores":
         return <ManageStoresPage onBack={goBack} onNavigateToStore={handleNavigateToStore} />
+      case "manage-developers":
+        return <ManageDevelopersPage onBack={goBack} />
       case "store-credentials":
         return <StoreCredentialsPage storeId={storeId} onBack={goBack} />
       case "overall-analytics":

@@ -26,12 +26,12 @@ import {
   Shield,
   Cake,
 } from "lucide-react";
-import { AdminSalesPage } from "@/components/admin-sales-page";
+import { SalesSummaryPage } from "@/components/sales-summary-page";
 import { ManageProductsPage } from "@/components/manage-products-page";
 import { InsightsPage } from "@/components/insights-page";
 import { ReturnsSummaryPage } from "@/components/returns-summary-page";
 import { ManageDecorationsPage } from "@/components/manage-decorations-page";
-import { AdminStockManagementPage } from "@/components/admin-stock-management-page";
+import { StockManagementPage } from "@/components/stock-management-page";
 import { ExpensesTrackingPage } from "@/components/expenses-tracking-page";
 import { PaymentsPage } from "@/components/payments-page";
 import { AddSalesPage } from "@/components/edit-sales-page";
@@ -203,7 +203,7 @@ useEffect(() => {
   const renderPage = () => {
     switch (currentPage) {
       case "sales-summary":
-        return <AdminSalesPage onBack={goBack} />;
+        return <SalesSummaryPage onBack={goBack} />;
       case "returns-summary":
         return <ReturnsSummaryPage onBack={goBack} />;
       case "admin":
@@ -323,7 +323,7 @@ useEffect(() => {
       case "manage-decorations":
         return <ManageDecorationsPage onBack={goBack} />;
       case "manage-stock":
-        return <AdminStockManagementPage onBack={goBack} />;
+        return <StockManagementPage onBack={goBack} />;
       case "edit-sales":
         return <AddSalesPage onBack={goBack} />;
       case "record-sale":

@@ -117,3 +117,9 @@ pnpm-lock.yaml
 
 # Vercel
 .vercel/
+
+# Bulk data / generated downloads (not for repo)
+backend/BULKPDFS/
+backend/downloadFRESH/
+backend/downloadFRESH2/
+backend/samples/

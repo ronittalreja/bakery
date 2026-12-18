@@ -6,6 +6,17 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const User = require("../models/User");
 const db = require("../config/database");
+const { auth } = require("../middleware/auth");
+
+// Developer (super_admin) accounts manage the app itself — these endpoints
+// are only usable by an existing developer credential.
+const requireDeveloper = (req, res, next) => {
+  const role = req.user?.role;
+  if (role !== "super_admin" && role !== "admin") {
+    return res.status(403).json({ success: false, error: "Developer access required" });
+  }
+  next();
+};
 
 // PIN unlock for trusted devices (set APP_PIN env to change)
 const APP_PIN = process.env.APP_PIN || "123456";
@@ -25,17 +36,6 @@ const ensureDeviceTokensTable = async () => {
     INDEX idx_hash (token_hash)
   )`);
 };
-
-// Initialize demo user
-router.post("/init-demo", async (req, res) => {
-  try {
-    await User.createDemoUser();
-    res.json({ success: true, message: "Demo user initialized" });
-  } catch (err) {
-    console.error("Demo user initialization error:", err);
-    res.status(500).json({ success: false, error: "Failed to initialize demo user" });
-  }
-});
 
 router.post("/login", async (req, res) => {
   const { username, password, pin, deviceToken } = req.body;
@@ -136,6 +136,98 @@ router.get("/validate", (req, res) => {
   } catch (err) {
     console.error("Token validation error:", err);
     res.status(401).json({ success: false, error: "Invalid token" });
+  }
+});
+
+// ---- Developer account management (super_admin only) ----
+
+router.get("/developers", auth, requireDeveloper, async (req, res) => {
+  try {
+    const [rows] = await db.execute(
+      "SELECT id, username, role, created_at FROM users WHERE role IN ('super_admin', 'admin') ORDER BY id"
+    );
+    res.json({ success: true, developers: rows });
+  } catch (err) {
+    console.error("List developers error:", err);
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+router.post("/developers", auth, requireDeveloper, async (req, res) => {
+  const { username, password } = req.body;
+  try {
+    if (!username || !password) {
+      return res.status(400).json({ success: false, error: "Username and password are required" });
+    }
+    const existing = await User.findByUsername(username);
+    if (existing) {
+      return res.status(409).json({ success: false, error: "Username already exists" });
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const [result] = await db.execute(
+      "INSERT INTO users (username, password, role) VALUES (?, ?, 'super_admin')",
+      [username, hashedPassword]
+    );
+    res.json({ success: true, id: result.insertId });
+  } catch (err) {
+    console.error("Create developer error:", err);
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+router.put("/developers/:id", auth, requireDeveloper, async (req, res) => {
+  const { username, password } = req.body;
+  const id = parseInt(req.params.id, 10);
+  try {
+    const [rows] = await db.execute(
+      "SELECT id, username, role FROM users WHERE id = ? AND role IN ('super_admin', 'admin')",
+      [id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, error: "Developer not found" });
+    }
+    if (username) {
+      const clash = await User.findByUsername(username);
+      if (clash && clash.id !== id) {
+        return res.status(409).json({ success: false, error: "Username already exists" });
+      }
+      await db.execute("UPDATE users SET username = ? WHERE id = ?", [username, id]);
+    }
+    if (password) {
+      const hashedPassword = await bcrypt.hash(password, 10);
+      await db.execute("UPDATE users SET password = ? WHERE id = ?", [hashedPassword, id]);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Update developer error:", err);
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+router.delete("/developers/:id", auth, requireDeveloper, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    if (req.user?.id === id) {
+      return res.status(400).json({ success: false, error: "You cannot delete your own account" });
+    }
+    const [rows] = await db.execute(
+      "SELECT id FROM users WHERE id = ? AND role IN ('super_admin', 'admin')",
+      [id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, error: "Developer not found" });
+    }
+    const [countRows] = await db.execute(
+      "SELECT COUNT(*) AS c FROM users WHERE role IN ('super_admin', 'admin')"
+    );
+    if (countRows[0].c <= 1) {
+      return res.status(400).json({ success: false, error: "Cannot delete the last developer account" });
+    }
+    await db.execute("DELETE FROM users WHERE id = ?", [id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Delete developer error:", err);
+    res.status(500).json({ success: false, error: "Server error" });
   }
 });
 
