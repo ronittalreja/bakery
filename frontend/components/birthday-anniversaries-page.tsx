@@ -1170,7 +1170,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                   <select
                     value={qrStoreIdx}
                     onChange={(e) => setQrStoreIdx(Number(e.target.value))}
-                    className="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-pink-400"
+                    className="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
                   >
                     {qrStores.map((s, i) => (
                       <option key={s.id || i} value={i}>
@@ -1509,7 +1509,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               rows={9}
-              className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-pink-400"
+              className="w-full rounded-xl border border-slate-200 p-3 text-base text-slate-800 outline-none focus:border-pink-400"
             />
 
             {sendFeedback && (
@@ -1595,7 +1595,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                 placeholder={manualForm.eventType === "anniversary" ? "First person's name" : "Loved one's name"}
                 value={manualForm.lovedOneName}
                 onChange={(e) => setManualForm({ ...manualForm, lovedOneName: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-pink-400"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
               />
 
               {manualForm.eventType === "anniversary" && (
@@ -1604,7 +1604,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                   placeholder="Second person's name"
                   value={manualForm.partnerName}
                   onChange={(e) => setManualForm({ ...manualForm, partnerName: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-pink-400"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
                 />
               )}
 
@@ -1614,7 +1614,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                   type="date"
                   value={manualForm.eventDate}
                   onChange={(e) => setManualForm({ ...manualForm, eventDate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-pink-400"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
                 />
               </div>
 
@@ -1630,7 +1630,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                       : `+91${e.target.value.replace(/\D/g, "").slice(0, 10)}`,
                   })
                 }
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-pink-400"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
               />
 
               {manualError && (
@@ -1699,7 +1699,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
                 value={campaignForm.message}
                 onChange={(e) => setCampaignForm({ ...campaignForm, message: e.target.value })}
                 rows={7}
-                className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-purple-400"
+                className="w-full rounded-xl border border-slate-200 p-3 text-base text-slate-800 outline-none focus:border-purple-400"
               />
               <p className="text-xs text-slate-400">
                 Tokens: {"{{name}}"} {"{{occasion}}"} {"{{store}}"} {"{{store_phone}}"} {"{{store_address}}"} {"{{partner}}"}

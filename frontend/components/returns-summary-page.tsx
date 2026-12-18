@@ -365,16 +365,16 @@ import { istMonth, localDateStr } from "@/lib/businessDates";
                     <Calendar className="h-4 w-4 text-blue-500" />
                     <div className="text-sm font-medium text-slate-600">GRM Returns</div>
                   </div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.grm.totalReturns}</div>
-                  <div className="text-sm text-slate-600">{summary.grm.totalQuantity} items</div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.grm.totalQuantity}</div>
+                  <div className="text-sm text-slate-600">Total Qty · {summary.grm.totalReturns} entries</div>
                 </div>
                 <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-orange-500" />
                     <div className="text-sm font-medium text-slate-600">GVN Damages</div>
                   </div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.gvn.totalDamages}</div>
-                  <div className="text-sm text-slate-600">{summary.gvn.totalQuantity} items</div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.gvn.totalQuantity}</div>
+                  <div className="text-sm text-slate-600">Total Qty · {summary.gvn.totalDamages} entries</div>
                 </div>
               </div>
               <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">

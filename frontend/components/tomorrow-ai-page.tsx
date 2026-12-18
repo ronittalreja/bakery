@@ -157,9 +157,6 @@ export default function TomorrowAIPage() {
                   Event-based demand forecasting
                 </CardDescription>
               </div>
-              <Badge variant="outline" className="text-purple-600 border-purple-600">
-                Admin Only
-              </Badge>
             </div>
           </CardHeader>
         </Card>

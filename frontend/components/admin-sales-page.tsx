@@ -472,7 +472,7 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                     : `Complete sales overview with financial totals and analytics for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button
                   variant={useDateRange ? "default" : "outline"}
                   size="sm"
@@ -487,38 +487,36 @@ export function AdminSalesPage({ onBack }: AdminSalesPageProps) {
                     onApply={(range) => setDateRange(range)}
                   />
                 )}
+                {!useDateRange && (
+                  <>
+                    <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
+                      <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
+                        <SelectValue placeholder="Month" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {getAvailableMonths(selectedYear).map((month) => (
+                          <SelectItem key={month.value} value={month.value.toString()}>
+                            {month.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={selectedYear.toString()} onValueChange={(value) => setSelectedYear(parseInt(value))}>
+                      <SelectTrigger className="h-9 w-[90px] sm:w-[100px] bg-white border-slate-300 focus:border-slate-500">
+                        <SelectValue placeholder="Year" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {getAvailableYears().map((year) => (
+                          <SelectItem key={year.value} value={year.value.toString()}>
+                            {year.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </>
+                )}
               </div>
             </div>
-            {!useDateRange && (
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-sm font-medium text-slate-700">Month:</label>
-                <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
-                  <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
-                    <SelectValue placeholder="Month" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getAvailableMonths(selectedYear).map((month) => (
-                      <SelectItem key={month.value} value={month.value.toString()}>
-                        {month.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <label className="text-sm font-medium text-slate-700">Year:</label>
-                <Select value={selectedYear.toString()} onValueChange={(value) => setSelectedYear(parseInt(value))}>
-                  <SelectTrigger className="h-9 w-[90px] sm:w-[100px] bg-white border-slate-300 focus:border-slate-500">
-                    <SelectValue placeholder="Year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getAvailableYears().map((year) => (
-                      <SelectItem key={year.value} value={year.value.toString()}>
-                        {year.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
           </div>
         </div>
 

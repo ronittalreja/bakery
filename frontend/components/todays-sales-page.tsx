@@ -262,7 +262,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
         {/* Invoice / CRDR Status Card */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             {/* Invoice */}
             <div
               className={`flex items-center gap-3 p-3 rounded-lg border ${

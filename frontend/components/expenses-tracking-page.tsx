@@ -435,54 +435,52 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
         {/* Header */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
-                  <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
-                  Expenses Tracking - {getMonthName(selectedMonth)} {selectedYear}
-                </h1>
-                <p className="text-slate-600 mt-1 text-sm sm:text-base">Track and manage all business expenses</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Calendar className="h-4 w-4 text-slate-500" />
-                <Select 
-                  value={selectedMonth.toString()} 
-                  onValueChange={(value) => setSelectedMonth(parseInt(value))}
-                  disabled={isLoading}
-                >
-                  <SelectTrigger className="w-32 bg-white border-slate-300 focus:border-slate-500">
-                    <SelectValue placeholder="Month" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getAvailableMonths(selectedYear).map((month) => (
-                      <SelectItem key={month.value} value={month.value}>
-                        {month.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select 
-                  value={selectedYear.toString()} 
-                  onValueChange={(value) => setSelectedYear(parseInt(value))}
-                  disabled={isLoading}
-                >
-                  <SelectTrigger className="w-24 bg-white border-slate-300 focus:border-slate-500">
-                    <SelectValue placeholder="Year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getAvailableYears().map((year) => (
-                      <SelectItem key={year.value} value={year.value.toString()}>
-                        {year.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button onClick={openAddDialog} className="flex items-center gap-2 bg-pink-600 hover:bg-pink-700 text-white font-semibold shadow-sm">
-                  <Plus className="h-4 w-4" />
-                  Add Expense
-                </Button>
-              </div>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
+                <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
+                Expenses Tracking - {getMonthName(selectedMonth)} {selectedYear}
+              </h1>
+              <p className="text-slate-600 mt-1 text-sm sm:text-base">Track and manage all business expenses</p>
+            </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+              <Calendar className="h-4 w-4 shrink-0 text-slate-500" />
+              <Select 
+                value={selectedMonth.toString()} 
+                onValueChange={(value) => setSelectedMonth(parseInt(value))}
+                disabled={isLoading}
+              >
+                <SelectTrigger className="w-28 shrink-0 bg-white border-slate-300 focus:border-slate-500">
+                  <SelectValue placeholder="Month" />
+                </SelectTrigger>
+                <SelectContent>
+                  {getAvailableMonths(selectedYear).map((month) => (
+                    <SelectItem key={month.value} value={month.value}>
+                      {month.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select 
+                value={selectedYear.toString()} 
+                onValueChange={(value) => setSelectedYear(parseInt(value))}
+                disabled={isLoading}
+              >
+                <SelectTrigger className="w-[4.5rem] shrink-0 bg-white border-slate-300 focus:border-slate-500">
+                  <SelectValue placeholder="Year" />
+                </SelectTrigger>
+                <SelectContent>
+                  {getAvailableYears().map((year) => (
+                    <SelectItem key={year.value} value={year.value.toString()}>
+                      {year.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button onClick={openAddDialog} className="flex shrink-0 items-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3">
+                <Plus className="h-4 w-4" />
+                Add Expense
+              </Button>
             </div>
           </div>
         </div>
@@ -499,26 +497,26 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
           </Alert>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-red-100 rounded-lg">
                 <TrendingDown className="h-5 w-5 text-red-600" />
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalExpenses.toLocaleString()}</div>
-                <div className="text-sm text-slate-600">Total Expenses</div>
+                <div className="text-lg sm:text-2xl font-bold text-slate-900">₹{totalExpenses.toLocaleString()}</div>
+                <div className="text-xs sm:text-sm text-slate-600">Total Expenses</div>
               </div>
             </div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-blue-100 rounded-lg">
                 <Calendar className="h-5 w-5 text-blue-600" />
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">{filteredExpenses.length}</div>
-                <div className="text-sm text-slate-600">Transactions</div>
+                <div className="text-lg sm:text-2xl font-bold text-slate-900">{filteredExpenses.length}</div>
+                <div className="text-xs sm:text-sm text-slate-600">Transactions</div>
               </div>
             </div>
           </div>
