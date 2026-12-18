@@ -45,7 +45,6 @@ const login = async (req, res) => {
       role: user.role || 'store_manager',
       store_id: user.store_id
     };
-    console.log('Login response:', response);
     res.json(response);
   } catch (error) {
     console.error('Login error:', error.message);

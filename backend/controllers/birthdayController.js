@@ -98,6 +98,15 @@ const registerBirthday = async (req, res) => {
             eventDate
         } = req.body;
 
+        // Honeypot: bots auto-fill the hidden "website" field — return a fake
+        // success so they move on, but never touch the database.
+        if (req.body?.website) {
+            return res.json({
+                success: true,
+                message: "Thank you! Your details have been submitted!"
+            });
+        }
+
         // Validate event type
         if (!["birthday", "anniversary"].includes(eventType)) {
             return res.status(400).json({

@@ -12,10 +12,6 @@ const uploadMiddleware = creditNoteUpload.single('file');
 
 // Upload credit note file
 const uploadCreditNote = (req, res) => {
-  console.log('🔍 Credit note upload endpoint called');
-  console.log('Request headers:', req.headers);
-  console.log('Request body keys:', Object.keys(req.body || {}));
-  
   uploadMiddleware(req, res, (err) => {
     if (err) {
       console.error('Multer error:', err);
@@ -32,16 +28,8 @@ const uploadCreditNote = (req, res) => {
 
 const uploadCreditNoteHandler = async (req, res) => {
   try {
-    console.log('🔍 Upload credit note handler called');
-    console.log('Request file:', req.file);
-    console.log('Request body:', req.body);
-    console.log('Request user:', req.user);
-    console.log('Request user store_id:', req.user?.store_id);
-    console.log('Request body store_id:', req.body.store_id);
-    
     // Admins may upload on behalf of another store via body.store_id; store users are locked to their own
     const effectiveStoreId = resolveStoreId(req, req.body.store_id) || req.user?.store_id || 1;
-    console.log('🏪 Effective store_id for credit note:', effectiveStoreId);
     
     if (!req.file) {
       console.log('❌ No file uploaded');

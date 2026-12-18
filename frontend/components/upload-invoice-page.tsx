@@ -332,16 +332,6 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
           setCreditError(data.error || "Some credit notes could not be uploaded");
         } else {
           setCreditSuccess(true);
-          
-          // Show comparison results if available
-          if (data.comparisonResults && data.comparisonResults.length > 0) {
-            const totalReceived = data.comparisonResults.reduce((sum: number, r: any) => sum + (r.perfectMatches || 0), 0);
-            const totalAlerts = data.comparisonResults.reduce((sum: number, r: any) => sum + (r.alerts || 0), 0);
-            
-            if (totalReceived > 0 || totalAlerts > 0) {
-              console.log(`Auto-comparison results: ${totalReceived} items marked as received, ${totalAlerts} items marked as alert`);
-            }
-          }
         }
         
         setTimeout(() => {
@@ -381,8 +371,6 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
         return;
       }
 
-      console.log("🔍 Starting credit note preview...", { fileName: creditFile.name, size: creditFile.size });
-
       // Parse the file directly
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
       const parseResponse = await fetch(`${baseUrl}/api/credit-notes/parse`, {
@@ -393,21 +381,15 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
         body: formData,
       });
 
-      console.log("📡 Parse response status:", parseResponse.status, parseResponse.statusText);
-
       const parseData = await parseResponse.json() as CreditPreviewData;
-      
-      console.log("📄 Parse response data:", parseData);
-      
+
       if (!parseResponse.ok) {
         throw new Error(parseData.error || "Parsing failed");
       }
 
       if (parseData.success) {
-        console.log("✅ Credit note preview successful:", parseData);
         setCreditPreviewData(parseData);
       } else {
-        console.log("❌ Credit note preview failed:", parseData.error);
         setCreditError(parseData.error || "Parsing failed");
       }
     } catch (error: any) {
@@ -531,7 +513,6 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
         return;
       }
 
-      console.log("Uploading with token:", token);
       const response = await apiClient<{
         success: boolean;
         message: string;
@@ -548,8 +529,6 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
         },
         token
       );
-
-      console.log("Upload response:", response);
 
       if (!response.success) {
         throw new Error(response.message || "Failed to upload invoice");

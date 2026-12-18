@@ -3,6 +3,7 @@ require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
+const helmet = require('helmet');
 const dotenv = require('dotenv');
 const jwt = require('jsonwebtoken');
 const morgan = require('morgan');
@@ -35,9 +36,18 @@ app.use(cors({
   },
   credentials: true
 }));
+app.use(helmet());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan('combined')); // Logger for all requests
+// Minimal request log: method + path (query string stripped — it can carry
+// tokens) + status + duration. Health checks are skipped to reduce noise.
+app.use(morgan(
+  (tokens, req, res) => {
+    const path = (req.originalUrl || req.url || '').split('?')[0];
+    return `${req.method} ${path} ${res.statusCode} ${tokens['response-time'](req, res)} ms`;
+  },
+  { skip: (req) => req.path === '/health' }
+));
 
 // Sessions reset daily at midnight IST — reject tokens issued on a
 // previous IST calendar day even if the JWT exp hasn't been reached.
@@ -53,7 +63,7 @@ const istDayKey = (d) =>
 const authMiddleware = (roles = []) => async (req, res, next) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
   if (!token) {
-    console.error('No token provided:', req.method, req.url);
+    console.error('No token provided:', req.method, req.path);
     return res.status(401).json({ error: 'No token provided' });
   }
   try {
@@ -87,7 +97,7 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     
     // Check if user has required role (or is super_admin)
     if (roles.length && !roles.includes(mappedRole) && !roles.includes(decoded.role) && mappedRole !== 'super_admin' && !decoded.isDemo) {
-      console.error('Forbidden: Invalid role:', decoded.role, '(mapped:', mappedRole, ')', req.method, req.url);
+      console.error('Forbidden: Invalid role:', decoded.role, '(mapped:', mappedRole, ')', req.method, req.path);
       return res.status(403).json({ error: 'Forbidden: Invalid role' });
     }
     
@@ -95,7 +105,7 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     // Apply demo mode middleware
     demoModeMiddleware(req, res, next);
   } catch (error) {
-    console.error('Auth middleware error:', error.message, req.method, req.url);
+    console.error('Auth middleware error:', error.message, req.method, req.path);
     res.status(401).json({ error: 'Invalid token' });
   }
 };
@@ -552,13 +562,13 @@ app.get('/health', (req, res) => {
 
 // Error handling
 app.use((err, req, res, next) => {
-  console.error('Error details:', err.stack, 'Request:', req.method, req.url, 'Body:', req.body);
+  console.error('Error details:', err.stack, 'Request:', req.method, req.path);
   res.status(500).json({ error: 'Something went wrong!' });
 });
 
 // 404 handler
 app.use('*', (req, res) => {
-  console.error('404 Not Found:', req.method, req.url);
+  console.error('404 Not Found:', req.method, req.path);
   res.status(404).json({ error: 'Endpoint not found' });
 });
 app.disable('etag'); // Disable ETag globally

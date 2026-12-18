@@ -59,7 +59,6 @@ export default function TomorrowAIPage() {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
-      console.log('Next event response:', data);
       if (data.success) {
         setNextEvent(data.data);
       }
@@ -75,7 +74,6 @@ export default function TomorrowAIPage() {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
-      console.log('Upcoming events response:', data);
       if (data.success) {
         setUpcomingEvents(data.data);
       }

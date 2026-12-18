@@ -13,6 +13,9 @@ export function BirthdayRegistrationPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
+  // Honeypot — invisible to humans, bots auto-fill it. Backend silently
+  // accepts-and-drops submissions where this is non-empty.
+  const [honeypot, setHoneypot] = useState("");
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -53,6 +56,7 @@ export function BirthdayRegistrationPage() {
             storeToken:
               new URLSearchParams(window.location.search).get("store") ||
               undefined,
+            website: honeypot || undefined,
           }),
         }
       );
@@ -257,6 +261,18 @@ export function BirthdayRegistrationPage() {
             </div>
 
             {/* MESSAGE */}
+            {/* Honeypot field — hidden from users, filled by bots */}
+            <input
+              type="text"
+              name="website"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="absolute -left-[9999px] h-0 w-0 opacity-0"
+            />
+
             {message && (
               <div
                 role="status"

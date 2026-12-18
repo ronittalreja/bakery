@@ -154,7 +154,7 @@ function authMiddleware(roles = []) {
       } else {
         identity = await loadTokenUser(req);
         if (identity.error) {
-          console.error('[tenant] auth rejected:', identity.error, req.method, req.url);
+          console.error('[tenant] auth rejected:', identity.error, req.method, req.path);
           return res.status(401).json({ error: identity.error });
         }
       }
