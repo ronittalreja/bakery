@@ -92,7 +92,6 @@ const runCounting = async (setupId) => {
   const setup = await getSetup(setupId);
   if (!setup || !setup.oauth_refresh_token) throw new Error('setup missing or not OAuth-authorized');
   const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
-  const address = setup.gmail_address;
   const token = setup.oauth_refresh_token;
 
   await db.execute(`UPDATE store_setups SET status = 'counting', last_error = NULL WHERE id = ?`, [setupId]);
@@ -121,7 +120,10 @@ const runCounting = async (setupId) => {
     if (await isCancelled(setupId)) return;
 
     const nextYear = year + 1;
-    const query = `from:${address} after:${year}/1/1 before:${nextYear}/1/1`;
+    // No `from:` filter — system mails arrive FROM receipt*@mongini.in addresses,
+    // not from the store's own Gmail. Pre-filter to PDF attachments only so the
+    // metadata pass skips personal/non-PDF mail entirely.
+    const query = `has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
     console.log(`[setup ${setupId}] counting year ${year}: ${query}`);
 
     let ids;
@@ -134,7 +136,7 @@ const runCounting = async (setupId) => {
     }
 
     const buckets = { invoice: [], crdr: [], ros: [] };
-    const CONCURRENCY = 4;
+    const CONCURRENCY = 8;
     let idx = 0;
     const workers = Array.from({ length: CONCURRENCY }, async () => {
       while (idx < ids.length) {
@@ -254,32 +256,31 @@ const processTask = async (setup, task) => {
     [task.id]
   );
 
-  let processed = task.processed_index || 0;
   let uploaded = task.uploaded_count || 0;
   let failed = task.failed_count || 0;
   let skipped = task.skipped_count || 0;
   let lastError = null;
   let sinceFlush = 0;
 
-  // processed_count == processed_index (sequential scan) — write absolute values
+  // Worker pool: 3 messages in flight. processed_index tracks the dispatch
+  // cursor — on resume, in-flight items are simply re-fetched (uploads dedupe).
+  const CONCURRENCY = 3;
+  let cursor = task.processed_index || 0;
+  let fatalError = null;
+  let cancelled = false;
+
   const flushAbs = async () => {
     await db.execute(
       `UPDATE store_setup_tasks
        SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, last_error = ?
        WHERE id = ?`,
-      [processed, processed, uploaded, failed, skipped, lastError, task.id]
+      [cursor, cursor, uploaded, failed, skipped, lastError, task.id]
     );
     sinceFlush = 0;
   };
 
-  for (; processed < total; processed++) {
-    if (await isCancelled(setup.id)) {
-      await flushAbs();
-      await db.execute(`UPDATE store_setup_tasks SET status = 'cancelled', finished_at = NOW() WHERE id = ?`, [task.id]);
-      return 'cancelled';
-    }
-
-    const messageId = ids[processed];
+  const processOne = async (i) => {
+    const messageId = ids[i];
     try {
       const msg = await gmail.getMessageFull(gmailToken, messageId);
       const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
@@ -316,23 +317,38 @@ const processTask = async (setup, task) => {
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
       console.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
       if (err?.code === 401 || err?.response?.status === 401) {
-        // token dead — abort setup, mark failed
-        await flushAbs();
-        await db.execute(
-          `UPDATE store_setup_tasks SET status = 'failed', finished_at = NOW(), last_error = ? WHERE id = ?`,
-          [`auth: ${err.message}`, task.id]
-        );
-        await db.execute(`UPDATE store_setups SET status = 'failed', last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`, [setup.id]);
-        return 'failed';
+        fatalError = 'auth';
+        return;
       }
     }
+  };
 
-    // gentle pacing — Gmail quota safety + Render CPU friendliness
-    await sleep(120);
-    if (++sinceFlush >= 10) await flushAbs();
+  const workers = Array.from({ length: CONCURRENCY }, async () => {
+    while (!fatalError) {
+      if (await isCancelled(setup.id)) { cancelled = true; return; }
+      const i = cursor++;
+      if (i >= total) return;
+      await processOne(i);
+      await sleep(80);
+      if (++sinceFlush >= 15) await flushAbs();
+    }
+  });
+  await Promise.all(workers);
+  await flushAbs();
+
+  if (fatalError === 'auth') {
+    await db.execute(
+      `UPDATE store_setup_tasks SET status = 'failed', finished_at = NOW(), last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`,
+      [task.id]
+    );
+    await db.execute(`UPDATE store_setups SET status = 'failed', last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`, [setup.id]);
+    return 'failed';
+  }
+  if (cancelled) {
+    await db.execute(`UPDATE store_setup_tasks SET status = 'cancelled', finished_at = NOW() WHERE id = ?`, [task.id]);
+    return 'cancelled';
   }
 
-  await flushAbs();
   await db.execute(
     `UPDATE store_setup_tasks SET status = 'completed', finished_at = NOW() WHERE id = ?`,
     [task.id]
