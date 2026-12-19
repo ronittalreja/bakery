@@ -188,7 +188,7 @@ const oauthCallback = async (req, res) => {
     res.redirect(`${frontend}/gmail-connected?setup=${setupId}`);
   } catch (err) {
     console.error('OAuth callback error:', err.message);
-    res.redirect(`${process.env.FRONTEND_URL || 'https://mongenie.vercel.app'}/gmail-connected?error=1`);
+    res.redirect(`${process.env.FRONTEND_URL || 'https://mongenie.vercel.app'}/gmail-connected?error=${encodeURIComponent(err.message.slice(0, 120))}`);
   }
 };
 
@@ -253,6 +253,64 @@ const cancelSetup = async (req, res) => {
   }
 };
 
+// DELETE /api/store-setup/:id — remove the setup (cascades tasks). Also removes
+// the store + its login, but only if the store has no transactional data
+// (same guard as storeController.deleteStore); otherwise the store is kept.
+const deleteSetup = async (req, res) => {
+  const connection = await db.getConnection();
+  try {
+    await ensureSetupTables();
+    await connection.beginTransaction();
+
+    const [rows] = await connection.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, error: 'Setup not found' });
+    }
+    const setup = rows[0];
+    const storeId = setup.store_id;
+
+    // Stop any running work first
+    await connection.execute(
+      `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
+      [setup.id]
+    );
+    await connection.execute('DELETE FROM store_setup_tasks WHERE setup_id = ?', [setup.id]);
+    await connection.execute('DELETE FROM store_setups WHERE id = ?', [setup.id]);
+
+    // Try to remove the store too — only when it has no transactional data
+    let storeDeleted = false;
+    let storeNote = null;
+    const dataChecks = [
+      ['credit_notes', 'credit notes'],
+      ['invoices', 'invoices'],
+      ['sales', 'sales'],
+      ['returns', 'returns'],
+      ['stock_batches', 'stock batches'],
+    ];
+    let hasData = false;
+    for (const [table] of dataChecks) {
+      const [r] = await connection.execute(`SELECT COUNT(*) AS c FROM ${table} WHERE store_id = ?`, [storeId]);
+      if (r[0].c > 0) { hasData = true; break; }
+    }
+    if (!hasData) {
+      await connection.execute('DELETE FROM users WHERE store_id = ?', [storeId]);
+      await connection.execute('DELETE FROM stores WHERE id = ?', [storeId]);
+      storeDeleted = true;
+    } else {
+      storeNote = 'Store has data — setup removed but store was kept';
+    }
+
+    await connection.commit();
+    res.json({ success: true, store_deleted: storeDeleted, note: storeNote });
+  } catch (err) {
+    await connection.rollback();
+    res.status(500).json({ success: false, error: err.message });
+  } finally {
+    connection.release();
+  }
+};
+
 // GET /api/store-setup/monitor — for the GitHub Action monitor (token-gated, not JWT)
 const monitorStatus = async (req, res) => {
   try {
@@ -288,5 +346,6 @@ module.exports = {
   startCounts,
   startSetup,
   cancelSetup,
+  deleteSetup,
   monitorStatus,
 };

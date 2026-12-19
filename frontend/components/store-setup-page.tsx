@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw } from "lucide-react"
+import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2 } from "lucide-react"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { apiClient } from "@/lib/apiClient"
 
 interface SetupTask {
@@ -63,6 +64,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [years, setYears] = useState<number[]>([2024, 2025, 2026])
   const [oauthUrl, setOauthUrl] = useState("")
   const [copied, setCopied] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Setup | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
   const token = () => localStorage.getItem("token") || ""
 
@@ -261,6 +264,24 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const handleDeleteSetup = async () => {
+    if (!deleteTarget) return
+    try {
+      const data = await apiClient<{ success: boolean; store_deleted: boolean; note?: string }>(
+        `/api/store-setup/${deleteTarget.id}`,
+        { method: "DELETE", headers: { Authorization: `Bearer ${token()}` } }
+      )
+      if (data.note) setError(data.note)
+      setDeleteDialogOpen(false)
+      setDeleteTarget(null)
+      if (setup?.id === deleteTarget?.id) resetToList()
+      else fetchSetups()
+    } catch (e: any) {
+      setError(e.message)
+      setDeleteDialogOpen(false)
+    }
+  }
+
   const resetToList = async () => {
     stopPolling()
     setSetup(null); setTasks([]); setError("")
@@ -326,6 +347,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       </Badge>
                       <Button size="sm" variant="outline" onClick={() => resumeSetup(s)}>
                         {s.status === "completed" ? "View" : "Resume"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setDeleteTarget(s); setDeleteDialogOpen(true) }}
+                        className="text-red-600 hover:text-red-700 hover:border-red-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </CardContent>
@@ -556,6 +585,26 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             </CardContent>
           </Card>
         )}
+
+        {/* Delete setup confirmation */}
+        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-red-600">Delete this setup?</AlertDialogTitle>
+              <AlertDialogDescription className="space-y-2">
+                <p>This permanently removes the setup and all its import progress.</p>
+                <p>If the store has <strong>no data yet</strong>, the store and its login will also be deleted so the Store ID can be reused. If it has invoices, sales, returns, credit notes or stock, only the setup is removed.</p>
+                <p className="text-red-600 font-medium">This action cannot be undone.</p>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDeleteSetup} className="bg-red-600 hover:bg-red-700">
+                Delete Setup
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   )
