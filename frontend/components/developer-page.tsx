@@ -37,6 +37,7 @@ import { ManageEventsPage } from "@/components/manage-events-page"
 import { ManageStoresPage } from "@/components/manage-stores-page"
 import { ManageDevelopersPage } from "@/components/manage-developers-page"
 import { StoreCredentialsPage } from "@/components/store-credentials-page"
+import { StoreSetupPage } from "@/components/store-setup-page"
 import { OverallAnalyticsPage } from "@/components/overall-analytics-page"
 import { MasterProductsPage } from "@/components/master-products-page"
 import { useToast } from "@/hooks/use-toast"
@@ -45,7 +46,7 @@ import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
 import { PullToRefresh } from "@/components/pull-to-refresh"
 import { RefreshProvider, useRefresh } from "@/hooks/use-refresh"
 
-type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "overall-analytics" | "master-products" | "store-view"
+type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "store-setup" | "overall-analytics" | "master-products" | "store-view"
 
 interface Store {
   id: number
@@ -197,8 +198,16 @@ function StaffDashboardInner() {
       disabled: false,
     },
     {
+      title: "Store Setup",
+      description: "Create stores and import historical data from Gmail",
+      icon: Store,
+      page: "store-setup" as StaffPage,
+      color: "bg-gradient-to-br from-teal-500 to-teal-600 text-white shadow-teal-200",
+      disabled: false,
+    },
+    {
       title: "Manage Stores",
-      description: "Create and manage bakery stores",
+      description: "Manage bakery stores",
       icon: Store,
       page: "manage-stores" as StaffPage,
       color: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-300",
@@ -308,6 +317,8 @@ function StaffDashboardInner() {
         return <ManageEventsPage onBack={goBack} />
       case "manage-stores":
         return <ManageStoresPage onBack={goBack} onNavigateToStore={handleNavigateToStore} />
+      case "store-setup":
+        return <StoreSetupPage onBack={goBack} />
       case "manage-developers":
         return <ManageDevelopersPage onBack={goBack} />
       case "store-credentials":

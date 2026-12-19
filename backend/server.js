@@ -150,6 +150,10 @@ app.use('/api/tomorrow-ai/events', authMiddleware(['super_admin', 'store_manager
 app.use('/api/products', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/products'));
 app.use('/api/analytics', authMiddleware(['super_admin', 'store_manager']), require('./routes/analytics'));
 app.use("/api/birthdays", birthdayRoutes);
+app.use('/api/store-setup', require('./routes/storeSetup'));
+
+// Resume any store-setup imports interrupted by a restart/deploy
+setImmediate(() => require('./jobs/storeSetupWorker').resumeActiveSetups());
 // Daily sync job - runs automatically
 // Uncomment to enable automatic daily sync
 // const { dailySyncJob } = require('./jobs/dailySyncJob');

@@ -1,0 +1,562 @@
+"use client"
+
+import { useState, useEffect, useRef, useCallback } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Progress } from "@/components/ui/progress"
+import { Badge } from "@/components/ui/badge"
+import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw } from "lucide-react"
+import { apiClient } from "@/lib/apiClient"
+
+interface SetupTask {
+  id: number
+  doc_type: "invoice" | "crdr" | "ros"
+  year: number
+  status: string
+  total_count: number
+  processed_count: number
+  uploaded_count: number
+  failed_count: number
+  skipped_count: number
+  last_error?: string
+}
+
+interface Setup {
+  id: number
+  store_id: number
+  store_code?: string
+  store_name?: string
+  gmail_address?: string
+  gmail_connected: boolean
+  has_app_password: boolean
+  years?: number[]
+  status: string
+  last_error?: string
+}
+
+type Step = "list" | "store" | "email" | "oauth-wait" | "counts" | "progress"
+
+const DOC_LABELS: Record<string, string> = { invoice: "Invoices", crdr: "Credit Notes", ros: "ROS Receipts" }
+const YEARS = [2023, 2024, 2025, 2026]
+
+export function StoreSetupPage({ onBack }: { onBack: () => void }) {
+  const [step, setStep] = useState<Step>("list")
+  const [setups, setSetups] = useState<Setup[]>([])
+  const [setup, setSetup] = useState<Setup | null>(null)
+  const [tasks, setTasks] = useState<SetupTask[]>([])
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // step 1 fields
+  const [storeId, setStoreId] = useState("")
+  const [storeName, setStoreName] = useState("")
+  const [location, setLocation] = useState("")
+  const [password, setPassword] = useState("")
+
+  // step 2 fields
+  const [gmailAddress, setGmailAddress] = useState("")
+  const [appPassword, setAppPassword] = useState("")
+  const [years, setYears] = useState<number[]>([2024, 2025, 2026])
+  const [oauthUrl, setOauthUrl] = useState("")
+  const [copied, setCopied] = useState(false)
+
+  const token = () => localStorage.getItem("token") || ""
+
+  const stopPolling = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }
+  useEffect(() => stopPolling, [])
+
+  const fetchSetups = useCallback(async () => {
+    try {
+      const data = await apiClient<{ success: boolean; setups: Setup[] }>("/api/store-setup", {
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setSetups(data.setups || [])
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }, [])
+
+  useEffect(() => { fetchSetups() }, [fetchSetups])
+
+  const fetchDetail = useCallback(async (id: number) => {
+    const data = await apiClient<{ success: boolean; setup: Setup; tasks: SetupTask[] }>(`/api/store-setup/${id}`, {
+      headers: { Authorization: `Bearer ${token()}` },
+    })
+    setSetup(data.setup)
+    setTasks(data.tasks || [])
+    return data
+  }, [])
+
+  // ---------- step handlers ----------
+
+  const handleCreateStore = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError("")
+    setBusy(true)
+    try {
+      const data = await apiClient<{ success: boolean; setup_id: number }>("/api/store-setup", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          store_code: storeId.trim(),
+          store_name: storeName.trim() || undefined,
+          location: location.trim() || undefined,
+          password,
+        }),
+      })
+      setSetup({ id: data.setup_id, store_id: 0, status: "draft", gmail_connected: false, has_app_password: false } as Setup)
+      setStep("email")
+    } catch (err: any) {
+      setError(err.message || "Failed to create store")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaveEmailConfig = async () => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      const data = await apiClient<{ success: boolean; oauth_url: string }>(`/api/store-setup/${setup.id}/email-config`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ gmail_address: gmailAddress.trim(), gmail_app_password: appPassword || undefined, years }),
+      })
+      setOauthUrl(data.oauth_url)
+      setStep("oauth-wait")
+      startOAuthPolling(setup.id)
+    } catch (err: any) {
+      setError(err.message || "Failed to save email config")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startOAuthPolling = (id: number) => {
+    stopPolling()
+    pollRef.current = setInterval(async () => {
+      try {
+        const d = await fetchDetail(id)
+        if (d.setup.status === "ready" || d.setup.gmail_connected) {
+          stopPolling()
+          setStep("counts")
+          kickCounts(id)
+        } else if (d.setup.status === "failed") {
+          stopPolling()
+          setError(d.setup.last_error || "OAuth failed")
+        }
+      } catch { /* keep polling */ }
+    }, 3000)
+  }
+
+  const kickCounts = async (id: number) => {
+    try {
+      const d = await fetchDetail(id)
+      const hasCounted = (d.tasks || []).some((t) => t.status === "counted" || ["processing", "completed", "skipped"].includes(t.status))
+      if (!hasCounted && d.setup.status === "ready") {
+        await apiClient(`/api/store-setup/${id}/counts`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token()}` },
+        })
+      }
+      startStatusPolling(id, "counts")
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  const startStatusPolling = (id: number, untilStep: Step) => {
+    stopPolling()
+    pollRef.current = setInterval(async () => {
+      try {
+        const d = await fetchDetail(id)
+        if (untilStep === "counts" && d.setup.status !== "counting") {
+          stopPolling()
+          if (d.setup.status === "failed") setError(d.setup.last_error || "Counting failed")
+          setStep("counts")
+        }
+      } catch { /* keep polling */ }
+    }, 3000)
+  }
+
+  const handleStartImport = async () => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/start`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setStep("progress")
+      startProgressPolling(setup.id)
+    } catch (err: any) {
+      setError(err.message || "Failed to start import")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCancel = async () => {
+    if (!setup) return
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/cancel`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      stopPolling()
+      await fetchDetail(setup.id)
+      setStep("counts")
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  const startProgressPolling = (id: number) => {
+    stopPolling()
+    pollRef.current = setInterval(async () => {
+      try {
+        const d = await fetchDetail(id)
+        const active = d.tasks.some((t) => ["pending", "counted", "processing"].includes(t.status))
+        if (!active || ["completed", "failed", "cancelled"].includes(d.setup.status)) {
+          stopPolling()
+        }
+      } catch { /* keep polling */ }
+    }, 4000)
+  }
+
+  // Resume an existing setup into the right step
+  const resumeSetup = async (s: Setup) => {
+    setError("")
+    try {
+      const d = await fetchDetail(s.id)
+      setGmailAddress(d.setup.gmail_address || "")
+      setYears(d.setup.years?.length ? d.setup.years : [2024, 2025, 2026])
+      switch (d.setup.status) {
+        case "draft": setStep("email"); break
+        case "pending_oauth": {
+          // regenerate the OAuth URL
+          const r = await apiClient<{ success: boolean; oauth_url: string }>(`/api/store-setup/${s.id}/email-config`, {
+            method: "PATCH",
+            headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ gmail_address: d.setup.gmail_address }),
+          })
+          setOauthUrl(r.oauth_url)
+          setStep("oauth-wait")
+          startOAuthPolling(s.id)
+          break
+        }
+        case "ready": setStep("counts"); kickCounts(s.id); break
+        case "counting": setStep("counts"); startStatusPolling(s.id, "counts"); break
+        case "running": setStep("progress"); startProgressPolling(s.id); break
+        default: setStep("progress"); startProgressPolling(s.id); break
+      }
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  const resetToList = async () => {
+    stopPolling()
+    setSetup(null); setTasks([]); setError("")
+    setStoreId(""); setStoreName(""); setLocation(""); setPassword("")
+    setGmailAddress(""); setAppPassword(""); setOauthUrl("")
+    setStep("list")
+    fetchSetups()
+  }
+
+  // ---------- render ----------
+
+  const header = (title: string, subtitle: string) => (
+    <div className="mb-6">
+      <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+      <p className="text-sm text-slate-600">{subtitle}</p>
+    </div>
+  )
+
+  const totals = tasks.reduce(
+    (acc, t) => ({
+      total: acc.total + (t.total_count || 0),
+      uploaded: acc.uploaded + (t.uploaded_count || 0),
+      failed: acc.failed + (t.failed_count || 0),
+      skipped: acc.skipped + (t.skipped_count || 0),
+      processed: acc.processed + (t.processed_count || 0),
+    }),
+    { total: 0, uploaded: 0, failed: 0, skipped: 0, processed: 0 }
+  )
+
+  return (
+    <div className="h-full bg-white p-6 overflow-y-auto">
+      <div className="max-w-3xl mx-auto">
+        {step !== "list" && (
+          <Button variant="ghost" size="sm" onClick={resetToList} className="mb-4 flex items-center gap-2">
+            <ArrowLeft className="h-4 w-4" /> All Setups
+          </Button>
+        )}
+        {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
+
+        {/* STEP: list existing setups */}
+        {step === "list" && (
+          <>
+            {header("Store Setup", "Create a store and import its historical invoices, credit notes and ROS receipts from Gmail")}
+            <div className="flex justify-end mb-4">
+              <Button onClick={() => { setStep("store"); setSetup(null) }} className="flex items-center gap-2">
+                <Store className="h-4 w-4" /> New Store Setup
+              </Button>
+            </div>
+            <div className="space-y-3">
+              {setups.length === 0 && (
+                <Card><CardContent className="py-10 text-center text-slate-500">No setups yet. Create your first one.</CardContent></Card>
+              )}
+              {setups.map((s) => (
+                <Card key={s.id}>
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold">{s.store_name || s.store_code} <span className="text-slate-500 font-normal">({s.store_code})</span></p>
+                      <p className="text-sm text-slate-500">{s.gmail_address || "No Gmail configured"}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"}>
+                        {s.status}
+                      </Badge>
+                      <Button size="sm" variant="outline" onClick={() => resumeSetup(s)}>
+                        {s.status === "completed" ? "View" : "Resume"}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* STEP 1: store details */}
+        {step === "store" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Store className="h-5 w-5" /> Step 1 — Store Details</CardTitle>
+              <CardDescription>Creates the store and its login. Store name & location are for reference only.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateStore} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="storeId">Store ID</Label>
+                    <Input id="storeId" value={storeId} onChange={(e) => setStoreId(e.target.value)} placeholder="e.g., R3310" required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="storeName">Store Name</Label>
+                    <Input id="storeName" value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g., Main Branch" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="location">Store Location</Label>
+                  <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Address / area" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Store Login Password</Label>
+                  <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Store dashboard password" required />
+                </div>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={busy} className="flex-1">{busy ? "Creating..." : "Create"}</Button>
+                  <Button type="button" variant="outline" onClick={resetToList}>Cancel</Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* STEP 2: gmail credentials */}
+        {step === "email" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Step 2 — Gmail & Data Range</CardTitle>
+              <CardDescription>The app password is stored for the daily email sync. Historical import uses Google sign-in next.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="gmail">Gmail Address</Label>
+                <Input id="gmail" type="email" value={gmailAddress} onChange={(e) => setGmailAddress(e.target.value)} placeholder="store@gmail.com" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="appPw">Gmail App Password</Label>
+                <Input id="appPw" type="password" value={appPassword} onChange={(e) => setAppPassword(e.target.value)} placeholder="16-character app password (for daily sync)" />
+              </div>
+              <div className="space-y-2">
+                <Label>Years of data in mail</Label>
+                <div className="flex flex-wrap gap-3">
+                  {YEARS.map((y) => (
+                    <label key={y} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={years.includes(y)}
+                        onChange={(e) => setYears(e.target.checked ? [...years, y] : years.filter((v) => v !== y))}
+                        className="rounded"
+                      />
+                      {y}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={handleSaveEmailConfig} disabled={busy || !gmailAddress || years.length === 0} className="flex-1">
+                  {busy ? "Saving..." : "Submit"}
+                </Button>
+                <Button variant="outline" onClick={resetToList}>Cancel</Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* STEP 3: OAuth approval wait — link is sent to the STORE OWNER */}
+        {step === "oauth-wait" && (
+          <Card>
+            <CardContent className="py-10 text-center space-y-4">
+              <Mail className="h-10 w-10 mx-auto text-primary" />
+              <h2 className="text-xl font-semibold">Send verification link to store owner</h2>
+              <p className="text-slate-600 max-w-md mx-auto">
+                Copy this link and send it to the store owner (WhatsApp/SMS). They open it on <b>their</b> phone,
+                sign in with <b>{gmailAddress}</b>, and tap approve — just like an OTP. This screen continues automatically once approved.
+              </p>
+              {oauthUrl && (
+                <div className="max-w-md mx-auto space-y-2">
+                  <div className="flex gap-2">
+                    <Input readOnly value={oauthUrl} className="text-xs" onFocus={(e) => e.target.select()} />
+                    <Button
+                      variant="outline"
+                      onClick={() => { navigator.clipboard.writeText(oauthUrl); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
+                    >
+                      {copied ? "Copied!" : "Copy"}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Link expires in 30 minutes — if it lapses, go back and resubmit step 2 to generate a fresh one.
+                  </p>
+                </div>
+              )}
+              <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" /> Waiting for approval…
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* STEP 4: counts */}
+        {step === "counts" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><CheckCircle className="h-5 w-5" /> Step 3 — Found Emails</CardTitle>
+              <CardDescription>
+                {setup?.status === "counting"
+                  ? "Scanning Gmail for matching documents…"
+                  : "Review the counts, then start the import. You can leave — it keeps running and resumes if the server restarts."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {tasks.length === 0 ? (
+                <div className="flex items-center gap-2 text-slate-500 py-6 justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin" /> Waiting for scan to start…
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {tasks.map((t) => (
+                    <div key={t.id} className="flex items-center justify-between border rounded-lg px-4 py-2">
+                      <span className="text-sm font-medium">{DOC_LABELS[t.doc_type] || t.doc_type} — {t.year}</span>
+                      <span className="text-sm">
+                        {t.status === "counted" || t.total_count > 0 ? (
+                          <b>{t.total_count}</b>
+                        ) : t.status === "pending" ? "…" : t.status}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="pt-2 border-t flex justify-between text-sm">
+                    <span className="text-slate-500">Total documents</span>
+                    <b>{totals.total}</b>
+                  </div>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button onClick={handleStartImport} disabled={busy || totals.total === 0 || setup?.status === "counting"} className="flex-1 flex items-center gap-2">
+                  <Play className="h-4 w-4" /> {busy ? "Starting..." : "Start Setup"}
+                </Button>
+                <Button variant="outline" onClick={handleCancel} className="flex items-center gap-2 text-red-600">
+                  <Ban className="h-4 w-4" /> Cancel
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* STEP 5: live progress */}
+        {step === "progress" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                {setup?.status === "completed" ? <CheckCircle className="h-5 w-5 text-green-600" /> :
+                 setup?.status === "failed" ? <XCircle className="h-5 w-5 text-red-600" /> :
+                 <Loader2 className="h-5 w-5 animate-spin" />}
+                Import Progress
+              </CardTitle>
+              <CardDescription>
+                {setup?.status === "completed" && "Setup complete — all documents imported."}
+                {setup?.status === "failed" && (setup.last_error || "Import failed")}
+                {setup?.status === "cancelled" && "Import cancelled. You can resume — completed items won't re-upload."}
+                {["running", "counting"].includes(setup?.status || "") && "Running in the background — safe to close this page."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span>Overall</span>
+                  <span>{totals.total ? Math.round((totals.processed / totals.total) * 100) : 0}%</span>
+                </div>
+                <Progress value={totals.total ? (totals.processed / totals.total) * 100 : 0} />
+              </div>
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {tasks.map((t) => {
+                  const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
+                  return (
+                    <div key={t.id} className="border rounded-lg p-3 space-y-1">
+                      <div className="flex justify-between text-sm">
+                        <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
+                        <span className="text-slate-500">
+                          {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
+                          {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
+                          {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
+                        </span>
+                      </div>
+                      <Progress value={pct} className="h-1.5" />
+                      {t.last_error && <p className="text-xs text-red-500 truncate">{t.last_error}</p>}
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="flex gap-2">
+                {["running", "counting"].includes(setup?.status || "") && (
+                  <Button variant="outline" onClick={handleCancel} className="flex items-center gap-2 text-red-600">
+                    <Ban className="h-4 w-4" /> Cancel Import
+                  </Button>
+                )}
+                {setup?.status === "completed" && (
+                  <div className="flex items-center gap-2 text-green-700 text-sm">
+                    <CheckCircle className="h-4 w-4" /> Done — {totals.uploaded} uploaded, {totals.failed} failed, {totals.skipped} skipped
+                  </div>
+                )}
+                {["failed", "cancelled", "completed"].includes(setup?.status || "") && (
+                  <Button variant="outline" onClick={() => { setStep("counts"); fetchDetail(setup!.id) }} className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4" /> Back to Summary
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  )
+}

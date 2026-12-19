@@ -1,0 +1,41 @@
+// Store Setup routes — super_admin only, except OAuth callback (Google
+// redirect) and /monitor (token-gated for the GitHub Action monitor).
+const express = require('express');
+const router = express.Router();
+const ctrl = require('../controllers/storeSetupController');
+const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../utils/jwtSecret');
+
+const superAdminOnly = async (req, res, next) => {
+  try {
+    const token = req.header('Authorization')?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ success: false, error: 'No token provided' });
+    const decoded = jwt.verify(token, getJwtSecret());
+    const mapped = { staff: 'store_manager', admin: 'super_admin' }[decoded.role] || decoded.role;
+    if (mapped !== 'super_admin') {
+      return res.status(403).json({ success: false, error: 'Super admin only' });
+    }
+    req.user = { ...decoded, mappedRole: mapped };
+    next();
+  } catch (e) {
+    return res.status(401).json({ success: false, error: 'Invalid token' });
+  }
+};
+
+// Public: Google OAuth redirect lands here
+router.get('/oauth/callback', ctrl.oauthCallback);
+
+// Token-gated monitor endpoint for GitHub Actions (no JWT)
+router.get('/monitor', ctrl.monitorStatus);
+
+router.use(superAdminOnly);
+
+router.post('/', ctrl.createSetup);
+router.get('/', ctrl.listSetups);
+router.get('/:id', ctrl.getSetup);
+router.patch('/:id/email-config', ctrl.saveEmailConfig);
+router.post('/:id/counts', ctrl.startCounts);
+router.post('/:id/start', ctrl.startSetup);
+router.post('/:id/cancel', ctrl.cancelSetup);
+
+module.exports = router;

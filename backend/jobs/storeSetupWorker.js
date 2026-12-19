@@ -1,0 +1,421 @@
+// Store Setup worker — runs INSIDE the Express process.
+// Phases per setup:
+//   counting: for each selected year, list Gmail messages from the store's
+//             address, fetch subjects (metadata only), classify into
+//             invoice/crdr/ros buckets, store message_ids on each task.
+//   running:  for each task, iterate stored message_ids from processed_index,
+//             fetch full message, download PDF attachments, POST them to the
+//             existing upload endpoints (self HTTP), update progress.
+// Resumable: message_ids + processed_index persist in DB, so a restart or
+// redeploy picks up where it left off (resumeActiveSetups on boot).
+// Cancel: setup.cancel_requested is checked between messages.
+
+const db = require('../config/database');
+const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../utils/jwtSecret');
+const gmail = require('../utils/gmailClient');
+
+const DOC_TYPES = ['invoice', 'crdr', 'ros'];
+
+// Subject markers — mirrors the Python scripts in /invoice
+const SUBJECT_MATCH = {
+  invoice: ['INVOICE-EMAIL', 'INVOICE NO'],
+  crdr: ['CRDR-EMAIL', 'CREDIT NOTE'],
+  ros: ['ROSRECEIPT-EMAIL', 'RECEIPT NO'],
+};
+
+const classifySubject = (subject) => {
+  const s = (subject || '').toUpperCase();
+  for (const type of DOC_TYPES) {
+    if (SUBJECT_MATCH[type].some((m) => s.includes(m))) return type;
+  }
+  return null;
+};
+
+// ---------- small helpers ----------
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const runningSetups = new Set();
+
+const getSetup = async (setupId) => {
+  const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [setupId]);
+  return rows[0] || null;
+};
+
+const getTasks = async (setupId) => {
+  const [rows] = await db.execute(
+    'SELECT * FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
+    [setupId]
+  );
+  return rows;
+};
+
+const isCancelled = async (setupId) => {
+  const s = await getSetup(setupId);
+  return !s || s.status === 'cancelled' || s.cancel_requested === 1;
+};
+
+const markCancelled = async (setupId) => {
+  await db.execute(
+    `UPDATE store_setups SET status = 'cancelled', cancel_requested = 1 WHERE id = ?`,
+    [setupId]
+  );
+  await db.execute(
+    `UPDATE store_setup_tasks SET status = 'cancelled', finished_at = NOW()
+     WHERE setup_id = ? AND status IN ('pending','counted','processing')`,
+    [setupId]
+  );
+};
+
+const refreshSetupStatus = async (setupId) => {
+  const [all] = await db.execute(
+    'SELECT COUNT(*) AS total, SUM(status IN ("completed","skipped")) AS done, SUM(status = "failed") AS failed FROM store_setup_tasks WHERE setup_id = ?',
+    [setupId]
+  );
+  const { total, done, failed } = all[0];
+  let status;
+  const setup = await getSetup(setupId);
+  if (setup.cancel_requested) status = 'cancelled';
+  else if (Number(done) === Number(total)) status = 'completed';
+  else if (Number(done) + Number(failed) === Number(total)) status = 'failed';
+  else status = 'running';
+  await db.execute('UPDATE store_setups SET status = ? WHERE id = ?', [status, setupId]);
+};
+
+// ---------- counting phase ----------
+
+// For each year: list all message ids from the store's gmail address in that
+// year window, fetch each subject (metadata), bucket ids by doc type, and
+// write them onto the matching task rows. Resumable per-year.
+const runCounting = async (setupId) => {
+  const setup = await getSetup(setupId);
+  if (!setup || !setup.oauth_refresh_token) throw new Error('setup missing or not OAuth-authorized');
+  const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
+  const address = setup.gmail_address;
+  const token = setup.oauth_refresh_token;
+
+  await db.execute(`UPDATE store_setups SET status = 'counting', last_error = NULL WHERE id = ?`, [setupId]);
+
+  const doneYears = new Set();
+  // Years already counted have tasks with status 'counted' or beyond
+  const existing = await getTasks(setupId);
+  for (const t of existing) {
+    if (['counted', 'processing', 'completed', 'skipped', 'failed'].includes(t.status)) doneYears.add(t.year);
+  }
+
+  // ensure task rows exist for every type×year
+  for (const year of years) {
+    for (const type of DOC_TYPES) {
+      await db.execute(
+        `INSERT INTO store_setup_tasks (setup_id, doc_type, year, status)
+         VALUES (?, ?, ?, 'pending')
+         ON DUPLICATE KEY UPDATE setup_id = setup_id`,
+        [setupId, type, year]
+      );
+    }
+  }
+
+  for (const year of years) {
+    if (doneYears.has(year)) continue;
+    if (await isCancelled(setupId)) return;
+
+    const nextYear = year + 1;
+    const query = `from:${address} after:${year}/1/1 before:${nextYear}/1/1`;
+    console.log(`[setup ${setupId}] counting year ${year}: ${query}`);
+
+    let ids;
+    try {
+      ids = await gmail.listMessageIds(token, query);
+    } catch (err) {
+      await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`,
+        [`count ${year}: ${err.message}`, setupId]);
+      throw err;
+    }
+
+    const buckets = { invoice: [], crdr: [], ros: [] };
+    const CONCURRENCY = 4;
+    let idx = 0;
+    const workers = Array.from({ length: CONCURRENCY }, async () => {
+      while (idx < ids.length) {
+        if (await isCancelled(setupId)) return;
+        const id = ids[idx++];
+        try {
+          const meta = await gmail.getMessageSubject(token, id);
+          const type = classifySubject(meta.subject);
+          if (type) buckets[type].push(id);
+        } catch (err) {
+          // metadata fetch failed — skip message, don't fail the whole year
+          console.warn(`[setup ${setupId}] metadata fail ${id}: ${err.message}`);
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (await isCancelled(setupId)) return;
+
+    for (const type of DOC_TYPES) {
+      await db.execute(
+        `UPDATE store_setup_tasks
+         SET message_ids = ?, total_count = ?, status = 'counted'
+         WHERE setup_id = ? AND doc_type = ? AND year = ?`,
+        [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
+      );
+    }
+    console.log(`[setup ${setupId}] year ${year} counted:`,
+      DOC_TYPES.map((t) => `${t}=${buckets[t].length}`).join(' '));
+  }
+
+  await refreshSetupStatus(setupId).catch(() => {});
+  const s = await getSetup(setupId);
+  if (s && s.status === 'counting') {
+    await db.execute(`UPDATE store_setups SET status = 'ready' WHERE id = ?`, [setupId]);
+  }
+};
+
+// ---------- processing phase ----------
+
+const UPLOAD_ROUTES = {
+  invoice: { path: '/api/invoices/upload', field: 'file' },
+  crdr: { path: '/api/credit-notes/upload', field: 'file' },
+  ros: { path: '/api/ros-receipts/upload', field: 'rosReceipt' },
+};
+
+const baseUrl = () => `http://127.0.0.1:${process.env.PORT || 5000}`;
+
+// Fresh JWT per upload — the daily session-reset middleware rejects tokens
+// issued on a previous IST day, and jobs can run past midnight.
+const uploadTokenFor = async (setup) => {
+  const [users] = await db.execute(
+    `SELECT id, username, role FROM users WHERE store_id = ? AND role = 'store_manager' LIMIT 1`,
+    [setup.store_id]
+  );
+  const u = users[0];
+  if (!u) throw new Error(`no store_manager user for store ${setup.store_id}`);
+  return jwt.sign(
+    { id: u.id, username: u.username, role: 'store_manager', store_id: setup.store_id },
+    getJwtSecret(),
+    { expiresIn: '6h' }
+  );
+};
+
+const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 0 }) => {
+  const route = UPLOAD_ROUTES[docType];
+  const form = new FormData();
+  form.append(route.field, new Blob([buffer], { type: 'application/pdf' }), filename);
+  form.append('store_id', String(storeId));
+  try {
+    const res = await fetch(`${baseUrl()}${route.path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(120000),
+    });
+    const text = await res.text();
+    let body;
+    try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 300) }; }
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}: ${body?.error || body?.message || text.slice(0, 200)}`);
+      err.status = res.status;
+      throw err;
+    }
+    return body;
+  } catch (err) {
+    // Retry network errors / 5xx / 429 a couple of times
+    if (attempt < 2 && (err.status >= 500 || err.status === 429 || err.name === 'TimeoutError' || err.name === 'TypeError')) {
+      await sleep(2000 * (attempt + 1));
+      return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1 });
+    }
+    throw err;
+  }
+};
+
+// Walk a Gmail message payload tree collecting PDF attachment refs.
+const collectPdfAttachments = (part, out = []) => {
+  if (!part) return out;
+  if (part.filename && part.filename.toLowerCase().endsWith('.pdf') && part.body?.attachmentId) {
+    out.push({ filename: part.filename, attachmentId: part.body.attachmentId });
+  }
+  for (const p of part.parts || []) collectPdfAttachments(p, out);
+  return out;
+};
+
+const processTask = async (setup, task) => {
+  const token = setup.oauth_refresh_token;
+  const gmailToken = token;
+  const storeId = setup.store_id;
+  const uploadJwt = await uploadTokenFor(setup);
+
+  let ids = [];
+  try { ids = JSON.parse(task.message_ids || '[]'); } catch { ids = []; }
+  const total = ids.length;
+
+  await db.execute(
+    `UPDATE store_setup_tasks SET status = 'processing', started_at = COALESCE(started_at, NOW()), last_error = NULL WHERE id = ?`,
+    [task.id]
+  );
+
+  let processed = task.processed_index || 0;
+  let uploaded = task.uploaded_count || 0;
+  let failed = task.failed_count || 0;
+  let skipped = task.skipped_count || 0;
+  let lastError = null;
+  let sinceFlush = 0;
+
+  // processed_count == processed_index (sequential scan) — write absolute values
+  const flushAbs = async () => {
+    await db.execute(
+      `UPDATE store_setup_tasks
+       SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, last_error = ?
+       WHERE id = ?`,
+      [processed, processed, uploaded, failed, skipped, lastError, task.id]
+    );
+    sinceFlush = 0;
+  };
+
+  for (; processed < total; processed++) {
+    if (await isCancelled(setup.id)) {
+      await flushAbs();
+      await db.execute(`UPDATE store_setup_tasks SET status = 'cancelled', finished_at = NOW() WHERE id = ?`, [task.id]);
+      return 'cancelled';
+    }
+
+    const messageId = ids[processed];
+    try {
+      const msg = await gmail.getMessageFull(gmailToken, messageId);
+      const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
+      const type = classifySubject(subject);
+      if (type !== task.doc_type) {
+        skipped++;
+      } else {
+        const attachments = collectPdfAttachments(msg.payload);
+        if (attachments.length === 0) {
+          skipped++;
+        } else {
+          for (const att of attachments) {
+            try {
+              const file = await gmail.getAttachment(gmailToken, messageId, att.attachmentId);
+              if (!file.data || file.data.length === 0) { skipped++; continue; }
+              await uploadPdf({
+                buffer: file.data,
+                filename: att.filename || `${messageId}.pdf`,
+                docType: task.doc_type,
+                storeId,
+                token: uploadJwt,
+              });
+              uploaded++;
+            } catch (err) {
+              failed++;
+              lastError = `${att.filename}: ${err.message}`.slice(0, 500);
+              console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      failed++;
+      lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
+      console.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
+      if (err?.code === 401 || err?.response?.status === 401) {
+        // token dead — abort setup, mark failed
+        await flushAbs();
+        await db.execute(
+          `UPDATE store_setup_tasks SET status = 'failed', finished_at = NOW(), last_error = ? WHERE id = ?`,
+          [`auth: ${err.message}`, task.id]
+        );
+        await db.execute(`UPDATE store_setups SET status = 'failed', last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`, [setup.id]);
+        return 'failed';
+      }
+    }
+
+    // gentle pacing — Gmail quota safety + Render CPU friendliness
+    await sleep(120);
+    if (++sinceFlush >= 10) await flushAbs();
+  }
+
+  await flushAbs();
+  await db.execute(
+    `UPDATE store_setup_tasks SET status = 'completed', finished_at = NOW() WHERE id = ?`,
+    [task.id]
+  );
+  return 'completed';
+};
+
+const runProcessing = async (setupId) => {
+  const setup = await getSetup(setupId);
+  if (!setup) return;
+  await db.execute(`UPDATE store_setups SET status = 'running', last_error = NULL WHERE id = ?`, [setupId]);
+
+  // reset non-completed tasks so cancelled/failed ones resume from checkpoint
+  await db.execute(
+    `UPDATE store_setup_tasks SET status = 'pending'
+     WHERE setup_id = ? AND status IN ('cancelled','failed','pending','counted')`,
+    [setupId]
+  );
+
+  const tasks = await getTasks(setupId);
+  for (const task of tasks) {
+    if (await isCancelled(setupId)) { await markCancelled(setupId); return; }
+    if (task.status === 'completed' || task.status === 'skipped') continue;
+    const [fresh] = await db.execute('SELECT * FROM store_setup_tasks WHERE id = ?', [task.id]);
+    const t = fresh[0];
+    if ((t.total_count || 0) === 0) {
+      await db.execute(`UPDATE store_setup_tasks SET status = 'skipped', finished_at = NOW() WHERE id = ?`, [t.id]);
+      continue;
+    }
+    await processTask(setup, t);
+    await refreshSetupStatus(setupId).catch(() => {});
+  }
+
+  const s = await getSetup(setupId);
+  if (s && !s.cancel_requested) {
+    const [rows] = await db.execute(
+      `SELECT COUNT(*) total, SUM(status='completed' OR status='skipped') done FROM store_setup_tasks WHERE setup_id = ?`,
+      [setupId]
+    );
+    if (rows[0].done === rows[0].total) {
+      await db.execute(`UPDATE store_setups SET status = 'completed' WHERE id = ?`, [setupId]);
+    }
+  }
+};
+
+// ---------- entry points ----------
+
+const startCounting = (setupId) => {
+  if (runningSetups.has(`count:${setupId}`)) return;
+  runningSetups.add(`count:${setupId}`);
+  runCounting(setupId)
+    .catch(async (err) => {
+      console.error(`[setup ${setupId}] counting failed:`, err.message);
+      await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`, [err.message, setupId]).catch(() => {});
+    })
+    .finally(() => runningSetups.delete(`count:${setupId}`));
+};
+
+const startProcessing = (setupId) => {
+  if (runningSetups.has(`run:${setupId}`)) return;
+  runningSetups.add(`run:${setupId}`);
+  runProcessing(setupId)
+    .catch(async (err) => {
+      console.error(`[setup ${setupId}] processing failed:`, err.message);
+      await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`, [err.message, setupId]).catch(() => {});
+    })
+    .finally(() => runningSetups.delete(`run:${setupId}`));
+};
+
+// On boot: resume anything that was mid-flight when the process died.
+const resumeActiveSetups = async () => {
+  try {
+    const [rows] = await db.execute(
+      `SELECT id, status FROM store_setups WHERE status IN ('counting','running')`
+    );
+    for (const r of rows) {
+      console.log(`[setup] resuming setup ${r.id} (was ${r.status})`);
+      if (r.status === 'counting') startCounting(r.id);
+      else startProcessing(r.id);
+    }
+  } catch (err) {
+    console.error('[setup] resume check failed:', err.message);
+  }
+};
+
+module.exports = { startCounting, startProcessing, resumeActiveSetups, classifySubject, DOC_TYPES };

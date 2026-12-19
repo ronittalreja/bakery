@@ -2,16 +2,14 @@
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ReturnsInsiderAnalysis } from "@/components/returns-insider-analysis"
-import { Plus, Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search, KeyRound } from "lucide-react"
+import { Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search, KeyRound } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
-import { usePersistedState } from "@/hooks/use-persisted-state"
 
 interface Store {
   id: number
@@ -26,13 +24,6 @@ interface Store {
   created_at?: string
 }
 
-interface StoreUser {
-  id: number
-  username: string
-  store_id: number
-  role: string
-}
-
 interface ManageStoresPageProps {
   onBack: () => void
   editingStore?: Store | null
@@ -44,14 +35,9 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
-  const [showCreateForm, setShowCreateForm] = usePersistedState('manage_stores_show_create', false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [storeToDelete, setStoreToDelete] = useState<number | null>(null)
   const [insiderStore, setInsiderStore] = useState<Store | null>(null)
-
-  // Create form state
-  const [newUsername, setNewUsername] = useState("")
-  const [newPassword, setNewPassword] = useState("")
 
   const fetchStores = async () => {
     try {
@@ -74,44 +60,6 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
   useEffect(() => {
     fetchStores()
   }, [])
-
-  const handleCreateStore = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError("")
-
-    if (!newUsername || !newPassword) {
-      setError("Username and password are required")
-      return
-    }
-
-    try {
-      const token = localStorage.getItem("token")
-      const data = await apiClient<{ success: boolean; store: Store; user: StoreUser }>(
-        "/api/stores",
-        {
-          method: "POST",
-          headers: { 
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            store_code: newUsername,
-            username: newUsername,
-            password: newPassword
-          })
-        }
-      )
-
-      if (data.success) {
-        setShowCreateForm(false)
-        setNewUsername("")
-        setNewPassword("")
-        fetchStores()
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to create store")
-    }
-  }
 
   const handleDeleteStore = async (storeId: number) => {
     setStoreToDelete(storeId)
@@ -169,7 +117,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
           <div className="flex items-center gap-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Manage Stores</h1>
-              <p className="text-sm text-slate-600">Create and manage bakery stores</p>
+              <p className="text-sm text-slate-600">Manage bakery stores — new stores are created from Store Setup</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -182,13 +130,6 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
                 className="pl-9 w-64"
               />
             </div>
-            <Button 
-              onClick={() => setShowCreateForm(true)}
-              className="flex items-center gap-2 bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary"
-            >
-              <Plus className="h-4 w-4" />
-              Create Store
-            </Button>
           </div>
         </div>
 
@@ -196,57 +137,6 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
           <Alert variant="destructive" className="mb-6">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
-        )}
-
-        {/* Create Store Form */}
-        {showCreateForm && (
-          <Card className="mb-6 border-primary">
-            <CardHeader>
-              <CardTitle>Create New Store</CardTitle>
-              <CardDescription>Enter store details to create a new store</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleCreateStore} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="newUsername">Store ID</Label>
-                  <Input
-                    id="newUsername"
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder="e.g., R3310"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="newPassword">Password</Label>
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter password"
-                    required
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button type="submit" className="flex-1">
-                    Create Store
-                  </Button>
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={() => {
-                      setShowCreateForm(false)
-                      setNewUsername("")
-                      setNewPassword("")
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
         )}
 
         {/* Stores List */}
@@ -258,7 +148,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
                 <p className="text-slate-600">
                   {searchTerm.trim()
                     ? `No stores matching "${searchTerm.trim()}"`
-                    : 'No stores found. Create your first store to get started.'}
+                    : 'No stores found. Use Store Setup to create one.'}
                 </p>
               </CardContent>
             </Card>
@@ -424,9 +314,11 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Are you sure you want to delete this store?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This action cannot be undone. The store can only be deleted if it has no invoices, sales, returns, credit notes, or stock records. Otherwise, set its status to inactive instead.
+              <AlertDialogTitle className="text-red-600">Delete this store permanently?</AlertDialogTitle>
+              <AlertDialogDescription className="space-y-2">
+                <p><strong>Warning:</strong> this permanently removes the store and its login.</p>
+                <p>The store's staff will immediately lose access. This can only succeed if the store has <strong>no invoices, sales, returns, credit notes, or stock records</strong> — otherwise the delete will fail and you should set its status to inactive instead.</p>
+                <p className="text-red-600 font-medium">This action cannot be undone.</p>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

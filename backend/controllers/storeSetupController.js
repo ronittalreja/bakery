@@ -1,0 +1,292 @@
+// Store Setup controller — powers the developer "Store Setup" wizard.
+// Step 1 creates the store (+ store_manager login); step 2 saves Gmail creds
+// and kicks off OAuth; counts/start/cancel drive the background importer.
+
+const db = require('../config/database');
+const bcrypt = require('bcrypt');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const gmailOAuth = require('../utils/gmailOAuth');
+const worker = require('../jobs/storeSetupWorker');
+
+let tablesEnsured = false;
+const ensureSetupTables = async () => {
+  if (tablesEnsured) return;
+  const sql = fs.readFileSync(
+    path.join(__dirname, '..', 'database', 'migrations', '003_store_setup.sql'),
+    'utf8'
+  );
+  // Strip -- comments FIRST (they may contain semicolons), then split statements
+  const noComments = sql
+    .split('\n')
+    .map((l) => l.replace(/--.*$/, ''))
+    .join('\n');
+  for (const stmt of noComments.split(';').map((s) => s.trim()).filter(Boolean)) {
+    await db.execute(stmt);
+  }
+  tablesEnsured = true;
+};
+
+const newBirthdayToken = () => crypto.randomBytes(16).toString('hex');
+
+const publicSetup = (row) => {
+  if (!row) return row;
+  const { gmail_app_password, oauth_refresh_token, ...rest } = row;
+  return {
+    ...rest,
+    gmail_connected: !!oauth_refresh_token,
+    has_app_password: !!gmail_app_password,
+    years: typeof row.years === 'string' ? JSON.parse(row.years) : row.years,
+  };
+};
+
+// POST /api/store-setup — step 1: create store + setup record
+const createSetup = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const { store_code, store_name, location, password } = req.body || {};
+    if (!store_code || !password) {
+      return res.status(400).json({ success: false, error: 'Store ID and password are required' });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [existing] = await conn.execute('SELECT id FROM stores WHERE store_code = ?', [store_code]);
+      if (existing.length) {
+        await conn.rollback();
+        return res.status(400).json({ success: false, error: `Store code ${store_code} already exists` });
+      }
+      const [existingUser] = await conn.execute('SELECT id FROM users WHERE username = ?', [store_code]);
+      if (existingUser.length) {
+        await conn.rollback();
+        return res.status(400).json({ success: false, error: `Username ${store_code} already exists` });
+      }
+
+      const [storeResult] = await conn.execute(
+        `INSERT INTO stores (store_code, store_name, address, status, birthday_token)
+         VALUES (?, ?, ?, 'active', ?)`,
+        [store_code, store_name || store_code, location || null, newBirthdayToken()]
+      );
+      const storeId = storeResult.insertId;
+
+      const hashed = await bcrypt.hash(password, 10);
+      await conn.execute(
+        `INSERT INTO users (username, password, role, store_id) VALUES (?, ?, 'store_manager', ?)`,
+        [store_code, hashed, storeId]
+      );
+
+      const [setupResult] = await conn.execute(
+        `INSERT INTO store_setups (store_id, status) VALUES (?, 'draft')`,
+        [storeId]
+      );
+
+      await conn.commit();
+      res.json({ success: true, setup_id: setupResult.insertId, store_id: storeId });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  } catch (err) {
+    console.error('createSetup error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup — list setups with store info
+const listSetups = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute(
+      `SELECT s.*, st.store_code, st.store_name
+       FROM store_setups s JOIN stores st ON st.id = s.store_id
+       ORDER BY s.id DESC`
+    );
+    res.json({ success: true, setups: rows.map(publicSetup) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup/:id — setup + tasks
+const getSetup = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute(
+      `SELECT s.*, st.store_code, st.store_name
+       FROM store_setups s JOIN stores st ON st.id = s.store_id WHERE s.id = ?`,
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const [tasks] = await db.execute(
+      'SELECT id, doc_type, year, status, total_count, processed_count, uploaded_count, failed_count, skipped_count, last_error FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
+      [req.params.id]
+    );
+    res.json({ success: true, setup: publicSetup(rows[0]), tasks });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// PATCH /api/store-setup/:id/email-config — step 2
+const saveEmailConfig = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const { gmail_address, gmail_app_password, years } = req.body || {};
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const existing = rows[0];
+    if (['counting', 'running'].includes(existing.status)) {
+      return res.status(400).json({ success: false, error: `Cannot change email config while setup is ${existing.status}` });
+    }
+
+    const finalAddress = gmail_address || existing.gmail_address;
+    const finalYears = Array.isArray(years) && years.length
+      ? years.map(Number).filter((y) => y >= 2000 && y <= 2100)
+      : (typeof existing.years === 'string' ? JSON.parse(existing.years || '[]') : (existing.years || []));
+
+    if (!finalAddress || !finalYears.length) {
+      return res.status(400).json({ success: false, error: 'Gmail address and at least one year are required' });
+    }
+
+    await db.execute(
+      `UPDATE store_setups
+       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, status = 'pending_oauth', last_error = NULL
+       WHERE id = ?`,
+      [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), req.params.id]
+    );
+
+    let oauth_url = null;
+    try {
+      oauth_url = gmailOAuth.buildAuthUrl(Number(req.params.id));
+    } catch (e) {
+      return res.status(500).json({ success: false, error: `OAuth not configured: ${e.message}` });
+    }
+    res.json({ success: true, oauth_url });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup/oauth/callback — PUBLIC (Google redirect)
+const oauthCallback = async (req, res) => {
+  const frontend = process.env.FRONTEND_URL || 'https://mongenie.vercel.app';
+  try {
+    const { code, state, error } = req.query;
+    if (error) throw new Error(`Google auth error: ${error}`);
+    const setupId = gmailOAuth.verifyOAuthState(state);
+    const { refresh_token, email } = await gmailOAuth.exchangeCode(code);
+    await ensureSetupTables();
+    await db.execute(
+      `UPDATE store_setups SET oauth_refresh_token = ?, oauth_email = ?, status = 'ready', last_error = NULL WHERE id = ?`,
+      [refresh_token, email, setupId]
+    );
+    res.redirect(`${frontend}/gmail-connected?setup=${setupId}`);
+  } catch (err) {
+    console.error('OAuth callback error:', err.message);
+    res.redirect(`${process.env.FRONTEND_URL || 'https://mongenie.vercel.app'}/gmail-connected?error=1`);
+  }
+};
+
+// POST /api/store-setup/:id/counts — kick off the counting/classification pass
+const startCounts = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const s = rows[0];
+    if (s.status !== 'ready' && s.status !== 'counting') {
+      return res.status(400).json({ success: false, error: `Setup must be OAuth-authorized first (status: ${s.status})` });
+    }
+    worker.startCounting(Number(req.params.id));
+    res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/store-setup/:id/start — begin download+upload
+const startSetup = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const s = rows[0];
+    if (!['ready', 'completed', 'failed', 'cancelled'].includes(s.status)) {
+      return res.status(400).json({ success: false, error: `Cannot start from status: ${s.status}` });
+    }
+    const [taskRows] = await db.execute(
+      `SELECT COUNT(*) c FROM store_setup_tasks WHERE setup_id = ? AND status = 'counted' AND total_count > 0`,
+      [req.params.id]
+    );
+    if (!taskRows[0].c) {
+      return res.status(400).json({ success: false, error: 'No counted emails found — run counts first' });
+    }
+    await db.execute(`UPDATE store_setups SET cancel_requested = 0 WHERE id = ?`, [req.params.id]);
+    worker.startProcessing(Number(req.params.id));
+    res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/store-setup/:id/cancel — request cancellation (checked between messages)
+const cancelSetup = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    await db.execute(
+      `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
+      [req.params.id]
+    );
+    await db.execute(
+      `UPDATE store_setup_tasks SET status = 'cancelled', finished_at = NOW()
+       WHERE setup_id = ? AND status IN ('pending','counted','processing')`,
+      [req.params.id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup/monitor — for the GitHub Action monitor (token-gated, not JWT)
+const monitorStatus = async (req, res) => {
+  try {
+    const token = req.headers['x-monitor-token'];
+    if (!process.env.SETUP_MONITOR_TOKEN || token !== process.env.SETUP_MONITOR_TOKEN) {
+      return res.status(403).json({ success: false, error: 'Forbidden' });
+    }
+    await ensureSetupTables();
+    const [setups] = await db.execute(
+      `SELECT s.id, s.store_id, st.store_code, s.status, s.last_error, s.updated_at
+       FROM store_setups s JOIN stores st ON st.id = s.store_id
+       WHERE s.status IN ('counting','running','failed') ORDER BY s.updated_at DESC`
+    );
+    const [tasks] = await db.execute(
+      `SELECT t.setup_id, t.doc_type, t.year, t.status, t.total_count, t.processed_count,
+              t.uploaded_count, t.failed_count, t.skipped_count, t.last_error
+       FROM store_setup_tasks t JOIN store_setups s ON s.id = t.setup_id
+       WHERE s.status IN ('counting','running','failed')
+       ORDER BY t.setup_id, t.year, t.doc_type`
+    );
+    res.json({ success: true, setups, tasks });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+module.exports = {
+  createSetup,
+  listSetups,
+  getSetup,
+  saveEmailConfig,
+  oauthCallback,
+  startCounts,
+  startSetup,
+  cancelSetup,
+  monitorStatus,
+};
