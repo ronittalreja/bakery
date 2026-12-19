@@ -126,6 +126,15 @@ const runCounting = async (setupId) => {
     const query = `has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
     console.log(`[setup ${setupId}] counting year ${year}: ${query}`);
 
+    // Fast path: Gmail subject search per doc type (list calls only, ~1s each).
+    // Anything not matched goes through the metadata classifier so legacy
+    // subject formats ("INVOICE NO", "CREDIT NOTE", ...) are still caught.
+    const SUBJECT_SEARCH = {
+      invoice: 'subject:invoice-email',
+      crdr: 'subject:crdr',
+      ros: 'subject:rosreceipt',
+    };
+
     let ids;
     try {
       ids = await gmail.listMessageIds(token, query);
@@ -136,18 +145,32 @@ const runCounting = async (setupId) => {
     }
 
     const buckets = { invoice: [], crdr: [], ros: [] };
+    const claimed = new Set();
+    for (const type of DOC_TYPES) {
+      try {
+        const typeIds = await gmail.listMessageIds(token, `${query} ${SUBJECT_SEARCH[type]}`);
+        for (const id of typeIds) {
+          if (!claimed.has(id)) { claimed.add(id); buckets[type].push(id); }
+        }
+      } catch (err) {
+        console.warn(`[setup ${setupId}] subject search ${type}/${year} failed: ${err.message}`);
+      }
+      if (await isCancelled(setupId)) return;
+    }
+
+    // Metadata pass only on unmatched PDF mails (non-system PDFs + legacy subjects)
+    const leftovers = ids.filter((id) => !claimed.has(id));
     const CONCURRENCY = 8;
     let idx = 0;
     const workers = Array.from({ length: CONCURRENCY }, async () => {
-      while (idx < ids.length) {
+      while (idx < leftovers.length) {
         if (await isCancelled(setupId)) return;
-        const id = ids[idx++];
+        const id = leftovers[idx++];
         try {
           const meta = await gmail.getMessageSubject(token, id);
           const type = classifySubject(meta.subject);
           if (type) buckets[type].push(id);
         } catch (err) {
-          // metadata fetch failed — skip message, don't fail the whole year
           console.warn(`[setup ${setupId}] metadata fail ${id}: ${err.message}`);
         }
       }
