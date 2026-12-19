@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS store_setups (
   id INT AUTO_INCREMENT PRIMARY KEY,
   store_id INT NOT NULL,
   gmail_address VARCHAR(255) DEFAULT NULL,
+  sender_email VARCHAR(255) DEFAULT NULL,        -- optional from: filter (e.g. receipt5@mongini.in) to isolate this store's mails
   gmail_app_password VARCHAR(255) DEFAULT NULL,   -- for future IMAP cron; never returned by API
   oauth_email VARCHAR(255) DEFAULT NULL,
   oauth_refresh_token TEXT DEFAULT NULL,

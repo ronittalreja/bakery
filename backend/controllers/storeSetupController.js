@@ -25,6 +25,12 @@ const ensureSetupTables = async () => {
   for (const stmt of noComments.split(';').map((s) => s.trim()).filter(Boolean)) {
     await db.execute(stmt);
   }
+  // Column added after initial release — safe ALTER for existing installs
+  try {
+    await db.execute(`ALTER TABLE store_setups ADD COLUMN sender_email VARCHAR(255) DEFAULT NULL AFTER gmail_address`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
   tablesEnsured = true;
 };
 
@@ -136,7 +142,7 @@ const getSetup = async (req, res) => {
 const saveEmailConfig = async (req, res) => {
   try {
     await ensureSetupTables();
-    const { gmail_address, gmail_app_password, years } = req.body || {};
+    const { gmail_address, gmail_app_password, years, sender_email } = req.body || {};
     const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const existing = rows[0];
@@ -153,11 +159,13 @@ const saveEmailConfig = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Gmail address and at least one year are required' });
     }
 
+    const finalSender = sender_email !== undefined ? (sender_email || null) : existing.sender_email;
+
     await db.execute(
       `UPDATE store_setups
-       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, status = 'pending_oauth', last_error = NULL
+       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, sender_email = ?, status = 'pending_oauth', last_error = NULL
        WHERE id = ?`,
-      [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), req.params.id]
+      [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), finalSender, req.params.id]
     );
 
     let oauth_url = null;

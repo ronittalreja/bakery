@@ -120,10 +120,10 @@ const runCounting = async (setupId) => {
     if (await isCancelled(setupId)) return;
 
     const nextYear = year + 1;
-    // No `from:` filter — system mails arrive FROM receipt*@mongini.in addresses,
-    // not from the store's own Gmail. Pre-filter to PDF attachments only so the
-    // metadata pass skips personal/non-PDF mail entirely.
-    const query = `has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
+    // Optional sender filter isolates this store's mails when one Gmail
+    // receives feeds from multiple receipt*@mongini.in addresses.
+    const senderFilter = setup.sender_email ? `from:${setup.sender_email} ` : '';
+    const query = `${senderFilter}has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
     console.log(`[setup ${setupId}] counting year ${year}: ${query}`);
 
     // Fast path: Gmail subject search per doc type (list calls only, ~1s each).
@@ -226,8 +226,8 @@ const uploadTokenFor = async (setup) => {
 const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 0 }) => {
   const route = UPLOAD_ROUTES[docType];
   const form = new FormData();
+  form.append('store_id', String(storeId)); // before file so multer parses it first
   form.append(route.field, new Blob([buffer], { type: 'application/pdf' }), filename);
-  form.append('store_id', String(storeId));
   try {
     const res = await fetch(`${baseUrl()}${route.path}`, {
       method: 'POST',
@@ -285,9 +285,9 @@ const processTask = async (setup, task) => {
   let lastError = null;
   let sinceFlush = 0;
 
-  // Worker pool: 3 messages in flight. processed_index tracks the dispatch
+  // Worker pool: 4 messages in flight. processed_index tracks the dispatch
   // cursor — on resume, in-flight items are simply re-fetched (uploads dedupe).
-  const CONCURRENCY = 3;
+  const CONCURRENCY = 4;
   let cursor = task.processed_index || 0;
   let fatalError = null;
   let cancelled = false;
@@ -352,7 +352,7 @@ const processTask = async (setup, task) => {
       const i = cursor++;
       if (i >= total) return;
       await processOne(i);
-      await sleep(80);
+      await sleep(40);
       if (++sinceFlush >= 15) await flushAbs();
     }
   });
@@ -392,8 +392,8 @@ const runProcessing = async (setupId) => {
   );
 
   const tasks = await getTasks(setupId);
+  const runnable = [];
   for (const task of tasks) {
-    if (await isCancelled(setupId)) { await markCancelled(setupId); return; }
     if (task.status === 'completed' || task.status === 'skipped') continue;
     const [fresh] = await db.execute('SELECT * FROM store_setup_tasks WHERE id = ?', [task.id]);
     const t = fresh[0];
@@ -401,9 +401,20 @@ const runProcessing = async (setupId) => {
       await db.execute(`UPDATE store_setup_tasks SET status = 'skipped', finished_at = NOW() WHERE id = ?`, [t.id]);
       continue;
     }
-    await processTask(setup, t);
-    await refreshSetupStatus(setupId).catch(() => {});
+    runnable.push(t);
   }
+
+  // Run up to 2 tasks concurrently (e.g. invoice + crdr at once)
+  const TASK_CONCURRENCY = 2;
+  let tIdx = 0;
+  await Promise.all(Array.from({ length: TASK_CONCURRENCY }, async () => {
+    while (tIdx < runnable.length) {
+      if (await isCancelled(setupId)) { await markCancelled(setupId); return; }
+      const t = runnable[tIdx++];
+      await processTask(setup, t);
+      await refreshSetupStatus(setupId).catch(() => {});
+    }
+  }));
 
   const s = await getSetup(setupId);
   if (s && !s.cancel_requested) {

@@ -31,6 +31,7 @@ interface Setup {
   store_code?: string
   store_name?: string
   gmail_address?: string
+  sender_email?: string
   gmail_connected: boolean
   has_app_password: boolean
   years?: number[]
@@ -60,6 +61,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
 
   // step 2 fields
   const [gmailAddress, setGmailAddress] = useState("")
+  const [senderEmail, setSenderEmail] = useState("")
   const [appPassword, setAppPassword] = useState("")
   const [years, setYears] = useState<number[]>([2024, 2025, 2026])
   const [oauthUrl, setOauthUrl] = useState("")
@@ -128,7 +130,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       const data = await apiClient<{ success: boolean; oauth_url: string }>(`/api/store-setup/${setup.id}/email-config`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ gmail_address: gmailAddress.trim(), gmail_app_password: appPassword || undefined, years }),
+        body: JSON.stringify({ gmail_address: gmailAddress.trim(), sender_email: senderEmail.trim() || undefined, gmail_app_password: appPassword || undefined, years }),
       })
       setOauthUrl(data.oauth_url)
       setStep("oauth-wait")
@@ -239,6 +241,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     try {
       const d = await fetchDetail(s.id)
       setGmailAddress(d.setup.gmail_address || "")
+      setSenderEmail(d.setup.sender_email || "")
       setYears(d.setup.years?.length ? d.setup.years : [2024, 2025, 2026])
       switch (d.setup.status) {
         case "draft": setStep("email"); break
@@ -286,7 +289,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     stopPolling()
     setSetup(null); setTasks([]); setError("")
     setStoreId(""); setStoreName(""); setLocation(""); setPassword("")
-    setGmailAddress(""); setAppPassword(""); setOauthUrl("")
+    setGmailAddress(""); setSenderEmail(""); setAppPassword(""); setOauthUrl("")
     setStep("list")
     fetchSetups()
   }
@@ -411,6 +414,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               <div className="space-y-2">
                 <Label htmlFor="gmail">Gmail Address</Label>
                 <Input id="gmail" type="email" value={gmailAddress} onChange={(e) => setGmailAddress(e.target.value)} placeholder="store@gmail.com" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sender">Sender Address <span className="text-slate-400 font-normal">(optional — isolates this store if the Gmail receives multiple receipt feeds)</span></Label>
+                <Input id="sender" type="email" value={senderEmail} onChange={(e) => setSenderEmail(e.target.value)} placeholder="e.g., receipt5@mongini.in" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="appPw">Gmail App Password</Label>

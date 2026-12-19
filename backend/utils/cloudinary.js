@@ -1,7 +1,5 @@
 // File: backend/utils/cloudinary.js
 const cloudinary = require('cloudinary').v2;
-const cloudinaryRoot = require('cloudinary');
-const createCloudinaryStorage = require('multer-storage-cloudinary');
 const multer = require('multer');
 
 // Configure Cloudinary
@@ -11,23 +9,47 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-// Create storage configurations for different file types
-const createStorage = (folder) => {
-  return createCloudinaryStorage({
-    cloudinary: cloudinaryRoot,
-    params: (req, file, cb) => cb(null, {
-      folder: `monginis/${folder}`,
+// Custom storage engine — per-store folders: monginis/stores/<storeId>/<type>/
+// (multer-storage-cloudinary v2 doesn't return `path`/`public_id` in the shape
+// our controllers expect, so we call upload_stream directly.)
+const makeStorage = (type) => ({
+  _handleFile(req, file, cb) {
+    const storeId = req.body?.store_id || req.user?.store_id || req.store_id || 'unknown';
+    const params = {
+      folder: `monginis/stores/${storeId}/${type}`,
+      resource_type: 'raw',
       allowed_formats: ['pdf', 'txt'],
-      resource_type: 'raw', // For PDF files
-      public_id: `${folder}-${Date.now()}-${Math.round(Math.random() * 1E9)}`
-    })
-  });
-};
+      use_filename: false,
+      unique_filename: false,
+      public_id: `${type}-${Date.now()}-${Math.round(Math.random() * 1E9)}`
+    };
+    const stream = cloudinary.uploader.upload_stream(params, (err, result) => {
+      if (err) return cb(err);
+      cb(null, {
+        fieldname: file.fieldname,
+        originalname: file.originalname,
+        mimetype: file.mimetype,
+        path: result.secure_url,
+        url: result.secure_url,
+        secure_url: result.secure_url,
+        public_id: result.public_id,
+        version: result.version,
+        format: result.format,
+        resource_type: result.resource_type,
+        bytes: result.bytes,
+      });
+    });
+    file.stream.pipe(stream);
+  },
+  _removeFile(req, file, cb) {
+    cloudinary.uploader.destroy(file.public_id, { resource_type: 'raw' }, cb);
+  },
+});
 
 // Storage configurations
-const creditNoteStorage = createStorage('credit-notes');
-const invoiceStorage = createStorage('invoices');
-const rosReceiptStorage = createStorage('ros-receipts');
+const creditNoteStorage = makeStorage('credit-notes');
+const invoiceStorage = makeStorage('invoices');
+const rosReceiptStorage = makeStorage('ros-receipts');
 
 // Multer configurations
 const creditNoteUpload = multer({
