@@ -42,6 +42,8 @@ import { MasterProductsPage } from "@/components/master-products-page"
 import { useToast } from "@/hooks/use-toast"
 import { apiClient } from "@/lib/apiClient"
 import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
+import { PullToRefresh } from "@/components/pull-to-refresh"
+import { RefreshProvider, useRefresh } from "@/hooks/use-refresh"
 
 type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "overall-analytics" | "master-products" | "store-view"
 
@@ -54,7 +56,21 @@ interface Store {
 }
 
 export function StaffDashboard() {
+  return (
+    <RefreshProvider>
+      <StaffDashboardInner />
+    </RefreshProvider>
+  )
+}
+
+function PTRBridge({ children }: { children: React.ReactNode }) {
+  const { triggerRefresh } = useRefresh();
+  return <PullToRefresh onRefresh={triggerRefresh}>{children}</PullToRefresh>;
+}
+
+function StaffDashboardInner() {
   const { user, logout } = useAuth()
+  const { refreshKey } = useRefresh()
   const { selectedDate, isToday, endDay, isDayEnded, staffCanEndDay } = useDateContext()
   const { toast } = useToast()
   const [currentPage, setCurrentPage] = usePersistedState<StaffPage>('staff_current_page', "dashboard")
@@ -83,7 +99,7 @@ export function StaffDashboard() {
 
   useEffect(() => {
     fetchStores()
-  }, [])
+  }, [refreshKey])
 
   const fetchStores = async () => {
     try {
@@ -131,7 +147,7 @@ export function StaffDashboard() {
           <p className="text-muted-foreground">Store Code: {selectedStore.store_code}</p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-4xl mx-auto p-6">
+        <div className="grid grid-cols-2 gap-4 sm:gap-6 max-w-4xl mx-auto p-4 sm:p-6">
           {storeFunctionItems.map((item) => {
             const Icon = item.icon
             return (
@@ -308,7 +324,7 @@ export function StaffDashboard() {
             <div className="space-y-8">
               {/* 5 Main Cards */}
               <div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-6xl mx-auto p-6">
+                <div className="grid grid-cols-2 gap-4 sm:gap-6 max-w-6xl mx-auto p-4 sm:p-6">
                   {mainDashboardItems.map((item) => {
                     const Icon = item.icon
                     return (
@@ -381,7 +397,9 @@ export function StaffDashboard() {
       </header>
 
       <div key={currentPage} className="page-enter flex-1">
-        {renderPage()}
+        <PTRBridge>
+          {renderPage()}
+        </PTRBridge>
       </div>
       <footer className="shrink-0 py-2 text-center text-[10px] text-slate-400">
         © 2027 MonGenie. All rights reserved.
