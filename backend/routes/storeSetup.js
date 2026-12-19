@@ -28,6 +28,15 @@ router.get('/oauth/callback', ctrl.oauthCallback);
 // Token-gated monitor endpoint for GitHub Actions (no JWT)
 router.get('/monitor', ctrl.monitorStatus);
 
+// Sync trigger: monitor token OR super_admin JWT
+router.post('/sync-now', async (req, res, next) => {
+  const token = req.headers['x-monitor-token'];
+  if (process.env.SETUP_MONITOR_TOKEN && token === process.env.SETUP_MONITOR_TOKEN) {
+    return ctrl.syncNow(req, res);
+  }
+  next();
+}, superAdminOnly, ctrl.syncNow);
+
 router.use(superAdminOnly);
 
 router.post('/', ctrl.createSetup);

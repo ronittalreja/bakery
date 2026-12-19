@@ -1,0 +1,27 @@
+name: Store Email Sync
+
+# Triggers the backend's per-store Gmail sync (all stores with OAuth tokens).
+# The sync itself runs inside Render using stored refresh tokens — no Gmail
+# approval needed here. Render sleeps when idle, so GitHub cron is the trigger.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger store email sync
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL || 'https://bakery-backend-e92k.onrender.com' }}
+          SETUP_MONITOR_TOKEN: ${{ secrets.SETUP_MONITOR_TOKEN }}
+        run: |
+          if [ -z "$SETUP_MONITOR_TOKEN" ]; then
+            echo "SETUP_MONITOR_TOKEN secret not set — skipping"
+            exit 0
+          fi
+          curl -sf -X POST -H "x-monitor-token: $SETUP_MONITOR_TOKEN" \
+            "$BACKEND_URL/api/store-setup/sync-now"
+          echo "Sync triggered"

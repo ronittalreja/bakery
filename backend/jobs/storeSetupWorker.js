@@ -468,4 +468,15 @@ const resumeActiveSetups = async () => {
   }
 };
 
-module.exports = { startCounting, startProcessing, resumeActiveSetups, classifySubject, DOC_TYPES };
+module.exports = {
+  startCounting,
+  startProcessing,
+  resumeActiveSetups,
+  classifySubject,
+  DOC_TYPES,
+  // shared with the ongoing email sync job
+  collectPdfAttachments,
+  uploadPdf,
+  uploadTokenFor,
+  SUBJECT_MATCH,
+};

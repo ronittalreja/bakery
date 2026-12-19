@@ -319,6 +319,22 @@ const deleteSetup = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/sync-now — kick the ongoing email sync for all stores.
+// Auth: super_admin JWT (via router) or x-monitor-token (GitHub Action).
+// Runs async — progress is visible in store_email_sync / /monitor.
+const syncNow = async (req, res) => {
+  try {
+    const sync = require('../jobs/storeEmailSync');
+    // fire and forget — a full sweep can take minutes across many stores
+    sync.syncAllStores()
+      .then((results) => console.log('[sync] sweep complete:', JSON.stringify(results)))
+      .catch((e) => console.error('[sync] sweep failed:', e.message));
+    res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // GET /api/store-setup/monitor — for the GitHub Action monitor (token-gated, not JWT)
 const monitorStatus = async (req, res) => {
   try {
@@ -355,5 +371,6 @@ module.exports = {
   startSetup,
   cancelSetup,
   deleteSetup,
+  syncNow,
   monitorStatus,
 };

@@ -1,0 +1,207 @@
+// Ongoing per-store email sync — the scalable replacement for the single-store
+// email cron. For every store_setup with a stored Gmail OAuth refresh token,
+// polls Gmail incrementally (historyId-first, date-scan fallback) and uploads
+// new invoice/CRDR/ROS PDFs to that store's APIs.
+//
+// Triggered by POST /api/store-setup/sync-now (GitHub Action every 30 min,
+// or manually). State per store lives in store_email_sync so each store
+// progresses independently — one bad mailbox never blocks others.
+
+const db = require('../config/database');
+const gmail = require('../utils/gmailClient');
+const worker = require('./storeSetupWorker');
+
+const RECEIPT_SENDERS = [
+  'receipt@mongini.in',
+  'receipt1@mongini.in',
+  'receipt2@mongini.in',
+  'receipt3@mongini.in',
+  'receipt4@mongini.in',
+  'receipt5@mongini.in',
+];
+
+const MAX_MESSAGES_PER_RUN = 400;   // bound runtime per store per tick
+const SEEN_IDS_CAP = 1500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let tableEnsured = false;
+const ensureSyncTable = async () => {
+  if (tableEnsured) return;
+  await db.execute(`CREATE TABLE IF NOT EXISTS store_email_sync (
+    store_id INT PRIMARY KEY,
+    history_id VARCHAR(50) DEFAULT NULL,
+    last_sync_at TIMESTAMP NULL DEFAULT NULL,
+    seen_ids JSON DEFAULT NULL,
+    status VARCHAR(20) DEFAULT 'idle',
+    emails_processed INT DEFAULT 0,
+    files_uploaded INT DEFAULT 0,
+    last_error TEXT DEFAULT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  tableEnsured = true;
+};
+
+const senderQuery = (setup) => {
+  if (setup.sender_email) return `from:${setup.sender_email}`;
+  return `{${RECEIPT_SENDERS.map((s) => `from:${s}`).join(' ')}}`;
+};
+
+const getState = async (storeId) => {
+  const [rows] = await db.execute('SELECT * FROM store_email_sync WHERE store_id = ?', [storeId]);
+  return rows[0] || null;
+};
+
+const saveState = async (storeId, fields) => {
+  const keys = Object.keys(fields);
+  const sets = keys.map((k) => `${k} = ?`).join(', ');
+  await db.execute(
+    `INSERT INTO store_email_sync (store_id, ${keys.join(', ')})
+     VALUES (?, ${keys.map(() => '?').join(', ')})
+     ON DUPLICATE KEY UPDATE ${sets}`,
+    [storeId, ...keys.map((k) => fields[k]), ...keys.map((k) => fields[k])]
+  );
+};
+
+// Returns array of {id, historyId?} new message candidates for this store.
+const fetchNewMessageIds = async (setup, state) => {
+  const token = setup.oauth_refresh_token;
+  const sender = senderQuery(setup);
+
+  // Primary: incremental via Gmail history API
+  if (state?.history_id) {
+    try {
+      const { google } = require('googleapis');
+      const { clientForRefreshToken } = require('../utils/gmailOAuth');
+      const gmailApi = google.gmail({ version: 'v1', auth: clientForRefreshToken(token) });
+      const res = await gmailApi.users.history.list({
+        userId: 'me',
+        startHistoryId: state.history_id,
+        historyTypes: ['messageAdded'],
+        maxResults: 500,
+      });
+      const ids = [];
+      for (const h of res.data.history || []) {
+        for (const m of h.messagesAdded || []) ids.push(m.message.id);
+      }
+      return { ids, viaHistory: true };
+    } catch (err) {
+      // historyId expired (>~1 week idle) or other failure — fall through to scan
+      console.warn(`[sync] store ${setup.store_id} history.list failed (${err.message}), falling back to date scan`);
+    }
+  }
+
+  // Fallback / first run: date-window scan of PDF mails from the store's senders
+  const since = state?.last_sync_at
+    ? new Date(state.last_sync_at)
+    : new Date(Date.now() - 7 * 24 * 3600 * 1000); // first run: last 7 days only
+  const y = since.getUTCFullYear();
+  const m = String(since.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(since.getUTCDate()).padStart(2, '0');
+  const q = `${sender} has:attachment filename:pdf after:${y}/${m}/${d}`;
+  const ids = await gmail.listMessageIds(token, q);
+  return { ids, viaHistory: false };
+};
+
+const processMessage = async (setup, messageId, uploadJwt) => {
+  const msg = await gmail.getMessageFull(setup.oauth_refresh_token, messageId);
+  const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
+  const docType = worker.classifySubject(subject);
+  if (!docType) return { uploaded: 0, skipped: 1 };
+
+  const atts = worker.collectPdfAttachments(msg.payload);
+  if (!atts.length) return { uploaded: 0, skipped: 1 };
+
+  let uploaded = 0, skipped = 0, failed = 0;
+  for (const att of atts) {
+    try {
+      const file = await gmail.getAttachment(setup.oauth_refresh_token, messageId, att.attachmentId);
+      if (!file.data?.length) { skipped++; continue; }
+      await worker.uploadPdf({
+        buffer: file.data,
+        filename: att.filename || `${messageId}.pdf`,
+        docType,
+        storeId: setup.store_id,
+        token: uploadJwt,
+      });
+      uploaded++;
+    } catch (err) {
+      failed++;
+      console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+    }
+  }
+  return { uploaded, skipped, failed, historyId: msg.historyId };
+};
+
+const syncStore = async (setup) => {
+  await ensureSyncTable();
+  const storeId = setup.store_id;
+  const state = await getState(storeId);
+  const seen = new Set(Array.isArray(state?.seen_ids) ? state.seen_ids : (typeof state?.seen_ids === 'string' ? JSON.parse(state.seen_ids || '[]') : []));
+
+  await saveState(storeId, { status: 'syncing', last_error: null });
+
+  const { ids } = await fetchNewMessageIds(setup, state);
+  const fresh = ids.filter((id) => !seen.has(id)).slice(0, MAX_MESSAGES_PER_RUN);
+
+  let uploaded = 0, skipped = 0, failed = 0, processed = 0;
+  let latestHistoryId = state?.history_id || null;
+  const uploadJwt = await worker.uploadTokenFor(setup);
+
+  for (const id of fresh) {
+    try {
+      const r = await processMessage(setup, id, uploadJwt);
+      uploaded += r.uploaded; skipped += r.skipped; failed += r.failed; processed++;
+      if (r.historyId) latestHistoryId = r.historyId;
+      seen.add(id);
+    } catch (err) {
+      failed++;
+      console.warn(`[sync] store ${storeId} msg ${id} failed: ${err.message}`);
+      if (err?.code === 401 || err?.response?.status === 401) {
+        await saveState(storeId, { status: 'auth_error', last_error: 'Gmail authorization expired — reconnect via Store Setup' });
+        return { storeId, error: 'auth' };
+      }
+    }
+    await sleep(100);
+  }
+
+  // Trim seen_ids to cap (keep most recent)
+  const seenArr = [...seen].slice(-SEEN_IDS_CAP);
+  await saveState(storeId, {
+    status: 'idle',
+    history_id: latestHistoryId,
+    last_sync_at: new Date(),
+    seen_ids: JSON.stringify(seenArr),
+    emails_processed: (state?.emails_processed || 0) + processed,
+    files_uploaded: (state?.files_uploaded || 0) + uploaded,
+    last_error: failed ? `${failed} failures this run` : null,
+  });
+
+  return { storeId, processed, uploaded, skipped, failed };
+};
+
+// Sync every store that has a Gmail OAuth token. Sequential — gentle on quota.
+const syncAllStores = async () => {
+  await ensureSyncTable();
+  const [setups] = await db.execute(
+    `SELECT s.* FROM store_setups s
+     WHERE s.oauth_refresh_token IS NOT NULL
+       AND s.status NOT IN ('draft','pending_oauth')
+     ORDER BY s.id`
+  );
+  const results = [];
+  for (const setup of setups) {
+    try {
+      const r = await syncStore(setup);
+      results.push(r);
+      console.log(`[sync] store ${setup.store_id} (${setup.gmail_address}):`, JSON.stringify(r));
+    } catch (err) {
+      console.error(`[sync] store ${setup.store_id} failed:`, err.message);
+      await saveState(setup.store_id, { status: 'error', last_error: err.message }).catch(() => {});
+      results.push({ storeId: setup.store_id, error: err.message });
+    }
+    await sleep(2000); // space out stores — shared Gmail quota is per-account anyway
+  }
+  return results;
+};
+
+module.exports = { syncAllStores, syncStore, ensureSyncTable };
