@@ -1,6 +1,5 @@
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
-const { demoData } = require('../middleware/demoMode');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
 
@@ -19,32 +18,7 @@ const getStock = async (req, res) => {
     const targetDate = date ? istDateString(date) : istToday();
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoStock = demoData.stockBatches.map(batch => {
-        const product = demoData.products.find(p => p.id === batch.product_id);
-        return {
-          id: batch.product_id,
-          product_id: batch.product_id,
-          quantity: batch.quantity,
-          expiry_date: batch.expiry_date,
-          invoice_date: batch.invoice_date,
-          invoice_reference: batch.invoice_reference,
-          item_code: product?.item_code || 'DEMO',
-          name: product?.name || 'Demo Product',
-          hsn_code: product?.hsn_code || '19059010',
-          invoice_price: product?.invoice_price || 0,
-          sale_price: product?.sale_price || 0,
-          grm_value: product?.grm_value || 0,
-          image_url: product?.image_url || '/placeholder.svg',
-          batchId: String(batch.id)
-        };
-      }).filter(item => item.quantity > 0);
-
-      return res.json({
-        success: true,
-        data: demoStock
-      });
-    }
+    
 
     const query = `
       SELECT 

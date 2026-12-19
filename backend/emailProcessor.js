@@ -5,6 +5,8 @@ const path = require('path');
 const axios = require('axios');
 const FormData = require('form-data');
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('./utils/jwtSecret');
+const { getDefaultStoreId } = require('./utils/defaultStore');
 require('dotenv').config();
 
 class EmailProcessor {
@@ -58,15 +60,14 @@ class EmailProcessor {
     this.saveProcessedEmails();
   }
 
-  generateAuthToken() {
+  async generateAuthToken() {
     const payload = {
       id: 1,
       username: 'admin',
       role: 'admin',
-      store_id: process.env.DEFAULT_STORE_ID ? parseInt(process.env.DEFAULT_STORE_ID) : 1
+      store_id: await getDefaultStoreId()
     };
-    const token = jwt.sign(payload, process.env.JWT_SECRET || 'your_jwt_secret', { expiresIn: '1h' });
-    return token;
+    return jwt.sign(payload, getJwtSecret(), { expiresIn: '1h' });
   }
 
   detectEmailType(subject) {
@@ -140,8 +141,8 @@ class EmailProcessor {
           throw new Error(`Unknown email type: ${emailData.type}`);
       }
 
-      const token = this.generateAuthToken();
-      console.log(`🔑 Generated auth token with store_id: ${process.env.DEFAULT_STORE_ID || 1}`);
+      const token = await this.generateAuthToken();
+      console.log(`🔑 Generated auth token for default store`);
 
       const response = await axios.post(`${this.backendUrl}${endpoint}`, formData, {
         headers: {

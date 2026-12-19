@@ -460,7 +460,10 @@ async function createEvent(req, res) {
       return res.status(400).json({ success: false, error: 'Invalid event_date' });
     }
 
-    const storeId = req.user?.store_id || 1;
+    const storeId = req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
     const isFixed = event_type === 'fixed';
 
     // For fixed events, create entries for multiple years

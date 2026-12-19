@@ -8,7 +8,6 @@ const StockBatch = require('../models/StockBatch');
 const fs = require('fs').promises;
 const path = require('path');
 const db = require('../config/database');
-const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
 
@@ -414,7 +413,10 @@ const uploadInvoice = async (req, res) => {
 
 
     // Admins may upload on behalf of another store via form field store_id
-    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
 
     // Save the PDF once - all invoices inside it share this file reference
     const fileName = `${parsedData.invoiceNo}_${Date.now()}.pdf`;
@@ -731,17 +733,7 @@ const getInvoicesByMonth = async (req, res) => {
       }
       
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoInvoices = getDemoData('invoices');
-        const filteredInvoices = demoInvoices.filter(invoice => {
-          return (istDateString(invoice.invoice_date) || '').slice(0, 4) === yearToUse;
-        });
-        
-        return res.json({ 
-          success: true, 
-          invoices: filteredInvoices 
-        });
-      }
+      
       
       const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
       if (!storeId) {
@@ -765,18 +757,7 @@ const getInvoicesByMonth = async (req, res) => {
     }
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoInvoices = getDemoData('invoices');
-      const filteredInvoices = demoInvoices.filter(invoice => {
-        const invDateStr = istDateString(invoice.invoice_date) || '';
-        return invDateStr.slice(5, 7) === String(parseInt(month)).padStart(2, '0') && invDateStr.slice(0, 4) === year;
-      });
-      
-      return res.json({ 
-        success: true, 
-        invoices: filteredInvoices 
-      });
-    }
+    
     
     if (!month || !year) {
       return res.status(400).json({
@@ -816,22 +797,7 @@ const getInvoiceById = async (req, res) => {
     const { id } = req.params;
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoInvoices = getDemoData('invoices');
-      const invoice = demoInvoices.find(inv => inv.id === parseInt(id));
-      
-      if (!invoice) {
-        return res.status(404).json({ 
-          success: false, 
-          error: 'Invoice not found' 
-        });
-      }
-
-      return res.json({ 
-        success: true, 
-        invoice 
-      });
-    }
+    
     
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     const storeFilter = storeId ? ' AND store_id = ?' : '';
@@ -874,33 +840,7 @@ const getInvoiceItems = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoInvoices = getDemoData('invoices');
-      const invoice = demoInvoices.find(inv => inv.id === parseInt(id));
-      
-      if (!invoice) {
-        return res.status(404).json({ 
-          success: false, 
-          error: 'Invoice not found' 
-        });
-      }
-      
-      const items = invoice.items.map(item => ({
-        id: item.slNo,
-        product_name: item.itemName,
-        quantity: item.qty,
-        unit_price: item.rate,
-        total_price: item.total,
-        item_code: item.itemCode,
-        hsn_code: item.hsnCode,
-        uom: item.uom
-      }));
-      
-      return res.json({ 
-        success: true, 
-        items 
-      });
-    }
+    
     
     // Get invoice items from the invoice_items table
     const [items] = await db.execute(`
@@ -1161,7 +1101,10 @@ const uploadMultipleInvoices = async (req, res) => {
     const failedUploads = [];
 
     // Admins may upload on behalf of another store via form field store_id
-    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.store_id || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
 
     for (const invoiceData of parsedData.invoices) {
       try {

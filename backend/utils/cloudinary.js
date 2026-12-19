@@ -1,6 +1,7 @@
 // File: backend/utils/cloudinary.js
 const cloudinary = require('cloudinary').v2;
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
+const cloudinaryRoot = require('cloudinary');
+const createCloudinaryStorage = require('multer-storage-cloudinary');
 const multer = require('multer');
 
 // Configure Cloudinary
@@ -12,17 +13,14 @@ cloudinary.config({
 
 // Create storage configurations for different file types
 const createStorage = (folder) => {
-  return new CloudinaryStorage({
-    cloudinary: cloudinary,
-    params: {
+  return createCloudinaryStorage({
+    cloudinary: cloudinaryRoot,
+    params: (req, file, cb) => cb(null, {
       folder: `monginis/${folder}`,
       allowed_formats: ['pdf', 'txt'],
       resource_type: 'raw', // For PDF files
-      public_id: (req, file) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        return `${folder}-${uniqueSuffix}`;
-      }
-    }
+      public_id: `${folder}-${Date.now()}-${Math.round(Math.random() * 1E9)}`
+    })
   });
 };
 

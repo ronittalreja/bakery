@@ -21,7 +21,6 @@ import {
   Layers,
   Store,
   TrendingUp,
-  Play,
   UserCog,
 } from "lucide-react"
 import { UploadInvoicePage } from "@/components/upload-invoice-page"
@@ -44,7 +43,7 @@ import { useToast } from "@/hooks/use-toast"
 import { apiClient } from "@/lib/apiClient"
 import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
 
-type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "overall-analytics" | "master-products" | "store-view" | "demo"
+type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "overall-analytics" | "master-products" | "store-view"
 
 interface Store {
   id: number
@@ -54,29 +53,14 @@ interface Store {
   created_at: string
 }
 
-interface StaffDashboardProps {
-  onSwitchToUser?: () => void;
-}
-
-export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
-  const { user, logout, login } = useAuth()
+export function StaffDashboard() {
+  const { user, logout } = useAuth()
   const { selectedDate, isToday, endDay, isDayEnded, staffCanEndDay } = useDateContext()
   const { toast } = useToast()
   const [currentPage, setCurrentPage] = usePersistedState<StaffPage>('staff_current_page', "dashboard")
   const [hasInvoice, setHasInvoice] = useState(false)
   const [stores, setStores] = useState<Store[]>([])
   const [selectedStore, setSelectedStore] = useState<Store | null>(null)
-
-  const handleDemoLogin = async () => {
-    const success = await login("demo", "demo123")
-    if (!success) {
-      toast({
-        title: "Demo Login Failed",
-        description: "Please try again.",
-        variant: "destructive"
-      })
-    }
-  }
 
   useEffect(() => {
     const checkInvoice = async () => {
@@ -195,15 +179,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
       page: "ml-groups" as StaffPage,
       color: "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-cyan-200",
       disabled: false,
-    },
-    {
-      title: "Demo Mode",
-      description: "Try demo mode with sample data",
-      icon: Play,
-      page: "demo" as StaffPage,
-      color: "bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-blue-200",
-      disabled: false,
-      isDemo: true,
     },
     {
       title: "Manage Stores",
@@ -325,9 +300,6 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
         return <OverallAnalyticsPage onBack={goBack} />
       case "master-products":
         return <MasterProductsPage onBack={goBack} />
-      case "demo":
-        handleDemoLogin()
-        return null
       case "store-view":
         return renderStoreView()
       default:
@@ -342,7 +314,7 @@ export function StaffDashboard({ onSwitchToUser }: StaffDashboardProps) {
                     return (
                       <div
                         key={item.title}
-                        onClick={() => !item.disabled && (item.isDemo ? handleDemoLogin() : navigate(item.page))}
+                        onClick={() => !item.disabled && navigate(item.page)}
                         className={`group cursor-pointer ${item.disabled ? "opacity-50" : ""}`}
                       >
                         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg transition-all duration-200 p-6 h-full">

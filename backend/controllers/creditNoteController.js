@@ -3,7 +3,6 @@ const CreditNoteParser = require('../utils/creditNoteParser');
 const returnsController = require('./returnsController');
 const db = require('../config/database');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
-const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday } = require('../utils/businessDates');
 const { resolveStoreId, isAdminUser } = require('../utils/storeScope');
 
@@ -29,7 +28,10 @@ const uploadCreditNote = (req, res) => {
 const uploadCreditNoteHandler = async (req, res) => {
   try {
     // Admins may upload on behalf of another store via body.store_id; store users are locked to their own
-    const effectiveStoreId = resolveStoreId(req, req.body.store_id) || req.user?.store_id || 1;
+    const effectiveStoreId = resolveStoreId(req, req.body.store_id) || req.user?.store_id;
+    if (!effectiveStoreId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
     
     if (!req.file) {
       console.log('❌ No file uploaded');
@@ -193,19 +195,6 @@ const uploadCreditNoteHandler = async (req, res) => {
           results: existing
         });
         
-        // Let's also try a raw query to see if there are any matches
-        const [rawTest] = await db.execute(
-          `SELECT id, credit_note_number, date FROM credit_notes WHERE credit_note_number LIKE '%${creditNote.creditNoteNumber}%'`
-        );
-        console.log('Raw test query results:', rawTest);
-        
-        // Let's also try a simple count query
-        const [countTest] = await db.execute(
-          'SELECT COUNT(*) as count FROM credit_notes WHERE credit_note_number = ?',
-          [creditNote.creditNoteNumber]
-        );
-        console.log('Count test for credit note number:', countTest[0].count);
-
         if (existing.length > 0) {
           // Check if it's from the same Cloudinary file
           const existingCloudinaryUrl = existing[0].cloudinary_url;
@@ -807,7 +796,10 @@ const getMissingReturnDates = async (req, res) => {
 const storeCreditNote = async (req, res) => {
   try {
     const { creditNoteData, fileName, originalName } = req.body;
-    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
     
     if (!creditNoteData || !creditNoteData.creditNotes) {
       return res.status(400).json({ success: false, error: 'Credit note data is required' });
@@ -908,35 +900,7 @@ const getAllCreditNotes = async (req, res) => {
       }
       
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoCreditNotes = getDemoData('creditNotes');
-        const filteredCreditNotes = demoCreditNotes.filter(cn => {
-          return (istDateString(cn.date || cn.return_date) || '').slice(0, 4) === yearToUse;
-        });
-        
-        const transformedCreditNotes = filteredCreditNotes.map(cn => ({
-          id: cn.id,
-          creditNoteNumber: cn.credit_note_number,
-          date: cn.date,
-          returnDate: cn.return_date || cn.date,
-          receiverName: cn.receiver_name,
-          receiverGstin: cn.receiver_gstin,
-          reason: cn.reason,
-          totalItems: cn.total_items,
-          grossValue: Number(cn.gross_value) || 0,
-          netValue: Number(cn.net_value) || 0,
-          fileName: cn.file_name,
-          originalName: cn.original_name,
-          status: cn.status || 'processed',
-          items: cn.items,
-          createdAt: cn.created_at
-        }));
-        
-        return res.json({ 
-          success: true, 
-          creditNotes: transformedCreditNotes 
-        });
-      }
+      
       
       const query = `
         SELECT 
@@ -1012,33 +976,7 @@ const getAllCreditNotes = async (req, res) => {
     }
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoCreditNotes = getDemoData('creditNotes');
-      
-      // Transform demo credit notes to match database response format (camelCase)
-      const transformedCreditNotes = demoCreditNotes.map(cn => ({
-        id: cn.id,
-        creditNoteNumber: cn.credit_note_number,
-        date: cn.date,
-        returnDate: cn.return_date || cn.date,
-        receiverName: cn.receiver_name,
-        receiverGstin: cn.receiver_gstin,
-        reason: cn.reason,
-        totalItems: cn.total_items,
-        grossValue: Number(cn.gross_value) || 0,
-        netValue: Number(cn.net_value) || 0,
-        fileName: cn.file_name,
-        originalName: cn.original_name,
-        status: cn.status || 'processed',
-        items: cn.items,
-        createdAt: cn.created_at
-      }));
-      
-      return res.json({ 
-        success: true, 
-        creditNotes: transformedCreditNotes 
-      });
-    }
+    
     
     let query = `
       SELECT 
@@ -1135,32 +1073,7 @@ const getCreditNoteDetails = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoCreditNotes = getDemoData('creditNotes');
-      const creditNote = demoCreditNotes.find(cn => cn.id === Number(id)) || demoCreditNotes[0];
-      
-      // Transform to match the expected format
-      return res.json({
-        success: true,
-        creditNote: {
-          id: creditNote.id,
-          creditNoteNumber: creditNote.credit_note_number,
-          date: creditNote.date,
-          returnDate: creditNote.return_date || creditNote.date,
-          receiverName: creditNote.receiver_name,
-          receiverGstin: creditNote.receiver_gstin,
-          reason: creditNote.reason,
-          totalItems: creditNote.total_items,
-          grossValue: Number(creditNote.gross_value) || 0,
-          netValue: Number(creditNote.net_value) || 0,
-          fileName: creditNote.file_name,
-          originalName: creditNote.original_name,
-          items: creditNote.items,
-          createdAt: creditNote.created_at,
-          status: creditNote.status || 'processed'
-        }
-      });
-    }
+    
     
     const [rows] = await db.execute(
       `SELECT 

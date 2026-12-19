@@ -51,7 +51,6 @@ interface TokenPayload {
   username: string;
   role: "store_manager" | "area_manager" | "regional_manager" | "super_admin";
   store_id?: number;
-  isDemo?: boolean;
   iat: number;
   exp: number;
 }
@@ -152,7 +151,6 @@ export const useAuth = () => {
           username: userData.username,
           role: userData.role,
           store_id: userData.store_id,
-          isDemo: userData.isDemo || false,
         };
         setUser(user);
         localStorage.setItem("bakery_user", JSON.stringify(user));
@@ -268,7 +266,6 @@ export const useAuth = () => {
             username: decodedPayload.username,
             role: decodedPayload.role,
             store_id: decodedPayload.store_id,
-            isDemo: decodedPayload.isDemo || false,
           };
 
           localStorage.setItem("token", data.token);

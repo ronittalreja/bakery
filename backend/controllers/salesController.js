@@ -4,7 +4,6 @@ const Sale = require('../models/Sale');
 const StockBatch = require('../models/StockBatch');
 const { updateDecorationStock, getDecorationForSale } = require('./decorationsController');
 const db = require('../config/database');
-const { getDemoData, demoData } = require('../middleware/demoMode');
 const { istDateString, istDateTimeString, istMonth, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
 
@@ -24,223 +23,13 @@ const recordSale = async (req, res) => {
   } = req.body;
   const staffId = req.user?.id || 0;
   // Admins may record a sale on behalf of another store via body.store_id
-  const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id || 1;
+  const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
+  if (!storeId) {
+    return res.status(400).json({ success: false, error: 'Store context required' });
+  }
 
   // Handle demo user separately - use demo data instead of database
-  if (req.isDemo) {
-    try {
-      console.log('Demo sale request:', { items, totalAmount, paymentType });
-      
-      // Validate required fields
-      const amountNum = Number(totalAmount);
-      if (
-        !saleDate ||
-        !Array.isArray(items) ||
-        items.length === 0 ||
-        !paymentType ||
-        !Number.isFinite(amountNum)
-      ) {
-        return res.status(400).json({ success: false, error: 'Missing required fields' });
-      }
-
-      const allocatedItems = [];
-      const decorationItems = [];
-
-      for (const item of items) {
-        if (!item.productId || !item.quantity) {
-          return res.status(400).json({ success: false, error: 'Invalid item data: productId and quantity are required' });
-        }
-
-        // Check if this is a decoration item
-        // First try to find by decoration id (numeric ID)
-        let decoration = demoData.decorations.find(d => d.id === item.productId);
-        
-        // If not found, try to find by sku (string ID from frontend)
-        if (!decoration) {
-          decoration = demoData.decorations.find(d => d.sku === item.productId || d.sku === String(item.productId));
-        }
-        
-        // If still not found, try to find by name
-        if (!decoration && item.name) {
-          decoration = demoData.decorations.find(d => d.name === item.name);
-        }
-        
-        if (decoration) {
-          // Handle decoration item
-          if (decoration.stock_quantity < Number(item.quantity)) {
-            return res.status(400).json({ 
-              success: false, 
-              error: `Insufficient stock for decoration ${decoration.name}. Available: ${decoration.stock_quantity}, Requested: ${item.quantity}` 
-            });
-          }
-          
-          const unitPrice = Number(item.unitPrice);
-          const totalPrice = Number(item.totalPrice ?? unitPrice * Number(item.quantity));
-          if (!unitPrice || totalPrice <= 0) {
-            return res.status(400).json({ success: false, error: 'Invalid pricing for decoration item' });
-          }
-          
-          decorationItems.push({
-            decorationId: item.productId,
-            quantity: Number(item.quantity),
-            unitPrice,
-            totalPrice,
-            name: decoration.name
-          });
-          continue;
-        }
-
-        // Handle regular product items - validate against demo stock batches
-        // First try to find by product_id (numeric ID)
-        let stockBatch = demoData.stockBatches.find(sb => sb.product_id === item.productId);
-        
-        // If not found, try to find by item_code (string ID from frontend)
-        if (!stockBatch) {
-          const product = demoData.products.find(p => p.item_code === item.productId || p.id === item.productId);
-          if (product) {
-            stockBatch = demoData.stockBatches.find(sb => sb.product_id === product.id);
-            console.log(`Found product by item_code/id: ${item.productId} -> product_id: ${product.id}`);
-          }
-        }
-        
-        // If still not found, try to find by batch ID (frontend might send batchId)
-        if (!stockBatch) {
-          stockBatch = demoData.stockBatches.find(sb => sb.id === item.productId || sb.id === Number(item.productId));
-          if (stockBatch) {
-            console.log(`Found stock batch by ID: ${item.productId} -> batch_id: ${stockBatch.id}`);
-          }
-        }
-        
-        // If still not found, try to find by product name
-        if (!stockBatch && item.name) {
-          const product = demoData.products.find(p => p.name === item.name);
-          if (product) {
-            stockBatch = demoData.stockBatches.find(sb => sb.product_id === product.id);
-            console.log(`Found product by name: ${item.name} -> product_id: ${product.id}`);
-          }
-        }
-        
-        console.log(`Stock batch lookup for item ${item.productId}:`, {
-          itemProductId: item.productId,
-          itemName: item.name,
-          foundStockBatch: stockBatch ? stockBatch.id : null,
-          availableQuantity: stockBatch ? stockBatch.quantity : 0,
-          requestedQuantity: Number(item.quantity)
-        });
-        
-        if (!stockBatch) {
-          return res.status(400).json({ success: false, error: `No stock found for product ${item.name || item.productId}` });
-        }
-
-        if (stockBatch.quantity < Number(item.quantity)) {
-          return res.status(400).json({ 
-            success: false, 
-            error: `Insufficient stock for product ${item.name || item.productId}. Available: ${stockBatch.quantity}, Requested: ${item.quantity}` 
-          });
-        }
-
-        const unitPrice = Number(item.unitPrice);
-        const totalPrice = Number(item.totalPrice ?? unitPrice * Number(item.quantity));
-        if (!unitPrice || totalPrice <= 0) {
-          return res.status(400).json({ success: false, error: 'Invalid pricing for item' });
-        }
-
-        allocatedItems.push({
-          productId: stockBatch.product_id,
-          batchId: stockBatch.id,
-          quantity: Number(item.quantity),
-          unitPrice,
-          totalPrice,
-          name: item.name || ''
-        });
-      }
-
-      // Create sale record in demo data
-      let saleDateTime;
-      if (isHistorical) {
-        saleDateTime = istDateTimeString(saleDate);
-      } else {
-        saleDateTime = istDateTimeString();
-      }
-
-      const newSaleId = 5000 + demoData.sales.length;
-      const newSale = {
-        id: newSaleId,
-        sale_date: saleDateTime,
-        total_amount: totalAmount,
-        payment_type: paymentType,
-        staff_id: staffId,
-        product_mrp_total: productMRPTotal,
-        decoration_mrp_total: decorationMRPTotal,
-        product_cost_total: productCostTotal,
-        decoration_cost_total: decorationCostTotal,
-        total_cost: totalCost,
-        items: []
-      };
-
-      // Add sale items and update demo stock
-      for (const item of allocatedItems) {
-        const newItemId = 6000 + demoData.sales.length * 10 + newSale.items.length;
-        newSale.items.push({
-          id: newItemId,
-          sale_id: newSaleId,
-          item_id: item.productId,
-          batch_id: item.batchId,
-          quantity: item.quantity,
-          unit_price: item.unitPrice,
-          total_price: item.totalPrice,
-          name: item.name,
-          item_type: 'product'
-        });
-
-        // Update demo stock batch quantity
-        const stockBatch = demoData.stockBatches.find(sb => sb.id === item.batchId);
-        if (stockBatch && !isHistorical) {
-          stockBatch.quantity -= item.quantity;
-          
-          // Reset stock to 200 if it reaches 1 or below
-          if (stockBatch.quantity <= 1) {
-            stockBatch.quantity = 200;
-            console.log(`Stock reset for product ${stockBatch.product_id} to 200`);
-          }
-        }
-      }
-
-      // Handle decoration items
-      for (const item of decorationItems) {
-        const newItemId = 6000 + demoData.sales.length * 10 + newSale.items.length;
-        newSale.items.push({
-          id: newItemId,
-          sale_id: newSaleId,
-          item_id: item.decorationId,
-          batch_id: null,
-          quantity: item.quantity,
-          unit_price: item.unitPrice,
-          total_price: item.totalPrice,
-          name: item.name,
-          item_type: 'decoration'
-        });
-
-        // Update demo decoration stock
-        const decoration = demoData.decorations.find(d => d.id === item.decorationId);
-        if (decoration && !isHistorical) {
-          decoration.stock_quantity -= item.quantity;
-          
-          // Reset decoration stock to 100 if it reaches 1 or below
-          if (decoration.stock_quantity <= 1) {
-            decoration.stock_quantity = 100;
-            console.log(`Decoration stock reset for ${decoration.name} to 100`);
-          }
-        }
-      }
-
-      demoData.sales.push(newSale);
-      return res.json({ success: true });
-    } catch (error) {
-      console.error('Demo sale error:', error);
-      return res.status(500).json({ success: false, error: error.message || 'Failed to record demo sale' });
-    }
-  }
+  
 
   // Regular database flow for non-demo users
   const connection = await db.getConnection();
@@ -571,28 +360,7 @@ const getSalesSummary = async (req, res) => {
     }
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const filteredSales = demoSales.filter(sale => istDateString(sale.sale_date) === date);
-      
-      const totalTransactions = filteredSales.length;
-      const totalSales = filteredSales.reduce((sum, sale) => sum + sale.total_amount, 0);
-      const totalItems = filteredSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + item.quantity, 0), 0);
-      const cashSales = filteredSales.filter(s => s.payment_type === 'cash').reduce((sum, s) => sum + s.total_amount, 0);
-      const upiSales = filteredSales.filter(s => s.payment_type === 'upi').reduce((sum, s) => sum + s.total_amount, 0);
-
-      res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json({
-        success: true,
-        summary: {
-          totalTransactions,
-          totalItems,
-          totalSales,
-          cashSales,
-          upiSales
-        }
-      });
-    }
+    
 
     // Fetch invoices for the date - filter by store_id
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
@@ -763,53 +531,7 @@ const getSalesByDate = async (req, res) => {
     console.log(`🔍 getSalesByDate called with date: ${date}`);
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const filteredSales = demoSales.filter(sale => {
-        const saleDate = istDateString(sale.sale_date);
-        return saleDate === date;
-      });
-      
-      // Transform demo sales to match the expected format with item codes and decoration details
-      const transformedSales = filteredSales.map(sale => {
-        const itemsWithDetails = sale.items.map(item => {
-          if (item.item_type === 'decoration') {
-            const decoration = demoData.decorations.find(d => d.id === item.item_id);
-            return {
-              ...item,
-              item_code: decoration?.sku || null,
-              hsn_code: null,
-              decoration_sku: decoration?.sku || null,
-              decoration_category: decoration?.category || null,
-              is_decoration: true
-            };
-          } else {
-            const product = demoData.products.find(p => p.id === item.item_id);
-            return {
-              ...item,
-              item_code: product?.item_code || null,
-              hsn_code: product?.hsn_code || null,
-              decoration_sku: null,
-              decoration_category: null,
-              is_decoration: false
-            };
-          }
-        });
-        
-        return {
-          ...sale,
-          items: itemsWithDetails
-        };
-      });
-      
-      const summary = {
-        totalQuantity: transformedSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + item.quantity, 0), 0),
-        totalValue: transformedSales.reduce((sum, sale) => sum + sale.total_amount, 0),
-        totalTransactions: transformedSales.length
-      };
-
-      return res.json({ success: true, data: transformedSales, summary });
-    }
+    
 
     // Fetch invoices for the date - filter by store_id
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
@@ -1138,53 +860,7 @@ const getSalesByRange = async (req, res) => {
     }
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const demoProducts = getDemoData('products');
-      
-      const filteredSales = demoSales.filter(sale => {
-        const saleDate = sale.sale_date.split('T')[0];
-        return saleDate >= startDate && saleDate <= endDate;
-      });
-      
-      const salesMap = new Map();
-      filteredSales.forEach(sale => {
-        if (!salesMap.has(sale.id)) {
-          salesMap.set(sale.id, {
-            sale_id: sale.id,
-            sale_date: sale.sale_date,
-            total_amount: sale.total_amount,
-            payment_type: sale.payment_type,
-            items: []
-          });
-        }
-        sale.items.forEach(item => {
-          const product = demoProducts.find(p => p.id === item.item_id);
-          salesMap.get(sale.id).items.push({
-            item_id: item.item_id,
-            product_id: item.item_id,
-            batch_id: item.batch_id,
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-            total_price: item.total_price,
-            name: item.name,
-            item_type: 'product',
-            item_code: product?.item_code || 'DEMO',
-            hsn_code: product?.hsn_code || '19059010'
-          });
-        });
-      });
-      
-      return res.json({ 
-        success: true, 
-        data: Array.from(salesMap.values()),
-        summary: {
-          totalQuantity: filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0),
-          totalValue: filteredSales.reduce((sum, s) => sum + s.total_amount, 0),
-          totalTransactions: filteredSales.length
-        }
-      });
-    }
+    
 
     console.log(`[getSalesByRange] startDate: ${startDate}, endDate: ${endDate}, storeId: ${storeId}`);
     
@@ -1396,24 +1072,7 @@ const getSalesSummaryAccurateByRange = async (req, res) => {
     }
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      
-      const filteredSales = demoSales.filter(sale => {
-        const saleDate = sale.sale_date.split('T')[0];
-        return saleDate >= startDate && saleDate <= endDate;
-      });
-      
-      return res.json({ 
-        success: true, 
-        data: {
-          current: {
-            totalTransactions: filteredSales.length,
-            totalSales: filteredSales.reduce((sum, s) => sum + s.total_amount, 0)
-          }
-        }
-      });
-    }
+    
 
     // Net sales from invoices: MRP (rate * 1.33 rounded to 5) minus credit notes
     const roundUpToNearest5 = (value) => {
@@ -1498,53 +1157,7 @@ const getMonthlySales = async (req, res) => {
       }
       
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoSales = getDemoData('sales');
-        const demoProducts = getDemoData('products');
-        
-        const filteredSales = demoSales.filter(sale => {
-          const saleYear = (istDateString(sale.sale_date) || '').slice(0, 4);
-          return saleYear === year;
-        });
-        
-        const salesMap = new Map();
-        filteredSales.forEach(sale => {
-          if (!salesMap.has(sale.id)) {
-            salesMap.set(sale.id, {
-              sale_id: sale.id,
-              sale_date: sale.sale_date,
-              total_amount: sale.total_amount,
-              payment_type: sale.payment_type,
-              items: []
-            });
-          }
-          sale.items.forEach(item => {
-            const product = demoProducts.find(p => p.id === item.item_id);
-            salesMap.get(sale.id).items.push({
-              item_id: item.item_id,
-              product_id: item.item_id,
-              batch_id: item.batch_id,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              total_price: item.total_price,
-              name: item.name,
-              item_type: 'product',
-              item_code: product?.item_code || 'DEMO',
-              hsn_code: product?.hsn_code || '19059010'
-            });
-          });
-        });
-        
-        return res.json({ 
-          success: true, 
-          data: Array.from(salesMap.values()),
-          summary: {
-          totalQuantity: filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0),
-          totalValue: filteredSales.reduce((sum, s) => sum + s.total_amount, 0),
-          totalTransactions: filteredSales.length
-        }
-      });
-      }
+      
 
       // Fetch invoices for the entire year - filter by store_id
       const [invoices] = await db.execute(
@@ -1696,53 +1309,7 @@ const getMonthlySales = async (req, res) => {
     }
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const demoProducts = getDemoData('products');
-      
-      const filteredSales = demoSales.filter(sale => {
-        const saleMonth = istMonth(sale.sale_date);
-        return saleMonth === month;
-      });
-      
-      const salesMap = new Map();
-      filteredSales.forEach(sale => {
-        if (!salesMap.has(sale.id)) {
-          salesMap.set(sale.id, {
-            sale_id: sale.id,
-            sale_date: sale.sale_date,
-            total_amount: sale.total_amount,
-            payment_type: sale.payment_type,
-            items: []
-          });
-        }
-        sale.items.forEach(item => {
-          const product = demoProducts.find(p => p.id === item.item_id);
-          salesMap.get(sale.id).items.push({
-            item_id: item.item_id,
-            product_id: item.item_id,
-            batch_id: item.batch_id,
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-            total_price: item.total_price,
-            name: item.name,
-            item_type: 'product',
-            item_code: product?.item_code || 'DEMO',
-            hsn_code: product?.hsn_code || '19059010'
-          });
-        });
-      });
-      
-      return res.json({ 
-        success: true, 
-        data: Array.from(salesMap.values()),
-        summary: {
-          totalQuantity: filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0),
-          totalValue: filteredSales.reduce((sum, s) => sum + s.total_amount, 0),
-          totalTransactions: filteredSales.length
-        }
-      });
-    }
+    
 
     // Fetch invoices for the month - filter by store_id
     const [invoices] = await db.execute(
@@ -1942,76 +1509,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
       }
       
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoSales = getDemoData('sales');
-        const filteredSales = demoSales.filter(sale => {
-          const saleYear = (istDateString(sale.sale_date) || '').slice(0, 4);
-          return saleYear === year;
-        });
-        
-        const currentTotalTransactions = filteredSales.length;
-        const currentTotalSales = filteredSales.reduce((sum, s) => sum + s.total_amount, 0);
-        const currentTotalItems = filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0);
-
-        const itemStats = new Map();
-        filteredSales.forEach(sale => {
-          (sale.items || []).forEach(item => {
-            const key = item.name || item.item_code || 'Unknown';
-            if (!itemStats.has(key)) {
-              itemStats.set(key, {
-                productName: item.name || key,
-                itemCode: item.item_code || 'DEMO',
-                totalQuantity: 0,
-                totalRevenue: 0,
-                transactionCount: 0,
-                category: null
-              });
-            }
-            const stat = itemStats.get(key);
-            stat.totalQuantity += item.quantity || 0;
-            stat.totalRevenue += item.total_price || 0;
-            stat.transactionCount += 1;
-          });
-        });
-        const mostSoldItems = Array.from(itemStats.values())
-          .sort((a, b) => b.totalQuantity - a.totalQuantity)
-          .slice(0, 10);
-
-        return res.json({
-          success: true,
-          data: {
-            current: {
-              month: `${year}-all`,
-              totalTransactions: currentTotalTransactions,
-              totalSales: currentTotalSales,
-              totalItems: currentTotalItems
-            },
-            previous: {
-              month: `${parseInt(year) - 1}-all`,
-              totalTransactions: Math.floor(currentTotalTransactions * 0.8),
-              totalSales: Math.floor(currentTotalSales * 0.75),
-              totalItems: Math.floor(currentTotalItems * 0.8)
-            },
-            lastMonth: {
-              month: '',
-              totalTransactions: 0,
-              totalSales: 0,
-              totalItems: 0
-            },
-            growth: {
-              revenue: currentTotalSales > 0 ? 25 : 0,
-              transactions: currentTotalTransactions > 0 ? 25 : 0,
-              items: currentTotalItems > 0 ? 25 : 0
-            },
-            lastMonthGrowth: {
-              revenue: 0,
-              transactions: 0,
-              items: 0
-            },
-            mostSoldItems
-          }
-        });
-      }
+      
 
       // Full-year analytics — same MRP-based net sales as the monthly path
       const roundUpToNearest5All = (value) => {
@@ -2155,97 +1653,7 @@ const getMonthlySalesAnalytics = async (req, res) => {
     }
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const demoProducts = getDemoData('products');
-      
-      const filteredSales = demoSales.filter(sale => {
-        const saleMonth = istMonth(sale.sale_date);
-        return saleMonth === month;
-      });
-      
-      const currentTotalTransactions = filteredSales.length;
-      const currentTotalSales = filteredSales.reduce((sum, s) => sum + s.total_amount, 0);
-      const currentTotalItems = filteredSales.reduce((sum, s) => sum + s.items.reduce((is, i) => is + i.quantity, 0), 0);
-      
-      // Calculate previous year data (mock)
-      const previousTotalTransactions = Math.floor(currentTotalTransactions * 0.8);
-      const previousTotalSales = Math.floor(currentTotalSales * 0.75);
-      const previousTotalItems = Math.floor(currentTotalItems * 0.8);
-      
-      // Calculate last month data (mock)
-      const lastMonthTotalTransactions = Math.floor(currentTotalTransactions * 0.9);
-      const lastMonthTotalSales = Math.floor(currentTotalSales * 0.85);
-      const lastMonthTotalItems = Math.floor(currentTotalItems * 0.9);
-      
-      // Calculate growth percentages
-      const revenueGrowth = previousTotalSales > 0 ? ((currentTotalSales - previousTotalSales) / previousTotalSales * 100).toFixed(1) : 0;
-      const transactionsGrowth = previousTotalTransactions > 0 ? ((currentTotalTransactions - previousTotalTransactions) / previousTotalTransactions * 100).toFixed(1) : 0;
-      const itemsGrowth = previousTotalItems > 0 ? ((currentTotalItems - previousTotalItems) / previousTotalItems * 100).toFixed(1) : 0;
-      
-      const lastMonthRevenueGrowth = lastMonthTotalSales > 0 ? ((currentTotalSales - lastMonthTotalSales) / lastMonthTotalSales * 100).toFixed(1) : 0;
-      const lastMonthTransactionsGrowth = lastMonthTotalTransactions > 0 ? ((currentTotalTransactions - lastMonthTotalTransactions) / lastMonthTotalTransactions * 100).toFixed(1) : 0;
-      const lastMonthItemsGrowth = lastMonthTotalItems > 0 ? ((currentTotalItems - lastMonthTotalItems) / lastMonthTotalItems * 100).toFixed(1) : 0;
-      
-      // Get most sold items
-      const itemStats = new Map();
-      filteredSales.forEach(sale => {
-        sale.items.forEach(item => {
-          if (!itemStats.has(item.name)) {
-            itemStats.set(item.name, {
-              productName: item.name,
-              itemCode: item.item_code || 'DEMO',
-              totalQuantity: 0,
-              totalRevenue: 0,
-              transactionCount: 0
-            });
-          }
-          const stat = itemStats.get(item.name);
-          stat.totalQuantity += item.quantity;
-          stat.totalRevenue += item.total_price;
-          stat.transactionCount += 1;
-        });
-      });
-      
-      const mostSoldItems = Array.from(itemStats.values())
-        .sort((a, b) => b.totalQuantity - a.totalQuantity)
-        .slice(0, 10);
-      
-      return res.json({
-        success: true,
-        data: {
-          current: {
-            month,
-            totalTransactions: currentTotalTransactions,
-            totalSales: currentTotalSales,
-            totalItems: currentTotalItems
-          },
-          previous: {
-            month: `${parseInt(month.split('-')[0]) - 1}-${month.split('-')[1]}`,
-            totalTransactions: previousTotalTransactions,
-            totalSales: previousTotalSales,
-            totalItems: previousTotalItems
-          },
-          lastMonth: {
-            month: lastMonthStr2 || month,
-            totalTransactions: lastMonthTotalTransactions,
-            totalSales: lastMonthTotalSales,
-            totalItems: lastMonthTotalItems
-          },
-          growth: {
-            revenue: parseFloat(revenueGrowth),
-            transactions: parseFloat(transactionsGrowth),
-            items: parseFloat(itemsGrowth)
-          },
-          lastMonthGrowth: {
-            revenue: parseFloat(lastMonthRevenueGrowth),
-            transactions: parseFloat(lastMonthTransactionsGrowth),
-            items: parseFloat(lastMonthItemsGrowth)
-          },
-          mostSoldItems
-        }
-      });
-    }
+    
     
     // Default to previous year if year not provided
     const comparisonYear = year ? parseInt(year) : parseInt(istToday().slice(0, 4)) - 1;

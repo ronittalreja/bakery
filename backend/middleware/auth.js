@@ -19,9 +19,8 @@ const auth = async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid token' });
     }
 
-    const secret = process.env.JWT_SECRET || 'your_jwt_secret';
-    console.log('JWT Secret used:', secret ? 'Set' : 'Using fallback');
-    const decoded = jwt.verify(token, secret);
+    const { getJwtSecret } = require('../utils/jwtSecret');
+    const decoded = jwt.verify(token, getJwtSecret());
 
     if (
       decoded.iat &&

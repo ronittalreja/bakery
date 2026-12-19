@@ -1,5 +1,4 @@
 const Expense = require('../models/Expense');
-const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
 const { istDateString } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
@@ -26,13 +25,7 @@ const getExpenses = async (req, res) => {
       }
       
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoExpenses = getDemoData('expenses');
-        const filteredExpenses = demoExpenses.filter(exp => {
-          return (istDateString(exp.expense_date) || '').slice(0, 4) === yearToUse;
-        });
-        return res.json({ success: true, expenses: filteredExpenses });
-      }
+      
       
       const [expenses] = await db.execute(
         'SELECT * FROM expenses WHERE YEAR(expense_date) = ? AND store_id = ?',
@@ -43,10 +36,7 @@ const getExpenses = async (req, res) => {
     }
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoExpenses = getDemoData('expenses');
-      return res.json({ success: true, expenses: demoExpenses });
-    }
+    
     
     const expenses = await Expense.findAll(month, year, storeId);
     

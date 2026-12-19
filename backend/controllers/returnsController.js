@@ -2,7 +2,6 @@ const Return = require('../models/Return');
 const Damage = require('../models/Damage');
 const StockBatch = require('../models/StockBatch');
 const db = require('../config/database');
-const { getDemoData } = require('../middleware/demoMode');
 const { istDateString, istToday } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
 
@@ -15,28 +14,7 @@ const getGrmReturns = async (req, res) => {
     const storeId = (isAdminUser(req) && queryStoreId) ? queryStoreId : (req.store_id || req.user?.store_id);
     
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoReturns = getDemoData('returns');
-      const demoProducts = getDemoData('products');
-      const demoStockBatches = getDemoData('stockBatches');
-      
-      const demoGrmReturns = demoReturns.filter(r => r.type === 'GRM').map((ret) => {
-        const product = demoProducts.find(p => p.id === ret.product_id);
-        const stockBatch = demoStockBatches.find(sb => sb.id === ret.batch_id);
-        return {
-          batch_id: ret.batch_id,
-          product_id: ret.product_id,
-          name: product?.name || 'Demo Product',
-          item_code: product?.item_code || 'DEMO',
-          batch_quantity: stockBatch?.quantity || 200,
-          expiry_date: ret.expiry_date,
-          available_quantity: ret.quantity,
-          shelf_life_days: 30
-        };
-      });
-
-      return res.json({ success: true, data: demoGrmReturns });
-    }
+    
 
     const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : istToday();
 
@@ -143,7 +121,10 @@ const processGrmReturn = async (req, res) => {
 
     const { returnDate, items, store_id: bodyStoreId } = req.body;
     const staffId = req.user?.id;
-    const storeId = resolveStoreId(req, bodyStoreId) || 1;
+    const storeId = resolveStoreId(req, bodyStoreId);
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
 
     if (!returnDate || !items || !Array.isArray(items) || items.length === 0) {
       await connection.rollback();
@@ -230,34 +211,7 @@ const getGvnDamages = async (req, res) => {
     }
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoReturns = getDemoData('returns');
-      const demoProducts = getDemoData('products');
-      const demoStockBatches = getDemoData('stockBatches');
-      
-      const demoGvnDamages = demoReturns.filter(r => r.type === 'GVN').map((ret) => {
-        const product = demoProducts.find(p => p.id === ret.product_id);
-        const stockBatch = demoStockBatches.find(sb => sb.id === ret.batch_id);
-        return {
-          batch_id: ret.batch_id,
-          product_id: ret.product_id,
-          name: product?.name || 'Demo Product',
-          item_code: product?.item_code || 'DEMO',
-          category: product?.category || 'Demo',
-          shelf_life_days: 30,
-          invoice_price: ret.invoice_price,
-          hsn_code: product?.hsn_code || '19059010',
-          image_url: product?.image_url || null,
-          batch_quantity: stockBatch?.quantity || 200,
-          expiry_date: ret.expiry_date,
-          invoice_date: '2026-07-05',
-          invoice_reference: 'DEMO-INV-001',
-          available_quantity: ret.quantity
-        };
-      });
-
-      return res.json({ success: true, data: demoGvnDamages });
-    }
+    
 
     // Get stock received today that can be marked as damaged - filter by store_id
     const [availableStock] = await db.execute(
@@ -356,7 +310,10 @@ const processGvnDamage = async (req, res) => {
 
     const { damageDate, items, store_id: bodyStoreId } = req.body;
     const staffId = req.user?.id;
-    const storeId = resolveStoreId(req, bodyStoreId) || 1;
+    const storeId = resolveStoreId(req, bodyStoreId);
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
 
     if (!damageDate || !items || !Array.isArray(items) || items.length === 0) {
       await connection.rollback();
@@ -433,34 +390,7 @@ const getReturnsSummary = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoReturns = getDemoData('returns');
-      const filteredReturns = demoReturns.filter(r => r.return_date === targetDate);
-      
-      const grmReturns = filteredReturns.filter(r => r.type === 'GRM');
-      const gvnReturns = filteredReturns.filter(r => r.type === 'GVN');
-      
-      const grmTotalReturns = grmReturns.length;
-      const grmTotalQuantity = grmReturns.reduce((sum, r) => sum + r.quantity, 0);
-      const grmTotalLoss = grmReturns.reduce((sum, r) => sum + (r.loss_amount || 0), 0);
-      
-      const gvnTotalDamages = gvnReturns.length;
-      const gvnTotalQuantity = gvnReturns.reduce((sum, r) => sum + r.quantity, 0);
-      
-      return res.json({
-        success: true,
-        date: targetDate,
-        grm: {
-          totalReturns: grmTotalReturns,
-          totalQuantity: grmTotalQuantity,
-          totalLoss: grmTotalLoss
-        },
-        gvn: {
-          totalDamages: gvnTotalDamages,
-          totalQuantity: gvnTotalQuantity
-        }
-      });
-    }
+    
 
     // Get GRM returns summary
     const [grmSummary] = await db.execute(
@@ -511,54 +441,7 @@ const getReturnsDetails = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoReturns = getDemoData('returns');
-      const demoProducts = getDemoData('products');
-      const demoStockBatches = getDemoData('stockBatches');
-      
-      const filteredReturns = demoReturns.filter(r => r.return_date === targetDate);
-      
-      const grmReturns = filteredReturns.filter(r => r.type === 'GRM').map((ret) => {
-        const product = demoProducts.find(p => p.id === ret.product_id);
-        const stockBatch = demoStockBatches.find(sb => sb.id === ret.batch_id);
-        return {
-          id: ret.id,
-          date: ret.return_date,
-          quantity: ret.quantity,
-          lossAmount: ret.loss_amount || 0,
-          productName: product?.name || 'Demo Product',
-          item_code: product?.item_code || 'DEMO',
-          category: product?.category || 'Demo',
-          image_url: product?.image_url || null,
-          invoice_reference: stockBatch?.invoice_reference || 'DEMO-INV-001',
-          invoice_date: stockBatch?.invoice_date || '2026-07-05',
-          expiry_date: ret.expiry_date
-        };
-      });
-      
-      const gvnDamages = filteredReturns.filter(r => r.type === 'GVN').map((ret) => {
-        const product = demoProducts.find(p => p.id === ret.product_id);
-        const stockBatch = demoStockBatches.find(sb => sb.id === ret.batch_id);
-        return {
-          id: ret.id,
-          date: ret.return_date,
-          quantity: ret.quantity,
-          lossAmount: ret.loss_amount || 0,
-          productName: product?.name || 'Demo Product',
-          item_code: product?.item_code || 'DEMO',
-          category: product?.category || 'Demo',
-          image_url: product?.image_url || null,
-          invoice_reference: stockBatch?.invoice_reference || 'DEMO-INV-001',
-          invoice_date: stockBatch?.invoice_date || '2026-07-05'
-        };
-      });
-
-      return res.json({
-        success: true,
-        grmReturns,
-        gvnDamages
-      });
-    }
+    
 
     // Get detailed GRM returns
     const [grmReturns] = await db.execute(
@@ -1285,32 +1168,7 @@ const getReturnsByDate = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoReturns = getDemoData('returns');
-      const demoProducts = getDemoData('products');
-      const demoStockBatches = getDemoData('stockBatches');
-      
-      const filteredReturns = demoReturns.filter(r => r.return_date === date).map((ret) => {
-        const product = demoProducts.find(p => p.id === ret.product_id);
-        const stockBatch = demoStockBatches.find(sb => sb.id === ret.batch_id);
-        return {
-          id: ret.id,
-          product_id: ret.product_id,
-          quantity: ret.quantity,
-          invoice_price: ret.invoice_price,
-          return_date: ret.return_date,
-          type: ret.type,
-          name: product?.name || 'Demo Product',
-          item_code: product?.item_code || 'DEMO',
-          category: product?.category || 'Demo',
-          shelf_life_days: 30,
-          image_url: product?.image_url || null,
-          batch_id: ret.batch_id,
-          expiry_date: ret.expiry_date
-        };
-      });
-      return res.json({ success: true, data: filteredReturns });
-    }
+    
 
     const [rows] = await db.execute(
       `SELECT 

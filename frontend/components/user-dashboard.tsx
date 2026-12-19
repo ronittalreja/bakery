@@ -23,7 +23,6 @@ import {
   Users,
   CreditCard,
   Edit3,
-  Shield,
   Cake,
 } from "lucide-react";
 import { SalesSummaryPage } from "@/components/sales-summary-page";
@@ -71,11 +70,7 @@ type AdminPage =
   | "tomorrow-ai"
   | "birthdays"
 
-interface UserDashboardProps {
-  onBackToDeveloper?: () => void;
-}
-
-export function UserDashboard({ onBackToDeveloper }: UserDashboardProps) {
+export function UserDashboard() {
   const { user, logout } = useAuth();
   const { adminMainDate, setAdminMainDate, isToday } = useDateContext();
   const [currentPage, setCurrentPage] = usePersistedState<AdminPage>('dashboard_currentPage', "dashboard");
@@ -466,17 +461,6 @@ useEffect(() => {
               <div className="flex-1 sm:flex-none bg-white/80 backdrop-blur rounded-full border border-pink-100 shadow-sm shadow-pink-100/40 px-2 py-1">
                 <DateSelector selectedDate={adminMainDate} onDateChange={setAdminMainDate} />
               </div>
-              {user?.isDemo && onBackToDeveloper && (
-                <Button 
-                  variant="outline" 
-                  onClick={onBackToDeveloper}
-                  className="flex items-center gap-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white border-blue-600 transition-all duration-200 flex-shrink-0"
-                >
-                  <Shield className="h-4 w-4" />
-                  <span className="hidden sm:inline">Staff</span>
-                  <span className="sm:hidden">Staff</span>
-                </Button>
-              )}
               <Button variant="outline" onClick={logout} className="flex items-center gap-2 bg-white/80 hover:bg-pink-50 text-pink-700 hover:text-pink-800 border border-pink-200 hover:border-pink-300 rounded-full transition-all duration-200 flex-shrink-0">
                 <LogOut className="h-4 w-4" />
                 <span className="hidden sm:inline">Sign Out</span>

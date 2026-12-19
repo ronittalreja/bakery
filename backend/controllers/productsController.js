@@ -1,5 +1,4 @@
 const Product = require('../models/Product');
-const { getDemoData } = require('../middleware/demoMode');
 const db = require('../config/database');
 const { resolveStoreId } = require('../utils/storeScope');
 
@@ -20,10 +19,7 @@ const syncProductPrices = async (productId, invoicePrice, salePrice) => {
 const getAllProducts = async (req, res) => {
   try {
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoProducts = getDemoData('products');
-      return res.json({ success: true, products: demoProducts });
-    }
+    
 
     // Products are a global catalog shared across all stores
     const products = await Product.findAll();
@@ -160,7 +156,10 @@ const getProductByItemCode = async (req, res) => {
 
 const createProduct = async (req, res) => {
   try {
-    const storeId = resolveStoreId(req, req.body?.storeId) || req.store_id || req.user?.store_id || 1;
+    const storeId = resolveStoreId(req, req.body?.storeId) || req.store_id || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store context required' });
+    }
     const { name, itemCode, hsnCode, description, category, shelfLifeDays, invoicePrice, salePrice, grmValue, imageUrl, isActive } = req.body;
     
     // Map incoming camelCase to DB snake_case

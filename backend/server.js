@@ -9,7 +9,7 @@ const jwt = require('jsonwebtoken');
 const morgan = require('morgan');
 const db = require('./config/database');
 const { creditNoteUpload } = require('./utils/cloudinary');
-const { demoModeMiddleware } = require('./middleware/demoMode');
+const { getJwtSecret } = require('./utils/jwtSecret');
 const birthdayRoutes = require("./routes/birthdayRoutes");
 
 dotenv.config();
@@ -67,7 +67,7 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     return res.status(401).json({ error: 'No token provided' });
   }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
+    const decoded = jwt.verify(token, getJwtSecret());
 
     if (
       decoded.iat &&
@@ -96,14 +96,13 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     }
     
     // Check if user has required role (or is super_admin)
-    if (roles.length && !roles.includes(mappedRole) && !roles.includes(decoded.role) && mappedRole !== 'super_admin' && !decoded.isDemo) {
+    if (roles.length && !roles.includes(mappedRole) && !roles.includes(decoded.role) && mappedRole !== 'super_admin') {
       console.error('Forbidden: Invalid role:', decoded.role, '(mapped:', mappedRole, ')', req.method, req.path);
       return res.status(403).json({ error: 'Forbidden: Invalid role' });
     }
     
     req.user = { ...decoded, mappedRole };
-    // Apply demo mode middleware
-    demoModeMiddleware(req, res, next);
+    next();
   } catch (error) {
     console.error('Auth middleware error:', error.message, req.method, req.path);
     res.status(401).json({ error: 'Invalid token' });

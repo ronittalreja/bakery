@@ -7,6 +7,7 @@ const crypto = require("crypto");
 const User = require("../models/User");
 const db = require("../config/database");
 const { auth } = require("../middleware/auth");
+const { getJwtSecret } = require("../utils/jwtSecret");
 
 // Developer (super_admin) accounts manage the app itself — these endpoints
 // are only usable by an existing developer credential.
@@ -44,7 +45,7 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ success: false, error: "Store ID is required" });
     }
     const user = await User.findByUsername(username);
-    if (!user) {
+    if (!user || user.username === 'demo') {
       return res.status(401).json({ success: false, error: "Invalid credentials" });
     }
 
@@ -87,17 +88,15 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ success: false, error: "Store ID and password are required" });
     }
 
-    const isDemo = user.username === 'demo';
     const token = jwt.sign(
-      { id: user.id, username: user.username, role: user.role, isDemo },
-      process.env.JWT_SECRET || "your_jwt_secret",
+      { id: user.id, username: user.username, role: user.role },
+      getJwtSecret(),
       { expiresIn: "365d" } // 1 year for persistent sessions
     );
     res.json({
       success: true,
       token,
       role: user.role,
-      isDemo,
       ...(newDeviceToken ? { deviceToken: newDeviceToken } : {}),
     });
   } catch (err) {
@@ -125,14 +124,14 @@ router.get("/validate", (req, res) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "your_jwt_secret");
+    const decoded = jwt.verify(token, getJwtSecret());
     if (
       decoded.iat &&
       istDayKey(new Date(decoded.iat * 1000)) !== istDayKey(new Date())
     ) {
       return res.status(401).json({ success: false, error: "Session expired — please sign in again" });
     }
-    res.json({ success: true, id: decoded.id, username: decoded.username, role: decoded.role, isDemo: decoded.isDemo || false });
+    res.json({ success: true, id: decoded.id, username: decoded.username, role: decoded.role });
   } catch (err) {
     console.error("Token validation error:", err);
     res.status(401).json({ success: false, error: "Invalid token" });

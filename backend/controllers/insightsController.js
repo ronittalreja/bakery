@@ -1,6 +1,5 @@
 const express = require('express');
 const db = require('../config/database');
-const { getDemoData } = require('../middleware/demoMode');
 const { istDateString } = require('../utils/businessDates');
 
 const router = express.Router();
@@ -27,62 +26,7 @@ const getMonthlyInsights = async (req, res) => {
       console.log(`Fetching insights for full year: ${year}, store_id: ${storeId}`);
 
       // Return demo data if demo user
-      if (req.isDemo) {
-        const demoSales = getDemoData('sales');
-        const demoExpenses = getDemoData('expenses');
-        
-        const filteredSales = demoSales.filter(sale => {
-          return (istDateString(sale.sale_date) || '').slice(0, 4) === year;
-        });
-        
-        const totalSales = filteredSales.reduce((sum, sale) => sum + sale.total_amount, 0);
-        const totalCost = totalSales * 0.6;
-        const totalReturns = totalSales * 0.05;
-        const manualExpenses = demoExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-        const returnCharges = totalReturns * 0.15;
-        const packingMaterialCost = totalSales * 0.03;
-        const totalExpenses = manualExpenses + returnCharges + packingMaterialCost;
-        
-        const netCost = totalCost - totalReturns;
-        const netRevenue = totalSales - (totalSales * (totalReturns / totalCost));
-        const totalProfit = netRevenue - netCost - totalExpenses;
-        
-        const productMRPTotal = totalSales * 0.75;
-        const decorationMRPTotal = totalSales * 0.25;
-        const productCostTotal = totalCost * 0.75 - (totalReturns * 0.75);
-        const decorationCostTotal = totalCost * 0.25 - (totalReturns * 0.25);
-        const productProfit = productMRPTotal - productCostTotal;
-        const decorationProfit = decorationMRPTotal - decorationCostTotal;
-        
-        const productMargin = productMRPTotal > 0 ? (productProfit / productMRPTotal) * 100 : 0;
-        const decorationMargin = decorationMRPTotal > 0 ? (decorationProfit / decorationMRPTotal) * 100 : 0;
-        const totalMargin = netRevenue > 0 ? (totalProfit / netRevenue) * 100 : 0;
-
-        const insightsData = {
-          month: `${year}-all`,
-          netRevenue,
-          netCost,
-          productMRPTotal,
-          decorationMRPTotal,
-          productCostTotal,
-          decorationCostTotal,
-          productProfit,
-          decorationProfit,
-          totalProfit,
-          productMargin,
-          decorationMargin,
-          totalMargin,
-          totalSales,
-          totalCost,
-          totalReturns,
-          manualExpenses,
-          returnCharges,
-          packingMaterialCost,
-          totalExpenses
-        };
-
-        return res.json({ success: true, data: insightsData });
-      }
+      
 
       // Fetch full year data from database - filter by store_id
       const [salesData] = await db.execute(
@@ -151,58 +95,7 @@ const getMonthlyInsights = async (req, res) => {
     console.log(`Fetching insights for month: ${month}`);
 
     // Return demo data if demo user
-    if (req.isDemo) {
-      const demoSales = getDemoData('sales');
-      const demoExpenses = getDemoData('expenses');
-      
-      const totalSales = demoSales.reduce((sum, sale) => sum + sale.total_amount, 0);
-      const totalCost = totalSales * 0.6; // 60% cost
-      const totalReturns = totalSales * 0.05; // 5% returns
-      const manualExpenses = demoExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-      const returnCharges = totalReturns * 0.15; // 15% RTD on returns
-      const packingMaterialCost = totalSales * 0.03; // 3% packing material
-      const totalExpenses = manualExpenses + returnCharges + packingMaterialCost;
-      
-      const netCost = totalCost - totalReturns;
-      const netRevenue = totalSales - (totalSales * (totalReturns / totalCost));
-      const totalProfit = netRevenue - netCost - totalExpenses;
-      
-      const productMRPTotal = totalSales * 0.75;
-      const decorationMRPTotal = totalSales * 0.25;
-      const productCostTotal = totalCost * 0.75 - (totalReturns * 0.75);
-      const decorationCostTotal = totalCost * 0.25 - (totalReturns * 0.25);
-      const productProfit = productMRPTotal - productCostTotal;
-      const decorationProfit = decorationMRPTotal - decorationCostTotal;
-      
-      const productMargin = productMRPTotal > 0 ? (productProfit / productMRPTotal) * 100 : 0;
-      const decorationMargin = decorationMRPTotal > 0 ? (decorationProfit / decorationMRPTotal) * 100 : 0;
-      const totalMargin = netRevenue > 0 ? (totalProfit / netRevenue) * 100 : 0;
-
-      const insightsData = {
-        month,
-        netRevenue: Math.round(netRevenue),
-        netCost: Math.round(netCost),
-        productMRPTotal: Math.round(productMRPTotal),
-        decorationMRPTotal: Math.round(decorationMRPTotal),
-        productCostTotal: Math.round(productCostTotal),
-        decorationCostTotal: Math.round(decorationCostTotal),
-        productProfit: Math.round(productProfit),
-        decorationProfit: Math.round(decorationProfit),
-        totalProfit: Math.round(totalProfit),
-        productMargin: Math.round(productMargin * 10) / 10,
-        decorationMargin: Math.round(decorationMargin * 10) / 10,
-        totalMargin: Math.round(totalMargin * 10) / 10,
-        totalExpenses: Math.round(totalExpenses),
-        totalSales: Math.round(totalSales),
-        totalCost: Math.round(totalCost),
-        totalReturns: Math.round(totalReturns),
-        manualExpenses: Math.round(manualExpenses),
-        returnCharges: Math.round(returnCharges),
-        packingMaterialCost: Math.round(packingMaterialCost)
-      };
-
-      return res.json({ success: true, data: insightsData });
-    }
+    
 
     // Fetch all raw data with simple queries, then calculate in JS
     
