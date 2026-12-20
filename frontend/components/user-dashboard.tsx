@@ -127,7 +127,18 @@ useEffect(() => {
     setCurrentPage(prev ?? "dashboard");
   };
 
-  const dashboardItems = [
+  type DashItem = {
+    title?: string;
+    description?: string;
+    icon?: any;
+    page?: AdminPage;
+    color?: string;
+    isDark?: boolean;
+    highlight?: boolean;
+    divider?: "light" | "heavy";
+  };
+
+  const dashboardItems: DashItem[] = [
     {
       title: "Sales",
       description: "View sales by date",
@@ -156,13 +167,7 @@ useEffect(() => {
       page: "returns-summary" as AdminPage,
       color: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-200",
     },
-    {
-  title: "Birthdays & Anniversaries",
-  description: "Manage customer event registrations",
-  icon:Cake,
-  page: "birthdays" as AdminPage,
-  color: "bg-gradient-to-br from-pink-500 to-rose-600 text-white shadow-pink-200",
-},
+    { divider: "light" },
     {
       title: "Expenses",
       description: "Track business expenses",
@@ -171,11 +176,27 @@ useEffect(() => {
       color: "bg-gradient-to-br from-red-500 to-red-600 text-white shadow-red-200",
     },
     {
-      title: "Business",
-      description: "Sales analytics and trends",
-      icon: TrendingUp,
-      page: "insights" as AdminPage,
-      color: "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-cyan-200",
+      title: "Extra Products",
+      description: "Manage add-on products",
+      icon: Package,
+      page: "manage-products" as AdminPage,
+      color: "bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-200",
+    },
+    {
+      title: "Birthdays & Anniversaries",
+      description: "Manage customer event registrations",
+      icon: Cake,
+      page: "birthdays" as AdminPage,
+      color: "bg-gradient-to-br from-pink-500 to-rose-600 text-white shadow-pink-200",
+    },
+    { divider: "heavy" },
+    {
+      title: "Events AI",
+      description: "Demand forecasting system",
+      icon: Sparkles,
+      page: "tomorrow-ai" as AdminPage,
+      color: "bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 text-white shadow-slate-300",
+      isDark: true,
     },
     {
       title: "Payments",
@@ -185,14 +206,13 @@ useEffect(() => {
       color: "bg-gradient-to-br from-teal-500 to-teal-600 text-white shadow-teal-200",
     },
     {
-      title: "Events AI",
-      description: "Demand forecasting system",
-      icon: Sparkles,
-      page: "tomorrow-ai" as AdminPage,
-      color: "bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 text-white shadow-slate-300",
-      isDark: true,
-    }
-    
+      title: "Net Business",
+      description: "Sales analytics and trends",
+      icon: TrendingUp,
+      page: "insights" as AdminPage,
+      color: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-200",
+      highlight: true,
+    },
   ];
 
   const renderPage = () => {
@@ -377,26 +397,35 @@ useEffect(() => {
           <div className="flex-1 bg-white flex px-[3px]">
             {/* Dashboard Grid */}
             <div className="grid grid-cols-2 gap-6 max-w-4xl m-auto p-6">
-              {dashboardItems.map((item) => {
+              {dashboardItems.map((item, idx) => {
+                if (item.divider) {
+                  return (
+                    <div key={`divider-${idx}`} className="col-span-2 -my-3">
+                      <div className={item.divider === "heavy" ? "border-t-2 border-slate-300" : "border-t border-slate-200"} />
+                    </div>
+                  );
+                }
                 const Icon = item.icon;
                 const isDarkCard = item.isDark;
+                const isFullWidth = item.page === "birthdays" || item.page === "insights";
+                const isHighlighted = item.highlight;
                 return (
                   <div
-                    key={item.title}
-                    onClick={() => navigate(item.page)}
-                    className={`group cursor-pointer ${
-  item.page === "birthdays" ? "col-span-2 w-full" : ""
-}`}
+                    key={`${item.title}-${idx}`}
+                    onClick={() => item.page && navigate(item.page)}
+                    className={`group cursor-pointer ${isFullWidth ? "col-span-2 w-full" : ""}`}
                   >
-                    <div className={`${isDarkCard 
-                      ? 'bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 border-slate-600 shadow-slate-300' 
+                    <div className={`${isHighlighted
+                      ? 'bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 border-emerald-300 shadow-emerald-200'
+                      : isDarkCard
+                      ? 'bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 border-slate-600 shadow-slate-300'
                       : 'bg-gradient-to-br from-white via-slate-50 to-slate-100 border-slate-200 shadow-lg'
                     } rounded-lg border transition-all duration-200 p-6 h-full hover:-translate-y-0.5`}>
                       <div className="flex flex-col items-center text-center space-y-4">
-                        <div className={`w-12 h-12 rounded-lg ${item.color} flex items-center justify-center`}>
+                        <div className={`${isHighlighted || isDarkCard ? 'bg-white/15' : item.color} w-12 h-12 rounded-lg flex items-center justify-center`}>
                           <Icon className="h-6 w-6 text-white" />
                         </div>
-                        <h3 className={`text-sm font-medium leading-tight ${isDarkCard ? 'text-white' : 'text-slate-900'}`}>
+                        <h3 className={`text-sm font-medium leading-tight ${isHighlighted || isDarkCard ? 'text-white' : 'text-slate-900'}`}>
                           {item.title}
                         </h3>
                         {item.page === "birthdays" && (
