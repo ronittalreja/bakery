@@ -223,13 +223,22 @@ const updateStore = async (req, res) => {
       }
     });
 
+    // Capture the current store_code before updates — the login username is
+    // linked to it, and we need the OLD value to find the right user row.
+    const [preStore] = await connection.execute('SELECT store_code FROM stores WHERE id = ?', [id]);
+    const oldStoreCode = preStore[0]?.store_code || null;
+
     if (updates.length > 0) {
       values.push(id);
       await connection.execute(`UPDATE stores SET ${updates.join(', ')} WHERE id = ?`, values);
     }
 
-    // Update user credentials if provided
-    if (username || password) {
+    // Update user credentials if provided.
+    // The store's login user is the one whose username matches the OLD
+    // store_code — not simply the oldest user (which may be 'admin'/'demo').
+    // Skip entirely when the username didn't actually change.
+    const usernameChanged = username && username !== oldStoreCode;
+    if (usernameChanged || password) {
       const [store] = await connection.execute('SELECT * FROM stores WHERE id = ?', [id]);
       if (store.length === 0) {
         await connection.rollback();
@@ -239,7 +248,7 @@ const updateStore = async (req, res) => {
       const userUpdates = [];
       const userValues = [];
 
-      if (username) {
+      if (usernameChanged) {
         userUpdates.push('username = ?');
         userValues.push(username);
       }
@@ -250,12 +259,18 @@ const updateStore = async (req, res) => {
       }
 
       if (userUpdates.length > 0) {
-        // Update the store's primary login (oldest store_manager user of this store)
-        userValues.push(store[0].id);
-        await connection.execute(
-          `UPDATE users SET ${userUpdates.join(', ')} WHERE store_id = ? ORDER BY id ASC LIMIT 1`,
-          userValues
+        // Target the store's login user (username = old store_code)
+        const [result] = await connection.execute(
+          `UPDATE users SET ${userUpdates.join(', ')} WHERE store_id = ? AND username = ?`,
+          [...userValues, store[0].id, oldStoreCode]
         );
+        // Fallback for stores whose login username doesn't match store_code
+        if (result.affectedRows === 0) {
+          await connection.execute(
+            `UPDATE users SET ${userUpdates.join(', ')} WHERE store_id = ? ORDER BY id ASC LIMIT 1`,
+            [...userValues, store[0].id]
+          );
+        }
       }
     }
 

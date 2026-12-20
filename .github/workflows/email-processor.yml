@@ -1,9 +1,10 @@
 name: Email Processor Cron Job
 
 on:
-  schedule:
-    # Run every 3 hours (8 times per day)
-    - cron: '0 */3 * * *'
+  # DISABLED — R3309 now syncs via store-email-sync.yml (per-store OAuth sync).
+  # Kept as manual fallback only; re-enable the cron below if the new sync is rolled back.
+  # schedule:
+  #   - cron: '0 */3 * * *'
   workflow_dispatch: # Allow manual triggering
     inputs:
       test_email:
