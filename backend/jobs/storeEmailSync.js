@@ -37,9 +37,34 @@ const ensureSyncTable = async () => {
     emails_processed INT DEFAULT 0,
     files_uploaded INT DEFAULT 0,
     last_error TEXT DEFAULT NULL,
+    inv_uploaded INT DEFAULT 0,
+    crdr_uploaded INT DEFAULT 0,
+    ros_uploaded INT DEFAULT 0,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await db.execute(`CREATE TABLE IF NOT EXISTS store_email_sync_daily (
+    store_id INT NOT NULL,
+    day CHAR(10) NOT NULL,
+    emails INT DEFAULT 0,
+    uploaded INT DEFAULT 0,
+    inv INT DEFAULT 0,
+    crdr INT DEFAULT 0,
+    ros INT DEFAULT 0,
+    PRIMARY KEY (store_id, day)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   tableEnsured = true;
+};
+
+const istDay = (d = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+
+// One-time column adds for per-type upload counters (safe to re-run)
+const ensureSyncColumns = async () => {
+  for (const col of ['inv_uploaded', 'crdr_uploaded', 'ros_uploaded']) {
+    try {
+      await db.execute(`ALTER TABLE store_email_sync ADD COLUMN ${col} INT DEFAULT 0`);
+    } catch { /* column already exists */ }
+  }
 };
 
 const senderQuery = (setup) => {
@@ -131,11 +156,12 @@ const processMessage = async (setup, messageId, uploadJwt) => {
       console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
     }
   }
-  return { uploaded, skipped, failed, historyId: msg.historyId };
+  return { uploaded, skipped, failed, docType, historyId: msg.historyId };
 };
 
 const syncStore = async (setup) => {
   await ensureSyncTable();
+  await ensureSyncColumns();
   const storeId = setup.store_id;
   const state = await getState(storeId);
 
@@ -154,6 +180,7 @@ const syncStore = async (setup) => {
   const fresh = ids.filter((id) => !seen.has(id)).slice(0, MAX_MESSAGES_PER_RUN);
 
   let uploaded = 0, skipped = 0, failed = 0, processed = 0;
+  let invUp = 0, crdrUp = 0, rosUp = 0;
   let latestHistoryId = state?.history_id || null;
   const uploadJwt = await worker.uploadTokenFor(setup);
 
@@ -161,6 +188,9 @@ const syncStore = async (setup) => {
     try {
       const r = await processMessage(setup, id, uploadJwt);
       uploaded += r.uploaded; skipped += r.skipped; failed += r.failed; processed++;
+      if (r.uploaded > 0 && r.docType === 'invoice') invUp += r.uploaded;
+      else if (r.uploaded > 0 && r.docType === 'crdr') crdrUp += r.uploaded;
+      else if (r.uploaded > 0 && r.docType === 'ros') rosUp += r.uploaded;
       if (r.historyId) latestHistoryId = r.historyId;
       seen.add(id);
     } catch (err) {
@@ -183,8 +213,23 @@ const syncStore = async (setup) => {
     seen_ids: JSON.stringify(seenArr),
     emails_processed: (state?.emails_processed || 0) + processed,
     files_uploaded: (state?.files_uploaded || 0) + uploaded,
+    inv_uploaded: (state?.inv_uploaded || 0) + invUp,
+    crdr_uploaded: (state?.crdr_uploaded || 0) + crdrUp,
+    ros_uploaded: (state?.ros_uploaded || 0) + rosUp,
     last_error: failed ? `${failed} failures this run` : null,
   });
+
+  // Daily rollup (IST) — powers the "today / yesterday" stats on the sync tab
+  if (processed || uploaded) {
+    await db.execute(
+      `INSERT INTO store_email_sync_daily (store_id, day, emails, uploaded, inv, crdr, ros)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         emails = emails + VALUES(emails), uploaded = uploaded + VALUES(uploaded),
+         inv = inv + VALUES(inv), crdr = crdr + VALUES(crdr), ros = ros + VALUES(ros)`,
+      [storeId, istDay(), processed, uploaded, invUp, crdrUp, rosUp]
+    ).catch((e) => console.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
+  }
 
   return { storeId, processed, uploaded, skipped, failed };
 };

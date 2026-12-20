@@ -69,6 +69,10 @@ interface SyncStore {
   last_sync_at?: string | null
   emails_processed?: number
   files_uploaded?: number
+  inv_uploaded?: number
+  crdr_uploaded?: number
+  ros_uploaded?: number
+  daily?: { day: string; emails: number; uploaded: number; inv: number; crdr: number; ros: number }[]
   last_error?: string | null
 }
 
@@ -511,9 +515,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         <p className="text-xs text-slate-500">
                           {s.last_sync_at ? `Last: ${new Date(s.last_sync_at).toLocaleString()}` : "Never"}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          ↑{s.files_uploaded || 0} files · {s.emails_processed || 0} emails
-                        </p>
+                        {(s.daily || []).map((d, i) => (
+                          <p key={d.day} className="text-[11px] text-slate-500">
+                            {i === 0 ? "Today" : "Yesterday"} ({d.day}): {d.emails} emails · ↑{d.uploaded} uploaded
+                            {d.uploaded > 0 && (
+                              <span className="text-slate-400"> — {DOC_LABELS.invoice} {d.inv} · {DOC_LABELS.crdr} {d.crdr} · {DOC_LABELS.ros} {d.ros}</span>
+                            )}
+                          </p>
+                        ))}
                       </div>
                     </div>
                   ))}

@@ -431,6 +431,31 @@ const syncStatus = async (req, res) => {
       }
       return r;
     });
+
+    // Attach today + yesterday (IST) per-day sync stats
+    const istDay = (offsetDays = 0) => {
+      const d = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    };
+    const days = [istDay(0), istDay(-1)];
+    const storeIds = stores.map((s) => s.store_id);
+    const dailyByStore = {};
+    if (storeIds.length) {
+      const [daily] = await db.execute(
+        `SELECT store_id, day, emails, uploaded, inv, crdr, ros FROM store_email_sync_daily
+         WHERE store_id IN (${storeIds.map(() => '?').join(',')}) AND day IN (?, ?)`,
+        [...storeIds, ...days]
+      ).catch(() => [[]]);
+      for (const d of daily) {
+        (dailyByStore[d.store_id] = dailyByStore[d.store_id] || {})[d.day] = d;
+      }
+    }
+    for (const s of stores) {
+      s.daily = days.map((day) => {
+        const d = dailyByStore[s.store_id]?.[day];
+        return { day, emails: d?.emails || 0, uploaded: d?.uploaded || 0, inv: d?.inv || 0, crdr: d?.crdr || 0, ros: d?.ros || 0 };
+      });
+    }
     res.json({ success: true, stores });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

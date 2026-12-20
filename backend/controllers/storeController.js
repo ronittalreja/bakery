@@ -266,6 +266,12 @@ const updateStore = async (req, res) => {
   } catch (error) {
     await connection.rollback();
     console.error('Error updating store:', error);
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        error: 'That username or store code is already taken by another account. Store Id and login username are linked — pick a unique Store Id.'
+      });
+    }
     res.status(500).json({ success: false, error: error.message });
   } finally {
     connection.release();
