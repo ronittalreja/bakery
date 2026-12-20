@@ -45,7 +45,7 @@ class Invoice {
   static async createItem(itemData, connection = db) {
     try {
       await connection.execute(
-        'INSERT INTO invoice_items (invoice_id, sl_no, item_code, item_name, hsn_code, qty, uom, rate, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO invoice_items (invoice_id, sl_no, item_code, item_name, hsn_code, qty, uom, rate, total, taxable_value, gst_rate, gst_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           itemData.invoiceId,
           itemData.slNo,
@@ -56,6 +56,9 @@ class Invoice {
           itemData.uom,
           itemData.rate,
           itemData.total,
+          itemData.taxableValue ?? null,
+          itemData.gstRate ?? null,
+          itemData.gstAmount ?? null,
         ]
       );
     } catch (error) {

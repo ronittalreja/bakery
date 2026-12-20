@@ -25,6 +25,7 @@ import {
   Calculator
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
+import { TaxationPage } from "./taxation-page";
 import { DateRange } from "react-day-picker";
 import { istMonth, localDateStr } from "@/lib/businessDates";
 
@@ -54,6 +55,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
   const [selectedYear, setSelectedYear] = usePersistedState('insights_year', new Date().getFullYear());
   const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('insights_month_only', new Date().getMonth() + 1);
   const [insights, setInsights] = useState<InsightsData | null>(null);
+  const [activeTab, setActiveTab] = useState<'business' | 'taxation'>('business');
   const [loading, setLoading] = useState(false);
   const { refreshKey, setIsRefreshing } = useRefresh();
   const [error, setError] = useState("");
@@ -187,6 +189,20 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                   Comprehensive financial analysis and performance metrics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
                 </p>
               </div>
+              <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
+                {(['business', 'taxation'] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setActiveTab(t)}
+                    className={`px-3 py-1.5 rounded-md font-medium capitalize transition-colors ${
+                      activeTab === t ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {activeTab === 'business' && (
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button
                   variant={useDateRange ? "default" : "outline"}
@@ -232,20 +248,23 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                   </>
                 )}
               </div>
+              )}
             </div>
           </div>
         </div>
 
-        {error && (
+        {activeTab === 'taxation' ? (
+          <TaxationPage />
+        ) : error ? (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="flex items-center gap-2">
               <XCircle className="h-4 w-4 text-red-600" />
               <span className="text-red-800">{error}</span>
             </div>
           </div>
-        )}
+        ) : null}
 
-        {loading ? (
+        {activeTab === 'taxation' ? null : loading ? (
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-500 mx-auto"></div>
             <p className="mt-2 text-slate-600">Loading insights...</p>

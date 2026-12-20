@@ -182,6 +182,20 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     if (tab === "sync") fetchSyncStatus()
   }, [tab, fetchSyncStatus])
 
+  // Auto-refresh: sync tab polls every 15s (5s while a sync is running);
+  // import list polls every 20s so resumed setups update live.
+  const anySyncing = syncStores.some((s) => s.status === "syncing")
+  useEffect(() => {
+    if (tab === "sync") {
+      const iv = setInterval(fetchSyncStatus, anySyncing ? 5000 : 15000)
+      return () => clearInterval(iv)
+    }
+    if (tab === "import" && step === "list") {
+      const iv = setInterval(fetchSetups, 20000)
+      return () => clearInterval(iv)
+    }
+  }, [tab, step, anySyncing, fetchSyncStatus, fetchSetups])
+
   // Live per-task progress for active setups inside the history sheet
   useEffect(() => {
     if (!historyOpen) { setLiveMap({}); return }
@@ -469,7 +483,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
 
   const header = (title: string, subtitle: string) => (
     <div className="mb-6">
-      <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+      <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{title}</h1>
       <p className="text-sm text-slate-600">{subtitle}</p>
     </div>
   )
@@ -486,7 +500,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   )
 
   return (
-    <div className="h-full bg-white p-6 overflow-y-auto">
+    <div className="h-full bg-white p-3 sm:p-6 overflow-y-auto">
       <div className="max-w-3xl mx-auto">
         {step !== "list" && (
           <Button variant="ghost" size="sm" onClick={resetToList} className="mb-4 flex items-center gap-2">
@@ -537,12 +551,12 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               ) : (
                 <div className="space-y-2">
                   {syncStores.map((s) => (
-                    <div key={s.store_id} className="border rounded-lg p-3 flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium">
+                    <div key={s.store_id} className="border rounded-lg p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium break-words">
                           {s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span>
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 break-all">
                           {s.gmail_address}
                           <span className="text-slate-400"> · watching all receipt*@mongini.in{parseExtras(s.extra_senders).length > 0 && ` +${parseExtras(s.extra_senders).length} custom`}</span>
                         </p>
@@ -563,7 +577,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                               onChange={(e) => { setSenderTarget(s.store_id); setSenderDraft(e.target.value) }}
                               onKeyDown={(e) => { if (e.key === "Enter") addSender(s) }}
                               placeholder="+ add sender email"
-                              className="h-6 text-[11px] w-40 px-2"
+                              className="h-6 text-[11px] min-w-0 flex-1 sm:w-44 sm:flex-none px-2"
                             />
                             <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={senderBusy}
                               onClick={() => senderTarget === s.store_id && senderDraft.trim() ? addSender(s) : setSenderTarget(s.store_id)}>
@@ -573,7 +587,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         )}
                         {s.last_error && <p className="text-xs text-red-500 truncate max-w-xs">{s.last_error}</p>}
                       </div>
-                      <div className="text-right space-y-1">
+                      <div className="sm:text-right space-y-1 shrink-0">
                         <Badge variant={s.status === "syncing" ? "default" : s.status === "auth_error" || s.status === "error" ? "destructive" : "secondary"}>
                           {s.status || "never synced"}
                         </Badge>
@@ -593,9 +607,6 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   ))}
                 </div>
               )}
-              <Button variant="ghost" size="sm" onClick={fetchSyncStatus} className="flex items-center gap-2">
-                <RefreshCw className="h-4 w-4" /> Refresh
-              </Button>
             </CardContent>
           </Card>
         )}
@@ -618,12 +629,12 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               )}
               {setups.map((s) => (
                 <Card key={s.id}>
-                  <CardContent className="p-4 flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold">{s.store_name || s.store_code} <span className="text-slate-500 font-normal">({s.store_code})</span></p>
-                      <p className="text-sm text-slate-500">{s.gmail_address || "No Gmail configured"}</p>
+                  <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-semibold break-words">{s.store_name || s.store_code} <span className="text-slate-500 font-normal">({s.store_code})</span></p>
+                      <p className="text-sm text-slate-500 break-all">{s.gmail_address || "No Gmail configured"}</p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
                       <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"} className={s.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}>
                         {s.status}
                       </Badge>
@@ -753,7 +764,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               {oauthUrl && (
                 <div className="max-w-md mx-auto space-y-2">
                   <div className="flex gap-2">
-                    <Input readOnly value={oauthUrl} className="text-xs" onFocus={(e) => e.target.select()} />
+                    <Input readOnly value={oauthUrl} className="text-xs min-w-0 flex-1" onFocus={(e) => e.target.select()} />
                     <Button
                       variant="outline"
                       onClick={() => { navigator.clipboard.writeText(oauthUrl); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
@@ -799,7 +810,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               ) : (
                 <div className="space-y-2">
                   {tasks.map((t) => (
-                    <div key={t.id} className="flex items-center justify-between border rounded-lg px-4 py-2">
+                    <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border rounded-lg px-4 py-2">
                       <span className="text-sm font-medium">{DOC_LABELS[t.doc_type] || t.doc_type} — {t.year}</span>
                       <span className="text-sm">
                         {t.status === "counted" || t.total_count > 0 ? (
@@ -814,8 +825,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   </div>
                 </div>
               )}
-              <div className="flex gap-2">
-                <Button onClick={handleStartImport} disabled={busy || totals.total === 0 || setup?.status === "counting"} className="flex-1 flex items-center gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={handleStartImport} disabled={busy || totals.total === 0 || setup?.status === "counting"} className="flex-1 min-w-[140px] flex items-center gap-2">
                   <Play className="h-4 w-4" /> {busy ? "Starting..." : "Start Setup"}
                 </Button>
                 <Button variant="outline" onClick={handleCancel} className="flex items-center gap-2 text-red-600">
@@ -859,9 +870,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
                   return (
                     <div key={t.id} className="border rounded-lg p-3 space-y-1">
-                      <div className="flex justify-between text-sm">
+                      <div className="flex flex-wrap justify-between gap-2 text-sm">
                         <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
-                        <span className="text-slate-500">
+                        <span className="text-slate-500 text-right">
                           {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
                           {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
                           {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
@@ -873,7 +884,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   )
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {["running", "counting"].includes(setup?.status || "") && (
                   <Button variant="outline" onClick={handleCancel} className="flex items-center gap-2 text-red-600">
                     <Ban className="h-4 w-4" /> Cancel Import
@@ -921,12 +932,12 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 return (
                   <Card key={s.id}>
                     <CardContent className="p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-semibold text-sm">{s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span></p>
-                          <p className="text-xs text-slate-500">{s.gmail_address || "No Gmail"}</p>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm break-words">{s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span></p>
+                          <p className="text-xs text-slate-500 break-all">{s.gmail_address || "No Gmail"}</p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"} className={s.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}>
                             {s.status}
                           </Badge>
@@ -971,9 +982,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                             const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
                             return (
                               <div key={t.id} className="border rounded p-2 space-y-1">
-                                <div className="flex justify-between text-xs">
+                                <div className="flex flex-wrap justify-between gap-2 text-xs">
                                   <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
-                                  <span className="text-slate-500">
+                                  <span className="text-slate-500 text-right">
                                     {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
                                     {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
                                   </span>

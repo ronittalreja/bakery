@@ -103,7 +103,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
     for (const item of parsedData.items) {
       dlog(`Processing item: ${item.itemCode} - ${item.itemName}, rate: ${item.rate}`);
       
-      let [product] = await connection.execute('SELECT id, invoice_price, sale_price, name FROM products WHERE item_code = ?', [item.itemCode]);
+      let [product] = await connection.execute('SELECT id, invoice_price, sale_price, gst_rate, name FROM products WHERE item_code = ?', [item.itemCode]);
       let productId;
       
       if (product && product.length > 0) {
@@ -114,6 +114,28 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
         
         dlog(`Product found: ID ${productId}, current invoice_price: ${currentInvoicePrice}, new invoice_price: ${item.rate}`);
         
+        // GST rate: track changes in product_gst_history (effective from this
+        // invoice's date) and keep products.gst_rate at the latest rate.
+        // History is recorded for every invoice — current prices only move
+        // for non-historical uploads, same rule as invoice_price/sale_price.
+        if (item.gstRate !== null && item.gstRate !== undefined) {
+          const currentGst = product[0].gst_rate;
+          if (currentGst === null || Number(currentGst) !== Number(item.gstRate)) {
+            try {
+              await connection.execute(
+                `INSERT INTO product_gst_history
+                 (store_id, product_id, item_code, item_name, old_gst_rate, new_gst_rate, effective_date, invoice_id, invoice_number)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [storeId, productId, item.itemCode, item.itemName,
+                 currentGst, item.gstRate, istDateString(parsedData.invoiceDate), invoiceId, parsedData.invoiceNo]
+              );
+            } catch (e) { console.warn('product_gst_history insert failed:', e.message); }
+          }
+          if (!isHistorical && (currentGst === null || Number(currentGst) !== Number(item.gstRate))) {
+            await connection.execute('UPDATE products SET gst_rate = ?, updated_at = NOW() WHERE id = ?', [item.gstRate, productId]);
+          }
+        }
+
         // For historical invoices, don't update product prices - preserve current prices
         if (!isHistorical) {
           // Update pricing and also ensure category/shelf-life present using item code inference
@@ -157,8 +179,8 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
         
         try {
           const [result] = await connection.execute(
-            'INSERT INTO products (name, item_code, hsn_code, invoice_price, sale_price, grm_value, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [item.itemName, item.itemCode, item.hsnCode, item.rate, newMrp, newGrmValue, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
+            'INSERT INTO products (name, item_code, hsn_code, invoice_price, sale_price, grm_value, gst_rate, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [item.itemName, item.itemCode, item.hsnCode, item.rate, newMrp, newGrmValue, item.gstRate ?? null, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
           );
           productId = result.insertId;
           dlog(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
@@ -180,6 +202,9 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
           uom: item.uom,
           rate: item.rate,
           total: item.total,
+          taxableValue: item.taxableValue,
+          gstRate: item.gstRate,
+          gstAmount: item.gstAmount,
         },
         connection
       );
@@ -1175,6 +1200,7 @@ const uploadMultipleInvoices = async (req, res) => {
         // Create invoice items
         const invoiceItems = invoiceData.items.map(item => ({
           invoiceId: invoice.id,
+          store_id: storeId,
           slNo: item.slNo,
           itemCode: item.itemCode,
           itemName: item.itemName,
@@ -1182,7 +1208,10 @@ const uploadMultipleInvoices = async (req, res) => {
           qty: item.qty,
           uom: item.uom,
           rate: item.rate,
-          total: item.total
+          total: item.total,
+          taxableValue: item.taxableValue,
+          gstRate: item.gstRate,
+          gstAmount: item.gstAmount
         }));
 
         await InvoiceItem.bulkCreate(invoiceItems);

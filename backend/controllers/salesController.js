@@ -54,6 +54,10 @@ const recordSale = async (req, res) => {
 
     // Prepare allocation list using FEFO (earliest expiry first) when batchId not provided
     const referenceDate = istDateString(saleDate);
+    // Any sale dated before today (IST) is historical regardless of the client
+    // flag — the UI never sends it. Past-dated sales must use the MRP/GST
+    // effective on that date and must not mutate current stock.
+    const hist = isHistorical || !!(referenceDate && referenceDate < istToday());
     const allocatedItems = [];
     const decorationItems = [];
 
@@ -96,7 +100,7 @@ const recordSale = async (req, res) => {
       // If batchId provided, validate availability in that batch only
       if (item.batchId) {
         // For historical sales, skip stock validation since we're recording past sales
-        if (!isHistorical) {
+        if (!hist) {
           const [batchRows] = await connection.execute(
             `SELECT id, quantity, expiry_date FROM stock_batches WHERE id = ? AND product_id = ? AND expiry_date > ?`,
             [item.batchId, item.productId, referenceDate]
@@ -140,7 +144,7 @@ const recordSale = async (req, res) => {
       }
 
       // No batchId: allocate across batches by earliest expiry (FEFO)
-      if (isHistorical) {
+      if (hist) {
         // For historical sales, just find any batch for this product
         const [batches] = await connection.execute(
           `SELECT id, quantity, expiry_date 
@@ -216,10 +220,56 @@ const recordSale = async (req, res) => {
         }
       }
 
+    // Freeze pricing & GST rate as they were on saleDate:
+    //  - unit_price: MRP effective on saleDate (latest stock batch invoice_date <= saleDate)
+    //  - gst_rate: latest product_gst_history <= saleDate, else products.gst_rate
+    // Historical sales always get the effective-MRP override; current sales keep
+    // the client-sent price but still snapshot the GST rate.
+    const priceCache = new Map();
+    const gstCache = new Map();
+    for (const it of allocatedItems) {
+      if (!gstCache.has(it.productId)) {
+        const [g] = await connection.execute(
+          `SELECT new_gst_rate FROM product_gst_history
+           WHERE product_id = ? AND effective_date <= ? ORDER BY effective_date DESC, id DESC LIMIT 1`,
+          [it.productId, referenceDate]
+        );
+        let rate = g[0]?.new_gst_rate;
+        if (rate === null || rate === undefined) {
+          const [p] = await connection.execute('SELECT gst_rate FROM products WHERE id = ?', [it.productId]);
+          rate = p[0]?.gst_rate;
+        }
+        gstCache.set(it.productId, rate ?? null);
+      }
+      it.gstRate = gstCache.get(it.productId);
+
+      if (hist && !priceCache.has(it.productId)) {
+        const [b] = await connection.execute(
+          `SELECT sale_price FROM stock_batches
+           WHERE product_id = ? AND store_id = ? AND invoice_date <= ?
+           ORDER BY invoice_date DESC, id DESC LIMIT 1`,
+          [it.productId, storeId, referenceDate]
+        );
+        let mrp = b[0]?.sale_price;
+        if (!mrp) {
+          const [p] = await connection.execute('SELECT sale_price FROM products WHERE id = ?', [it.productId]);
+          mrp = p[0]?.sale_price;
+        }
+        priceCache.set(it.productId, Number(mrp) || null);
+      }
+      if (hist) {
+        const effMrp = priceCache.get(it.productId);
+        if (effMrp && effMrp > 0) {
+          it.unitPrice = effMrp;
+          it.totalPrice = Number((effMrp * it.quantity).toFixed(2));
+        }
+      }
+    }
+
     // Create sale record with cost tracking - use MySQL compatible datetime format
     // For historical sales, use the provided saleDate; for regular sales, use current time
     let saleDateTime;
-    if (isHistorical) {
+    if (hist) {
       // Frontend sends ISO string, convert to MySQL datetime format (IST)
       saleDateTime = istDateTimeString(saleDate);
     } else {
@@ -267,12 +317,12 @@ const recordSale = async (req, res) => {
     for (const item of allocatedItems) {
       // Add sale item for regular product
       await connection.execute(
-        'INSERT INTO sale_items (sale_id, item_id, batch_id, quantity, unit_price, total_price, name, item_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [saleId, item.productId, item.batchId, item.quantity, item.unitPrice, item.totalPrice, item.name || '', 'product']
+        'INSERT INTO sale_items (sale_id, item_id, batch_id, quantity, unit_price, total_price, name, item_type, gst_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [saleId, item.productId, item.batchId, item.quantity, item.unitPrice, item.totalPrice, item.name || '', 'product', item.gstRate ?? null]
       );
       
       // Only update stock for current sales, not historical sales
-      if (!isHistorical) {
+      if (!hist) {
         await connection.execute(
           'UPDATE stock_batches SET quantity = quantity - ? WHERE id = ?',
           [item.quantity, item.batchId]
@@ -284,12 +334,12 @@ const recordSale = async (req, res) => {
     for (const item of decorationItems) {
       // Add sale item for decoration
       await connection.execute(
-        'INSERT INTO sale_items (sale_id, item_id, batch_id, quantity, unit_price, total_price, name, item_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [saleId, item.decorationId, null, item.quantity, item.unitPrice, item.totalPrice, item.name || '', 'decoration']
+        'INSERT INTO sale_items (sale_id, item_id, batch_id, quantity, unit_price, total_price, name, item_type, gst_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [saleId, item.decorationId, null, item.quantity, item.unitPrice, item.totalPrice, item.name || '', 'decoration', null]
       );
       
       // Update decoration stock directly in the same transaction (only for current sales)
-      if (!isHistorical) {
+      if (!hist) {
         await connection.execute(
           'UPDATE decorations SET stock_quantity = stock_quantity - ? WHERE id = ?',
           [item.quantity, item.decorationId]
@@ -298,7 +348,7 @@ const recordSale = async (req, res) => {
     }
 
     // Handle returns adjustment for historical sales
-    if (isHistorical) {
+    if (hist) {
       for (const item of allocatedItems) {
         // Check if this item exists in returns for the same date
         const saleDate = istDateString(saleDateTime);
@@ -726,22 +776,20 @@ const getSalesByDate = async (req, res) => {
         // Emit the item when it has sales OR a credit adjustment - fully-returned
         // items (soldQty = 0) must still show so the credit is visible
         if (soldQty > 0 || creditedQty > 0) {
-          // Compute MRP - first try to use product's MRP from products table, fallback to *1.33
+          // MRP at time of sale = f(this invoice's rate) — product.sale_price is
+          // always formula-derived from the CURRENT invoice_price, so using it
+          // here would misprice historical invoices after a price change.
           const roundUpToNearest5 = (value) => {
             const remainder = value % 5;
             return remainder === 0 ? value : value + (5 - remainder);
           };
 
-          const computeMrp = (invoicePrice, productMrp) => {
-            // Use product MRP if available, otherwise calculate from invoice rate
-            if (productMrp && productMrp > 0) {
-              return productMrp;
-            }
+          const computeMrp = (invoicePrice) => {
             const increased = invoicePrice * 1.33; // +33%
             return roundUpToNearest5(Math.ceil(increased));
           };
 
-          const mrp = computeMrp(item.rate, productInfo.mrp);
+          const mrp = computeMrp(item.rate);
           const soldTotal = mrp * soldQty;
           console.log(`Using MRP: ${mrp} (product MRP: ${productInfo.mrp}, invoice rate: ${item.rate})`);
 
@@ -781,19 +829,15 @@ const getSalesByDate = async (req, res) => {
     }
 
     // Find extra credit note items (not matched against any invoice)
+    // Unmatched credit-note items are valued at the credited unit price
+    // (entry.rate = actual billed price at that time), falling back to the
+    // invoice-rate formula only when no rate was parsed.
     const roundUpToNearest5 = (value) => {
       const remainder = value % 5;
       return remainder === 0 ? value : value + (5 - remainder);
     };
 
-    const computeMrp = (invoicePrice, productMrp) => {
-      // Use product MRP if available, otherwise calculate from invoice rate
-      if (productMrp && productMrp > 0) {
-        return productMrp;
-      }
-      const increased = invoicePrice * 1.33; // +33%
-      return roundUpToNearest5(Math.ceil(increased));
-    };
+    const computeMrp = (invoicePrice) => roundUpToNearest5(Math.ceil(invoicePrice * 1.33));
 
     let extraItemsTotalValue = 0;
     relevantEntries.forEach((entry) => {
@@ -801,8 +845,7 @@ const getSalesByDate = async (req, res) => {
         // This credit note item was not matched against any invoice on its original date
         const productInfo = productMap.get(entry.key) || productByCode.get(entry.key);
         if (productInfo?.category === 'packing_material') return;
-        const productMrp = productInfo ? productInfo.mrp : null;
-        const mrp = computeMrp(entry.rate || 0, productMrp);
+        const mrp = entry.rate && entry.rate > 0 ? Number(entry.rate) : computeMrp(entry.rate || 0);
         const mrpValue = mrp * entry.quantity;
         extraItemsTotalValue += mrpValue;
         crdrStatus.extraItems.push({

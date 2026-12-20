@@ -152,7 +152,7 @@ class CreditNoteParser {
 
     // --- Items region: from column header to "Gross Total"/"Reason"/"Tax Summary" ---
     const itemsEnd = this.findItemsEnd(lines, itemsStart);
-    const itemLines = lines.slice(itemsStart, itemsEnd);
+    const itemLines = this.mergeWrappedItems(lines.slice(itemsStart, itemsEnd));
 
     // Extract date markers + items in order
     const groups = []; // [{ returnDate, items: [] }]
@@ -174,8 +174,8 @@ class CreditNoteParser {
       // Column header repeat - skip (items continue under previous date)
       if (/Item Description of Goods/.test(line)) continue;
 
-      // Item line?
-      const item = this.parseItemLine(line);
+      // Item line? (spaced format, then compact no-space format)
+      const item = this.parseItemLine(line) || this.parseCompactItemLine(line);
       if (item) {
         if (!currentGroup) {
           // Items before any date marker -> group under credit note date
@@ -384,6 +384,86 @@ class CreditNoteParser {
       taxRate: parseFloat(taxRate),
       amount: parseFloat(amount),
     };
+  }
+
+  /**
+   * Compact format — pdf-parse merges all columns with no spaces:
+   *   1OG152ALPINE CHOCO - S190590102.00NOS337.50675.000.00642.865.0032.14
+   * sl, itemCode, description, hsn(8), qty, uom, rate, total, rtd, taxable, taxRate, amount
+   * Only used when parseItemLine fails — the spaced format is untouched.
+   */
+  parseCompactItemLine(line) {
+    const m = line.match(
+      /^(\d{1,3})([A-Z]{2}\d{3,4})([A-Z0-9][A-Z0-9 .()&'/-]*?)(\d{8})(\d+\.\d{2})([A-Za-z]{2,6})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})$/
+    );
+    if (!m) return null;
+    const [, sl, itemCode, description, hsnCode, qty, , rate, total, rtd, taxable, taxRate, amount] = m;
+    if (!description || !description.trim()) return null;
+    return {
+      sl: parseInt(sl, 10),
+      itemCode,
+      description: description.trim(),
+      hsnCode,
+      quantity: parseFloat(qty),
+      rate: parseFloat(rate),
+      total: parseFloat(total),
+      rtd: parseFloat(rtd),
+      taxable: parseFloat(taxable),
+      taxRate: parseFloat(taxRate),
+      amount: parseFloat(amount),
+    };
+  }
+
+  /**
+   * Some PDFs wrap a compact item across 2-3 lines: the sl+code+description
+   * start on one line, the description continues, and the numeric tail
+   * (hsn+qty+uom+6 amounts) lands on its own line:
+   *   1SR042ADDITIONAL DISCOUNT FOR SWIGGY ( NON-
+   *   GST )
+   *   160100101.00NOS2623.002623.000.002623.000.000.00
+   * Merge those back into a single line so parseCompactItemLine can read it.
+   * Lines that don't form a complete wrapped item are left untouched.
+   */
+  mergeWrappedItems(itemLines) {
+    const TAIL = /^(\d{8})(\d+\.\d{2})([A-Za-z]{2,6})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})(\d+\.\d{2})\s*$/;
+    const HEAD = /^(\d{1,3})([A-Z]{2}\d{3,4})/;
+    const consumed = new Set();
+    const merged = [];
+
+    for (let j = 0; j < itemLines.length; j++) {
+      if (consumed.has(j)) continue;
+      const line = itemLines[j];
+      if (!TAIL.test(line.trim())) { merged.push(line); continue; }
+
+      // Walk back up to 4 lines for the sl+code head; everything between must
+      // be plain description continuation (no markers, headers or items).
+      let headIdx = -1;
+      for (let k = j - 1; k >= Math.max(0, j - 4); k--) {
+        if (consumed.has(k)) break;
+        const prev = itemLines[k].trim();
+        if (!prev) continue;
+        if (HEAD.test(prev)) { headIdx = k; break; }
+        if (this.extractReturnDateMarker(prev) || /Item Description of Goods/.test(prev)) break;
+        // a line that already parses as a full item means no wrap in progress
+        if (this.parseItemLine(prev) || this.parseCompactItemLine(prev)) break;
+      }
+      if (headIdx === -1) { merged.push(line); continue; }
+
+      const parts = [itemLines[headIdx].trimEnd()];
+      let ok = true;
+      for (let k = headIdx + 1; k < j; k++) {
+        const mid = itemLines[k].trim();
+        if (!mid) continue;
+        if (this.extractReturnDateMarker(mid) || /Item Description of Goods/.test(mid) ||
+            this.parseItemLine(mid) || this.parseCompactItemLine(mid)) { ok = false; break; }
+        parts.push(mid);
+      }
+      if (!ok) { merged.push(line); continue; }
+      parts.push(line.trim());
+      for (let k = headIdx; k <= j; k++) consumed.add(k);
+      merged.push(parts.join(' '));
+    }
+    return merged;
   }
 
   extractTotals(lines) {

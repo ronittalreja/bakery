@@ -142,6 +142,7 @@ app.use('/api/expenses', authMiddleware(['store_manager', 'staff', 'super_admin'
 app.use('/api/reports', authMiddleware(['super_admin']), require('./routes/reports'));
 app.use('/api/ros-receipts', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/rosReceipts'));
 app.use('/api/insights', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/insights'));
+app.use('/api/taxation', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/taxation'));
 app.use('/api/tomorrow-ai/products', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAIProducts'));
 app.use('/api/tomorrow-ai', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAI'));
 app.use('/api/tomorrow-ai/features', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAIFeatures'));
@@ -810,6 +811,14 @@ async function ensureColumn(table, column, type) {
     console.log('Updated existing users with store_id');
   } catch (e) {
     console.warn('Update users with store_id warning:', e.message);
+  }
+
+  // Taxation schema (products.gst_rate, sale_items.gst_rate, product_gst_history,
+  // invoice_items tax cols, invoices.tax_summary) — idempotent, additive only.
+  try {
+    await require('./utils/ensureTaxSchema').ensureTaxSchema();
+  } catch (e) {
+    console.warn('ensureTaxSchema warning:', e.message);
   }
 
   app.listen(PORT, () => {
