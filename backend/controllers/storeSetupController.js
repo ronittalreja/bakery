@@ -109,7 +109,13 @@ const listSetups = async (req, res) => {
   try {
     await ensureSetupTables();
     const [rows] = await db.execute(
-      `SELECT s.*, st.store_code, st.store_name
+      `SELECT s.*, st.store_code, st.store_name,
+        (SELECT COUNT(*) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS task_total,
+        (SELECT COALESCE(SUM(t.total_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_total,
+        (SELECT COALESCE(SUM(t.processed_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_processed,
+        (SELECT COALESCE(SUM(t.uploaded_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_uploaded,
+        (SELECT COALESCE(SUM(t.failed_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_failed,
+        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_pending
        FROM store_setups s JOIN stores st ON st.id = s.store_id
        ORDER BY s.id DESC`
     );
@@ -276,6 +282,26 @@ const retryFailed = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/:id/skip — abandon remaining uploads, mark complete.
+// Whatever was already uploaded stays; pending/processing tasks are skipped.
+const skipSetup = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    await db.execute(`UPDATE store_setups SET cancel_requested = 1 WHERE id = ?`, [req.params.id]);
+    await db.execute(
+      `UPDATE store_setup_tasks SET status = 'skipped', finished_at = NOW()
+       WHERE setup_id = ? AND status IN ('pending','counted','processing','cancelled','failed')`,
+      [req.params.id]
+    );
+    await db.execute(`UPDATE store_setups SET status = 'completed', cancel_requested = 0 WHERE id = ?`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // POST /api/store-setup/:id/cancel — request cancellation (checked between messages)
 const cancelSetup = async (req, res) => {
   try {
@@ -406,6 +432,7 @@ module.exports = {
   startCounts,
   startSetup,
   retryFailed,
+  skipSetup,
   cancelSetup,
   deleteSetup,
   syncNow,

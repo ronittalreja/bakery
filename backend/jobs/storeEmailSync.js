@@ -90,10 +90,11 @@ const fetchNewMessageIds = async (setup, state) => {
     }
   }
 
-  // Fallback / first run: date-window scan of PDF mails from the store's senders
+  // Fallback / first run: date-window scan of PDF mails from the store's senders.
+  // First run only looks back 2 days — older mail is the bulk importer's job.
   const since = state?.last_sync_at
     ? new Date(state.last_sync_at)
-    : new Date(Date.now() - 7 * 24 * 3600 * 1000); // first run: last 7 days only
+    : new Date(Date.now() - 2 * 24 * 3600 * 1000);
   const y = since.getUTCFullYear();
   const m = String(since.getUTCMonth() + 1).padStart(2, '0');
   const d = String(since.getUTCDate()).padStart(2, '0');

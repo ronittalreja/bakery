@@ -1325,12 +1325,24 @@ const getCreditNotesInRos = async (req, res) => {
     
     const rosParams = [...storeParams];
     
-    if (month) {
-      rosQuery += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(receipt_date, '%Y-%m') = ?` : ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
-      rosParams.push(month);
-    } else if (storeParams.length) {
-      rosQuery += ` WHERE store_id = ?`;
+    // Month filter: supports 'YYYY-MM', 'YYYY-all' (Full Year), bare 'YYYY', 'all'
+    let monthCond = null;
+    let monthParam = null;
+    const mStr = String(month || '');
+    const allMatch = mStr.match(/^(\d{4})-all$/);
+    if (allMatch || /^\d{4}$/.test(mStr)) {
+      monthCond = 'YEAR(receipt_date) = ?';
+      monthParam = allMatch ? allMatch[1] : mStr;
+    } else if (mStr && mStr !== 'all') {
+      monthCond = `DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
+      monthParam = mStr;
     }
+
+    const whereParts = [];
+    if (storeParams.length) whereParts.push('store_id = ?');
+    if (monthCond) whereParts.push(monthCond);
+    if (whereParts.length) rosQuery += ` WHERE ${whereParts.join(' AND ')}`;
+    if (monthParam) rosParams.push(monthParam);
     
     const [rosReceipts] = await db.execute(rosQuery, rosParams);
     
@@ -1456,12 +1468,24 @@ const getCreditNotesNotInRos = async (req, res) => {
     
     const rosParams = [...storeParams];
     
-    if (month) {
-      rosQuery += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(receipt_date, '%Y-%m') = ?` : ` WHERE DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
-      rosParams.push(month);
-    } else if (storeParams.length) {
-      rosQuery += ` WHERE store_id = ?`;
+    // Month filter: supports 'YYYY-MM', 'YYYY-all' (Full Year), bare 'YYYY', 'all'
+    let monthCond = null;
+    let monthParam = null;
+    const mStr = String(month || '');
+    const allMatch = mStr.match(/^(\d{4})-all$/);
+    if (allMatch || /^\d{4}$/.test(mStr)) {
+      monthCond = 'YEAR(receipt_date) = ?';
+      monthParam = allMatch ? allMatch[1] : mStr;
+    } else if (mStr && mStr !== 'all') {
+      monthCond = `DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
+      monthParam = mStr;
     }
+
+    const whereParts = [];
+    if (storeParams.length) whereParts.push('store_id = ?');
+    if (monthCond) whereParts.push(monthCond);
+    if (whereParts.length) rosQuery += ` WHERE ${whereParts.join(' AND ')}`;
+    if (monthParam) rosParams.push(monthParam);
     
     const [rosReceipts] = await db.execute(rosQuery, rosParams);
     

@@ -57,8 +57,9 @@ const isCancelled = async (setupId) => {
 };
 
 const markCancelled = async (setupId) => {
+  // Don't clobber 'completed' — skipSetup sets that before cancelling workers
   await db.execute(
-    `UPDATE store_setups SET status = 'cancelled', cancel_requested = 1 WHERE id = ?`,
+    `UPDATE store_setups SET status = 'cancelled', cancel_requested = 1 WHERE id = ? AND status != 'completed'`,
     [setupId]
   );
   await db.execute(

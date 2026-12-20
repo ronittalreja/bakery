@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { apiClient } from "@/lib/apiClient"
 
 interface SetupTask {
@@ -37,6 +38,12 @@ interface Setup {
   years?: number[]
   status: string
   last_error?: string
+  task_total?: number
+  docs_total?: number
+  docs_processed?: number
+  docs_uploaded?: number
+  docs_failed?: number
+  docs_pending?: number
 }
 
 type Step = "list" | "store" | "email" | "oauth-wait" | "counts" | "progress"
@@ -86,6 +93,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [copied, setCopied] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Setup | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [liveMap, setLiveMap] = useState<Record<number, { setup: Setup; tasks: SetupTask[] }>>({})
 
   const token = () => localStorage.getItem("token") || ""
 
@@ -119,6 +128,29 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (tab === "sync") fetchSyncStatus()
   }, [tab, fetchSyncStatus])
+
+  // Live per-task progress for active setups inside the history sheet
+  useEffect(() => {
+    if (!historyOpen) { setLiveMap({}); return }
+    let cancelled = false
+    const tick = async () => {
+      const active = setups.filter((s) => ["counting", "running"].includes(s.status))
+      const map: Record<number, { setup: Setup; tasks: SetupTask[] }> = {}
+      for (const s of active) {
+        try {
+          const d = await apiClient<{ success: boolean; setup: Setup; tasks: SetupTask[] }>(`/api/store-setup/${s.id}`, {
+            headers: { Authorization: `Bearer ${token()}` },
+          })
+          map[s.id] = { setup: d.setup, tasks: d.tasks || [] }
+        } catch { /* keep old */ }
+      }
+      if (!cancelled) setLiveMap(map)
+    }
+    tick()
+    const iv = setInterval(tick, 3000)
+    return () => { cancelled = true; clearInterval(iv) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyOpen, setups])
 
   const handleSyncNow = async () => {
     setSyncBusy(true)
@@ -267,6 +299,25 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       })
       setStep("progress")
       startProgressPolling(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSkip = async () => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/skip`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      stopPolling()
+      await fetchSetups()
+      resetToList()
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -470,7 +521,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         {tab === "import" && step === "list" && (
           <>
             {header("Store Setup", "Create a store and import its historical invoices, credit notes and ROS receipts from Gmail")}
-            <div className="flex justify-end mb-4">
+            <div className="flex justify-end gap-2 mb-4">
+              <Button variant="outline" onClick={() => setHistoryOpen(true)} className="flex items-center gap-2">
+                <RefreshCw className="h-4 w-4" /> History
+              </Button>
               <Button onClick={() => { setStep("store"); setSetup(null) }} className="flex items-center gap-2">
                 <Store className="h-4 w-4" /> New Store Setup
               </Button>
@@ -684,6 +738,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 <Button variant="outline" onClick={handleCancel} className="flex items-center gap-2 text-red-600">
                   <Ban className="h-4 w-4" /> Cancel
                 </Button>
+                <Button variant="outline" onClick={handleSkip} disabled={busy} className="flex items-center gap-2 text-slate-600">
+                  Skip Remaining
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -744,6 +801,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                     <CheckCircle className="h-4 w-4" /> Done — {totals.uploaded} uploaded, {totals.failed} failed, {totals.skipped} skipped
                   </div>
                 )}
+                {["running", "counting"].includes(setup?.status || "") && (
+                  <Button variant="outline" onClick={handleSkip} disabled={busy} className="flex items-center gap-2 text-slate-600">
+                    Skip Remaining
+                  </Button>
+                )}
                 {totals.failed > 0 && !["running", "counting"].includes(setup?.status || "") && (
                   <Button variant="outline" onClick={handleRetryFailed} disabled={busy} className="flex items-center gap-2 text-amber-700 border-amber-300">
                     <RefreshCw className="h-4 w-4" /> {busy ? "Retrying..." : `Retry ${totals.failed} Failed`}
@@ -758,6 +820,75 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             </CardContent>
           </Card>
         )}
+
+        {/* Setup history slider — all past setups with pending/failed counts */}
+        <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+          <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
+            <SheetHeader>
+              <SheetTitle>Setup History</SheetTitle>
+            </SheetHeader>
+            <div className="mt-4 space-y-3">
+              {setups.length === 0 && <p className="text-sm text-slate-500 text-center py-8">No setups yet.</p>}
+              {setups.map((s) => {
+                const live = liveMap[s.id]
+                const shownTasks = live?.tasks || []
+                const pending = s.docs_pending || 0
+                const failed = s.docs_failed || 0
+                const resumable = !["draft", "pending_oauth"].includes(s.status)
+                return (
+                  <Card key={s.id}>
+                    <CardContent className="p-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-semibold text-sm">{s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span></p>
+                          <p className="text-xs text-slate-500">{s.gmail_address || "No Gmail"}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"}>
+                            {s.status}
+                          </Badge>
+                          {resumable && (
+                            <Button
+                              size="sm" variant="outline"
+                              onClick={() => { setHistoryOpen(false); resumeSetup(s) }}
+                            >
+                              {pending > 0 || failed > 0 ? "Continue" : s.status === "completed" ? "View" : "Resume"}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        ↑{s.docs_uploaded || 0} uploaded{pending > 0 && <> · <span className="text-amber-600 font-medium">{pending} pending</span></>}
+                        {failed > 0 && <> · <span className="text-red-600 font-medium">{failed} failed</span></>}
+                        {(s.docs_total || 0) > 0 && <> · {s.docs_processed || 0}/{s.docs_total} processed</>}
+                      </p>
+                      {/* live per-task tracker for running setups */}
+                      {live && shownTasks.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {shownTasks.map((t) => {
+                            const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
+                            return (
+                              <div key={t.id} className="border rounded p-2 space-y-1">
+                                <div className="flex justify-between text-xs">
+                                  <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
+                                  <span className="text-slate-500">
+                                    {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
+                                    {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
+                                  </span>
+                                </div>
+                                <Progress value={pct} className="h-1" />
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          </SheetContent>
+        </Sheet>
 
         {/* Delete setup confirmation */}
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

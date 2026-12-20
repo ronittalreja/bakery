@@ -35,8 +35,16 @@ const getAllRosReceipts = async (req, res) => {
     const params = [storeId];
     
     if (month) {
-      query += ` AND DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
-      params.push(month);
+      const m = String(month);
+      const allMatch = m.match(/^(\d{4})-all$/);
+      if (allMatch || /^\d{4}$/.test(m)) {
+        // Full Year: "2026-all" or bare "2026"
+        query += ` AND YEAR(receipt_date) = ?`;
+        params.push(allMatch ? allMatch[1] : m);
+      } else if (m !== 'all') {
+        query += ` AND DATE_FORMAT(receipt_date, '%Y-%m') = ?`;
+        params.push(m);
+      }
     }
     
     query += ` ORDER BY receipt_date DESC, created_at DESC`;

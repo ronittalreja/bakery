@@ -47,6 +47,7 @@ router.patch('/:id/email-config', ctrl.saveEmailConfig);
 router.post('/:id/counts', ctrl.startCounts);
 router.post('/:id/start', ctrl.startSetup);
 router.post('/:id/retry-failed', ctrl.retryFailed);
+router.post('/:id/skip', ctrl.skipSetup);
 router.post('/:id/cancel', ctrl.cancelSetup);
 router.delete('/:id', ctrl.deleteSetup);
 
