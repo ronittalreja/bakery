@@ -120,7 +120,16 @@ const listSetups = async (req, res) => {
         (SELECT COALESCE(SUM(t.processed_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_processed,
         (SELECT COALESCE(SUM(t.uploaded_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_uploaded,
         (SELECT COALESCE(SUM(t.failed_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_failed,
-        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_pending
+        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id) AS docs_pending,
+        (SELECT COALESCE(SUM(t.uploaded_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'invoice') AS inv_uploaded,
+        (SELECT COALESCE(SUM(t.uploaded_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'crdr') AS crdr_uploaded,
+        (SELECT COALESCE(SUM(t.uploaded_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'ros') AS ros_uploaded,
+        (SELECT COALESCE(SUM(t.total_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'invoice') AS inv_total,
+        (SELECT COALESCE(SUM(t.total_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'crdr') AS crdr_total,
+        (SELECT COALESCE(SUM(t.total_count),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'ros') AS ros_total,
+        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'invoice') AS inv_pending,
+        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'crdr') AS crdr_pending,
+        (SELECT COALESCE(SUM(GREATEST(t.total_count - t.processed_count, 0)),0) FROM store_setup_tasks t WHERE t.setup_id = s.id AND t.doc_type = 'ros') AS ros_pending
        FROM store_setups s JOIN stores st ON st.id = s.store_id
        ORDER BY s.id DESC`
     );
@@ -412,7 +421,17 @@ const syncStatus = async (req, res) => {
        WHERE s.oauth_refresh_token IS NOT NULL
        ORDER BY s.store_id`
     );
-    res.json({ success: true, stores: rows });
+    // A 'syncing' status older than 10 min means the run died mid-sync
+    // (deploy/restart) — report it as idle so the UI doesn't lie.
+    const staleMs = 10 * 60 * 1000;
+    const now = Date.now();
+    const stores = rows.map((r) => {
+      if (r.status === 'syncing' && r.updated_at && now - new Date(r.updated_at).getTime() > staleMs) {
+        return { ...r, status: 'idle' };
+      }
+      return r;
+    });
+    res.json({ success: true, stores });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

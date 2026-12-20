@@ -22,6 +22,7 @@ const RECEIPT_SENDERS = [
 
 const MAX_MESSAGES_PER_RUN = 400;   // bound runtime per store per tick
 const SEEN_IDS_CAP = 1500;
+const SYNC_STALE_MS = 10 * 60 * 1000; // 'syncing' older than this = dead run (restart/crash)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let tableEnsured = false;
@@ -137,6 +138,14 @@ const syncStore = async (setup) => {
   await ensureSyncTable();
   const storeId = setup.store_id;
   const state = await getState(storeId);
+
+  // Skip if a sync is genuinely in progress; a stale 'syncing' means the
+  // process died mid-run (deploy/restart) — safe to take over.
+  if (state?.status === 'syncing' && state.updated_at &&
+      Date.now() - new Date(state.updated_at).getTime() < SYNC_STALE_MS) {
+    return { storeId, skipped: 'already syncing' };
+  }
+
   const seen = new Set(Array.isArray(state?.seen_ids) ? state.seen_ids : (typeof state?.seen_ids === 'string' ? JSON.parse(state.seen_ids || '[]') : []));
 
   await saveState(storeId, { status: 'syncing', last_error: null });

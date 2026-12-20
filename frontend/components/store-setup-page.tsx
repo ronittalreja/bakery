@@ -44,6 +44,15 @@ interface Setup {
   docs_uploaded?: number
   docs_failed?: number
   docs_pending?: number
+  inv_uploaded?: number
+  crdr_uploaded?: number
+  ros_uploaded?: number
+  inv_total?: number
+  crdr_total?: number
+  ros_total?: number
+  inv_pending?: number
+  crdr_pending?: number
+  ros_pending?: number
 }
 
 type Step = "list" | "store" | "email" | "oauth-wait" | "counts" | "progress"
@@ -541,7 +550,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       <p className="text-sm text-slate-500">{s.gmail_address || "No Gmail configured"}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"}>
+                      <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"} className={s.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}>
                         {s.status}
                       </Badge>
                       <Button size="sm" variant="outline" onClick={() => resumeSetup(s)}>
@@ -844,7 +853,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           <p className="text-xs text-slate-500">{s.gmail_address || "No Gmail"}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"}>
+                          <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"} className={s.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}>
                             {s.status}
                           </Badge>
                           {resumable && (
@@ -862,6 +871,25 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         {failed > 0 && <> · <span className="text-red-600 font-medium">{failed} failed</span></>}
                         {(s.docs_total || 0) > 0 && <> · {s.docs_processed || 0}/{s.docs_total} processed</>}
                       </p>
+                      {(s.docs_uploaded || 0) > 0 && (
+                        <p className="text-[11px]">
+                          {([
+                            [DOC_LABELS.invoice, s.inv_uploaded, s.inv_total],
+                            [DOC_LABELS.crdr, s.crdr_uploaded, s.crdr_total],
+                            [DOC_LABELS.ros, s.ros_uploaded, s.ros_total],
+                          ] as const).map(([label, up, tot], i) => (
+                            <span key={label}>
+                              {i > 0 && <span className="text-slate-300"> · </span>}
+                              {label} <span className="text-green-600 font-medium">{up || 0}</span><span className="text-orange-500">/{tot || 0}</span>
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                      {pending > 0 && (
+                        <p className="text-[11px] text-red-600">
+                          Pending — {DOC_LABELS.invoice}: {s.inv_pending || 0} · {DOC_LABELS.crdr}: {s.crdr_pending || 0} · {DOC_LABELS.ros}: {s.ros_pending || 0}
+                        </p>
+                      )}
                       {/* live per-task tracker for running setups */}
                       {live && shownTasks.length > 0 && (
                         <div className="space-y-1.5 pt-1">
