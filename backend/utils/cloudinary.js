@@ -27,6 +27,7 @@ const makeStorage = (type) => ({
       if (err) return cb(err);
       cb(null, {
         fieldname: file.fieldname,
+        filename: result.public_id, // controllers bind this — must never be undefined
         originalname: file.originalname,
         mimetype: file.mimetype,
         path: result.secure_url,
