@@ -10,6 +10,8 @@
 const db = require('../config/database');
 const gmail = require('../utils/gmailClient');
 const worker = require('./storeSetupWorker');
+const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../utils/jwtSecret');
 
 const RECEIPT_SENDERS = [
   'receipt@mongini.in',
@@ -18,6 +20,7 @@ const RECEIPT_SENDERS = [
   'receipt3@mongini.in',
   'receipt4@mongini.in',
   'receipt5@mongini.in',
+  'receipt6@mongini.in',
 ];
 
 const MAX_MESSAGES_PER_RUN = 400;   // bound runtime per store per tick
@@ -68,8 +71,17 @@ const ensureSyncColumns = async () => {
 };
 
 const senderQuery = (setup) => {
-  if (setup.sender_email) return `from:${setup.sender_email}`;
-  return `{${RECEIPT_SENDERS.map((s) => `from:${s}`).join(' ')}}`;
+  // Every store watches ALL receipt*@mongini.in senders plus any custom
+  // addresses added via extra_senders (and legacy sender_email if set).
+  const senders = new Set(RECEIPT_SENDERS);
+  if (setup.sender_email) senders.add(String(setup.sender_email).toLowerCase());
+  let extra = [];
+  try { extra = JSON.parse(setup.extra_senders || '[]'); } catch { extra = []; }
+  for (const e of Array.isArray(extra) ? extra : []) {
+    const v = String(e || '').trim().toLowerCase();
+    if (v) senders.add(v);
+  }
+  return `{${[...senders].map((s) => `from:${s}`).join(' ')}}`;
 };
 
 const getState = async (storeId) => {
@@ -129,7 +141,56 @@ const fetchNewMessageIds = async (setup, state) => {
   return { ids, viaHistory: false };
 };
 
-const processMessage = async (setup, messageId, uploadJwt) => {
+// ---- Store-code (Rxxxx) routing -------------------------------------------
+// Franchise docs carry the receiver's shop code (e.g. "... ENTERPRISE ( SHAHAD ) - R3309").
+// If a PDF resolves to exactly one known store code, the file is uploaded to
+// THAT store; otherwise it falls back to the store that owns the mailbox.
+
+const CODE_MAP_TTL = 10 * 60 * 1000;
+let codeMapCache = { at: 0, map: null };
+
+const loadStoreCodeMap = async () => {
+  if (codeMapCache.map && Date.now() - codeMapCache.at < CODE_MAP_TTL) return codeMapCache.map;
+  const [rows] = await db.execute('SELECT id, store_code FROM stores');
+  const map = new Map();
+  for (const r of rows) map.set(String(r.store_code).toUpperCase(), r.id);
+  codeMapCache = { at: Date.now(), map };
+  return map;
+};
+
+const extractPdfStoreCodes = async (buffer, maxPages = 5) => {
+  try {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true }).promise;
+    const anyCodes = new Set();
+    const receiverCodes = new Set();
+    const pages = Math.min(doc.numPages, maxPages);
+    for (let p = 1; p <= pages; p++) {
+      const page = await doc.getPage(p);
+      const tc = await page.getTextContent();
+      const rows = new Map();
+      for (const item of tc.items) {
+        if (!item.str || !item.str.trim()) continue;
+        const y = Math.round(item.transform[5] * 2) / 2;
+        if (!rows.has(y)) rows.set(y, []);
+        rows.get(y).push({ x: item.transform[4], str: item.str });
+      }
+      for (const items of rows.values()) {
+        const line = items.sort((a, b) => a.x - b.x).map((i) => i.str).join(' ');
+        const m = line.match(/\bR\d{3,6}\b/i);
+        if (!m) continue;
+        const code = m[0].toUpperCase();
+        anyCodes.add(code);
+        if (/ENTERPRISE/i.test(line)) receiverCodes.add(code);
+      }
+    }
+    return receiverCodes.size ? [...receiverCodes] : [...anyCodes];
+  } catch {
+    return [];
+  }
+};
+
+const processMessage = async (setup, messageId, ctx) => {
   const msg = await gmail.getMessageFull(setup.oauth_refresh_token, messageId);
   const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
   const docType = worker.classifySubject(subject);
@@ -143,12 +204,27 @@ const processMessage = async (setup, messageId, uploadJwt) => {
     try {
       const file = await gmail.getAttachment(setup.oauth_refresh_token, messageId, att.attachmentId);
       if (!file.data?.length) { skipped++; continue; }
+
+      // Route by receiver store code (Rxxxx) when unambiguous; else own store
+      let targetStoreId = setup.store_id;
+      let targetToken = ctx.uploadJwt;
+      try {
+        const codes = await extractPdfStoreCodes(file.data);
+        if (codes.length === 1) {
+          const mapped = ctx.codeMap?.get(codes[0]);
+          if (mapped && mapped !== setup.store_id) {
+            targetStoreId = mapped;
+            targetToken = await ctx.tokenFor(targetStoreId);
+          }
+        }
+      } catch { /* routing is best-effort — fall back to own store */ }
+
       const up = await worker.uploadPdf({
         buffer: file.data,
         filename: att.filename || `${messageId}.pdf`,
         docType,
-        storeId: setup.store_id,
-        token: uploadJwt,
+        storeId: targetStoreId,
+        token: targetToken,
       });
       if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
@@ -184,9 +260,32 @@ const syncStore = async (setup) => {
   let latestHistoryId = state?.history_id || null;
   const uploadJwt = await worker.uploadTokenFor(setup);
 
+  // Routing context: store-code map + per-store upload tokens (cached)
+  const tokens = new Map([[storeId, uploadJwt]]);
+  const ctx = {
+    uploadJwt,
+    codeMap: await loadStoreCodeMap(),
+    tokenFor: async (sid) => {
+      if (!tokens.has(sid)) {
+        const [users] = await db.execute(
+          `SELECT id, username, role FROM users WHERE store_id = ? AND role = 'store_manager' LIMIT 1`,
+          [sid]
+        );
+        const u = users[0];
+        if (!u) throw new Error(`no store_manager user for store ${sid}`);
+        tokens.set(sid, jwt.sign(
+          { id: u.id, username: u.username, role: 'store_manager', store_id: sid },
+          getJwtSecret(),
+          { expiresIn: '6h' }
+        ));
+      }
+      return tokens.get(sid);
+    },
+  };
+
   for (const id of fresh) {
     try {
-      const r = await processMessage(setup, id, uploadJwt);
+      const r = await processMessage(setup, id, ctx);
       uploaded += r.uploaded; skipped += r.skipped; failed += r.failed; processed++;
       if (r.uploaded > 0 && r.docType === 'invoice') invUp += r.uploaded;
       else if (r.uploaded > 0 && r.docType === 'crdr') crdrUp += r.uploaded;

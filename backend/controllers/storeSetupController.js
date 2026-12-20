@@ -37,6 +37,11 @@ const ensureSetupTables = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  try {
+    await db.execute(`ALTER TABLE store_setups ADD COLUMN extra_senders JSON DEFAULT NULL AFTER sender_email`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
   tablesEnsured = true;
 };
 
@@ -241,6 +246,26 @@ const startCounts = async (req, res) => {
   }
 };
 
+// PATCH /api/store-setup/:id/senders — replace the custom sender watch-list.
+// The sync always watches all receipt*@mongini.in addresses; this adds extras.
+const updateSenders = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT id FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const raw = Array.isArray(req.body?.extra_senders) ? req.body.extra_senders : [];
+    const clean = [...new Set(raw.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+    const bad = clean.filter((e) => !e.includes('@'));
+    if (bad.length) {
+      return res.status(400).json({ success: false, error: `Invalid email address(es): ${bad.join(', ')}` });
+    }
+    await db.execute('UPDATE store_setups SET extra_senders = ? WHERE id = ?', [JSON.stringify(clean), req.params.id]);
+    res.json({ success: true, extra_senders: clean });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // POST /api/store-setup/:id/start — begin download+upload
 const startSetup = async (req, res) => {
   try {
@@ -414,7 +439,7 @@ const syncStatus = async (req, res) => {
     const sync = require('../jobs/storeEmailSync');
     await sync.ensureSyncTable();
     const [rows] = await db.execute(
-      `SELECT ses.*, st.store_code, st.store_name, s.gmail_address, s.sender_email, s.status AS setup_status
+      `SELECT ses.*, st.store_code, st.store_name, s.id AS setup_id, s.gmail_address, s.sender_email, s.extra_senders, s.status AS setup_status
        FROM store_setups s
        JOIN stores st ON st.id = s.store_id
        LEFT JOIN store_email_sync ses ON ses.store_id = s.store_id
@@ -502,5 +527,6 @@ module.exports = {
   deleteSetup,
   syncNow,
   syncStatus,
+  updateSenders,
   monitorStatus,
 };

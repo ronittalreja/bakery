@@ -60,10 +60,12 @@ type Tab = "import" | "sync"
 
 interface SyncStore {
   store_id: number
+  setup_id?: number
   store_code?: string
   store_name?: string
   gmail_address?: string
   sender_email?: string
+  extra_senders?: string | null
   setup_status?: string
   status?: string | null
   last_sync_at?: string | null
@@ -84,6 +86,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<Tab>("import")
   const [syncStores, setSyncStores] = useState<SyncStore[]>([])
   const [syncBusy, setSyncBusy] = useState(false)
+  const [senderDraft, setSenderDraft] = useState("")
+  const [senderTarget, setSenderTarget] = useState<number | null>(null)
+  const [senderBusy, setSenderBusy] = useState(false)
   const [setups, setSetups] = useState<Setup[]>([])
   const [setup, setSetup] = useState<Setup | null>(null)
   const [tasks, setTasks] = useState<SetupTask[]>([])
@@ -137,6 +142,41 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       setError(e.message)
     }
   }, [])
+
+  const parseExtras = (raw?: string | null): string[] => {
+    try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v : [] } catch { return [] }
+  }
+
+  const saveSenders = async (s: SyncStore, extras: string[]) => {
+    if (!s.setup_id) return
+    setSenderBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${s.setup_id}/senders`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ extra_senders: extras }),
+      })
+      setSenderDraft("")
+      setSenderTarget(null)
+      fetchSyncStatus()
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setSenderBusy(false)
+    }
+  }
+
+  const addSender = (s: SyncStore) => {
+    const v = senderDraft.trim().toLowerCase()
+    if (!v.includes("@")) { setError("Enter a valid email address"); return }
+    const extras = parseExtras(s.extra_senders)
+    if (!extras.includes(v)) extras.push(v)
+    saveSenders(s, extras)
+  }
+
+  const removeSender = (s: SyncStore, email: string) => {
+    saveSenders(s, parseExtras(s.extra_senders).filter((e) => e !== email))
+  }
 
   useEffect(() => {
     if (tab === "sync") fetchSyncStatus()
@@ -504,8 +544,33 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         </p>
                         <p className="text-xs text-slate-500">
                           {s.gmail_address}
-                          {s.sender_email && <span className="text-slate-400"> · from {s.sender_email}</span>}
+                          <span className="text-slate-400"> · watching all receipt*@mongini.in{parseExtras(s.extra_senders).length > 0 && ` +${parseExtras(s.extra_senders).length} custom`}</span>
                         </p>
+                        {parseExtras(s.extra_senders).length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {parseExtras(s.extra_senders).map((em) => (
+                              <Badge key={em} variant="secondary" className="text-[10px] font-normal">
+                                {em}
+                                <button className="ml-1 text-slate-400 hover:text-red-500" onClick={() => removeSender(s, em)}>×</button>
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {s.setup_id && (
+                          <div className="flex items-center gap-1 mt-1">
+                            <Input
+                              value={senderTarget === s.store_id ? senderDraft : ""}
+                              onChange={(e) => { setSenderTarget(s.store_id); setSenderDraft(e.target.value) }}
+                              onKeyDown={(e) => { if (e.key === "Enter") addSender(s) }}
+                              placeholder="+ add sender email"
+                              className="h-6 text-[11px] w-40 px-2"
+                            />
+                            <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={senderBusy}
+                              onClick={() => senderTarget === s.store_id && senderDraft.trim() ? addSender(s) : setSenderTarget(s.store_id)}>
+                              +
+                            </Button>
+                          </div>
+                        )}
                         {s.last_error && <p className="text-xs text-red-500 truncate max-w-xs">{s.last_error}</p>}
                       </div>
                       <div className="text-right space-y-1">
