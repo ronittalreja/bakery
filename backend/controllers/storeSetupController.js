@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const gmailOAuth = require('../utils/gmailOAuth');
+const { purgeStoreData } = require('../utils/purgeStore');
 const worker = require('../jobs/storeSetupWorker');
 
 let tablesEnsured = false;
@@ -286,31 +287,14 @@ const deleteSetup = async (req, res) => {
     await connection.execute('DELETE FROM store_setup_tasks WHERE setup_id = ?', [setup.id]);
     await connection.execute('DELETE FROM store_setups WHERE id = ?', [setup.id]);
 
-    // Try to remove the store too — only when it has no transactional data
-    let storeDeleted = false;
-    let storeNote = null;
-    const dataChecks = [
-      ['credit_notes', 'credit notes'],
-      ['invoices', 'invoices'],
-      ['sales', 'sales'],
-      ['returns', 'returns'],
-      ['stock_batches', 'stock batches'],
-    ];
-    let hasData = false;
-    for (const [table] of dataChecks) {
-      const [r] = await connection.execute(`SELECT COUNT(*) AS c FROM ${table} WHERE store_id = ?`, [storeId]);
-      if (r[0].c > 0) { hasData = true; break; }
-    }
-    if (!hasData) {
-      await connection.execute('DELETE FROM users WHERE store_id = ?', [storeId]);
-      await connection.execute('DELETE FROM stores WHERE id = ?', [storeId]);
-      storeDeleted = true;
-    } else {
-      storeNote = 'Store has data — setup removed but store was kept';
-    }
+    // Fully remove the store + login + ALL its data so the Store ID is free
+    // to reuse. Setup-created stores only contain imported/demo data.
+    const [st] = await connection.execute('SELECT store_code FROM stores WHERE id = ?', [storeId]);
+    await purgeStoreData(connection, storeId, st[0]?.store_code);
+    await connection.execute('DELETE FROM stores WHERE id = ?', [storeId]);
 
     await connection.commit();
-    res.json({ success: true, store_deleted: storeDeleted, note: storeNote });
+    res.json({ success: true, store_deleted: true });
   } catch (err) {
     await connection.rollback();
     res.status(500).json({ success: false, error: err.message });
@@ -330,6 +314,25 @@ const syncNow = async (req, res) => {
       .then((results) => console.log('[sync] sweep complete:', JSON.stringify(results)))
       .catch((e) => console.error('[sync] sweep failed:', e.message));
     res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup/sync-status — per-store ongoing email sync state
+const syncStatus = async (req, res) => {
+  try {
+    const sync = require('../jobs/storeEmailSync');
+    await sync.ensureSyncTable();
+    const [rows] = await db.execute(
+      `SELECT ses.*, st.store_code, st.store_name, s.gmail_address, s.sender_email, s.status AS setup_status
+       FROM store_setups s
+       JOIN stores st ON st.id = s.store_id
+       LEFT JOIN store_email_sync ses ON ses.store_id = s.store_id
+       WHERE s.oauth_refresh_token IS NOT NULL
+       ORDER BY s.store_id`
+    );
+    res.json({ success: true, stores: rows });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -372,5 +375,6 @@ module.exports = {
   cancelSetup,
   deleteSetup,
   syncNow,
+  syncStatus,
   monitorStatus,
 };

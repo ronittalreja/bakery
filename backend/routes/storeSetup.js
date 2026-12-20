@@ -41,6 +41,7 @@ router.use(superAdminOnly);
 
 router.post('/', ctrl.createSetup);
 router.get('/', ctrl.listSetups);
+router.get('/sync-status', ctrl.syncStatus);
 router.get('/:id', ctrl.getSetup);
 router.patch('/:id/email-config', ctrl.saveEmailConfig);
 router.post('/:id/counts', ctrl.startCounts);

@@ -116,14 +116,14 @@ const processMessage = async (setup, messageId, uploadJwt) => {
     try {
       const file = await gmail.getAttachment(setup.oauth_refresh_token, messageId, att.attachmentId);
       if (!file.data?.length) { skipped++; continue; }
-      await worker.uploadPdf({
+      const up = await worker.uploadPdf({
         buffer: file.data,
         filename: att.filename || `${messageId}.pdf`,
         docType,
         storeId: setup.store_id,
         token: uploadJwt,
       });
-      uploaded++;
+      if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
       failed++;
       console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);

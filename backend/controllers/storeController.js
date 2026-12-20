@@ -5,6 +5,7 @@ const db = require('../config/database');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { getCredits, addCredits } = require('../utils/waCredits');
+const { purgeStoreData } = require('../utils/purgeStore');
 
 const newBirthdayToken = () => crypto.randomBytes(16).toString('hex');
 
@@ -288,26 +289,9 @@ const deleteStore = async (req, res) => {
       return res.status(404).json({ success: false, error: 'Store not found' });
     }
 
-    // Check if store has any transactional data - block delete to avoid orphans
-    const dataChecks = [
-      ['credit_notes', 'credit notes'],
-      ['invoices', 'invoices'],
-      ['sales', 'sales'],
-      ['returns', 'returns'],
-      ['stock_batches', 'stock batches']
-    ];
-    for (const [table, label] of dataChecks) {
-      const [rows] = await connection.execute(`SELECT COUNT(*) as count FROM ${table} WHERE store_id = ?`, [id]);
-      if (rows[0].count > 0) {
-        await connection.rollback();
-        return res.status(400).json({ success: false, error: `Cannot delete store: it has existing ${label}. Remove the data first or deactivate the store instead.` });
-      }
-    }
-
-    // Delete associated user
-    await connection.execute('DELETE FROM users WHERE store_id = ?', [id]);
-
-    // Delete the store completely
+    // Fully delete the store, its login and ALL of its data so the
+    // Store ID / code is free to reuse. Caller confirms via warning dialog.
+    await purgeStoreData(connection, id, store[0].store_code);
     await connection.execute('DELETE FROM stores WHERE id = ?', [id]);
 
     await connection.commit();

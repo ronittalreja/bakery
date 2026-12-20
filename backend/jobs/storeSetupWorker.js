@@ -239,7 +239,13 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
     let body;
     try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 300) }; }
     if (!res.ok) {
-      const err = new Error(`HTTP ${res.status}: ${body?.error || body?.message || text.slice(0, 200)}`);
+      // "No new X uploaded" = every document in the PDF was already in the DB —
+      // that's a successful dedupe, not a failure.
+      const msg = body?.error || body?.message || text.slice(0, 200);
+      if (/no new|already uploaded|already exists/i.test(String(msg))) {
+        return { __skipped: true, detail: msg };
+      }
+      const err = new Error(`HTTP ${res.status}: ${msg}`);
       err.status = res.status;
       throw err;
     }
@@ -282,12 +288,13 @@ const processTask = async (setup, task) => {
   let uploaded = task.uploaded_count || 0;
   let failed = task.failed_count || 0;
   let skipped = task.skipped_count || 0;
+  let done = task.processed_count || 0; // completed items — drives the UI %
   let lastError = null;
   let sinceFlush = 0;
 
   // Worker pool: 4 messages in flight. processed_index tracks the dispatch
   // cursor — on resume, in-flight items are simply re-fetched (uploads dedupe).
-  const CONCURRENCY = 4;
+  const CONCURRENCY = 6;
   let cursor = task.processed_index || 0;
   let fatalError = null;
   let cancelled = false;
@@ -297,7 +304,7 @@ const processTask = async (setup, task) => {
       `UPDATE store_setup_tasks
        SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, last_error = ?
        WHERE id = ?`,
-      [cursor, cursor, uploaded, failed, skipped, lastError, task.id]
+      [cursor, done, uploaded, failed, skipped, lastError, task.id]
     );
     sinceFlush = 0;
   };
@@ -319,14 +326,14 @@ const processTask = async (setup, task) => {
             try {
               const file = await gmail.getAttachment(gmailToken, messageId, att.attachmentId);
               if (!file.data || file.data.length === 0) { skipped++; continue; }
-              await uploadPdf({
+              const result = await uploadPdf({
                 buffer: file.data,
                 filename: att.filename || `${messageId}.pdf`,
                 docType: task.doc_type,
                 storeId,
                 token: uploadJwt,
               });
-              uploaded++;
+              if (result?.__skipped) skipped++; else uploaded++;
             } catch (err) {
               failed++;
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
@@ -352,8 +359,9 @@ const processTask = async (setup, task) => {
       const i = cursor++;
       if (i >= total) return;
       await processOne(i);
-      await sleep(40);
-      if (++sinceFlush >= 15) await flushAbs();
+      done++;
+      await sleep(20);
+      if (++sinceFlush >= 5) await flushAbs();
     }
   });
   await Promise.all(workers);
@@ -404,8 +412,8 @@ const runProcessing = async (setupId) => {
     runnable.push(t);
   }
 
-  // Run up to 2 tasks concurrently (e.g. invoice + crdr at once)
-  const TASK_CONCURRENCY = 2;
+  // Run up to 3 tasks concurrently (e.g. invoice + crdr + ros at once)
+  const TASK_CONCURRENCY = 3;
   let tIdx = 0;
   await Promise.all(Array.from({ length: TASK_CONCURRENCY }, async () => {
     while (tIdx < runnable.length) {
