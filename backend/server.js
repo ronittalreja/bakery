@@ -143,6 +143,7 @@ app.use('/api/reports', authMiddleware(['super_admin']), require('./routes/repor
 app.use('/api/ros-receipts', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/rosReceipts'));
 app.use('/api/insights', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/insights'));
 app.use('/api/taxation', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/taxation'));
+app.use('/api/extra-products', authMiddleware(['store_manager', 'staff', 'super_admin']), require('./routes/extraProducts'));
 app.use('/api/tomorrow-ai/products', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAIProducts'));
 app.use('/api/tomorrow-ai', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAI'));
 app.use('/api/tomorrow-ai/features', authMiddleware(['super_admin', 'store_manager', 'staff']), require('./routes/tomorrowAIFeatures'));
@@ -819,6 +820,14 @@ async function ensureColumn(table, column, type) {
     await require('./utils/ensureTaxSchema').ensureTaxSchema();
   } catch (e) {
     console.warn('ensureTaxSchema warning:', e.message);
+  }
+
+  // Extra Products schema (extra_products, extra_product_stock, extra_sales,
+  // extra_sale_items) — idempotent, additive only.
+  try {
+    await require('./utils/ensureExtraSchema').ensureExtraSchema();
+  } catch (e) {
+    console.warn('ensureExtraSchema warning:', e.message);
   }
 
   app.listen(PORT, () => {

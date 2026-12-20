@@ -30,6 +30,7 @@ import { ManageProductsPage } from "@/components/manage-products-page";
 import { InsightsPage } from "@/components/insights-page";
 import { ReturnsSummaryPage } from "@/components/returns-summary-page";
 import { ManageDecorationsPage } from "@/components/manage-decorations-page";
+import { ExtraProductsPage } from "@/components/extra-products-page";
 import { StockManagementPage } from "@/components/stock-management-page";
 import { ExpensesTrackingPage } from "@/components/expenses-tracking-page";
 import { PaymentsPage } from "@/components/payments-page";
@@ -55,6 +56,7 @@ type AdminPage =
   | "admin"
   | "manage-products"
   | "manage-decorations"
+  | "extra-products"
   | "manage-stock"
   | "edit-sales"
   | "record-sale"
@@ -177,9 +179,9 @@ useEffect(() => {
     },
     {
       title: "Extra Products",
-      description: "Manage add-on products",
+      description: "Sell & manage add-on products",
       icon: Package,
-      page: "manage-products" as AdminPage,
+      page: "extra-products" as AdminPage,
       color: "bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-200",
     },
     {
@@ -337,6 +339,8 @@ useEffect(() => {
         return <ManageProductsPage onBack={goBack} />;
       case "manage-decorations":
         return <ManageDecorationsPage onBack={goBack} />;
+      case "extra-products":
+        return <ExtraProductsPage onBack={goBack} />;
       case "manage-stock":
         return <StockManagementPage onBack={goBack} />;
       case "edit-sales":

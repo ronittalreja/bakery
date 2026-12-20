@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
-import { Clock, Filter, User, Receipt, TrendingUp, Calendar, AlertCircle, ArrowLeft, CheckCircle, XCircle } from "lucide-react"
+import { Clock, Filter, User, Receipt, TrendingUp, Calendar, AlertCircle, ArrowLeft, CheckCircle, XCircle, Package } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
@@ -42,6 +42,19 @@ interface CrdrStatus {
   netSales: number
 }
 
+interface ExtraSaleTransaction {
+  id: number
+  time: string
+  date: string
+  paymentMethod: string
+  customerType: "walk-in" | "delivery"
+  discount: number
+  grossTotal: number
+  netTotal: number
+  itemsCount: number
+  items: { name: string; quantity: number; unit_price: number; total_price: number }[]
+}
+
 interface SalesTimelinePageProps {
   onBack: () => void;
   storeId?: number;
@@ -61,10 +74,51 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const [error, setError] = useState("")
   const [invoiceAvailable, setInvoiceAvailable] = useState(false)
   const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null)
+  const [extraTransactions, setExtraTransactions] = useState<ExtraSaleTransaction[]>([])
+  const [extraSummary, setExtraSummary] = useState({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+  const [extraPaymentFilter, setExtraPaymentFilter] = usePersistedState('extra_sales_payment_filter', "all")
   const bothAvailable = invoiceAvailable && !!crdrStatus?.available
   const { refreshKey, setIsRefreshing } = useRefresh()
 
   useEffect(() => {
+    const loadExtraSales = async (token: string) => {
+      try {
+        const extraStoreId = storeId || parseInt(localStorage.getItem("selectedStoreId") || "0")
+        const extraResponse = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/extra-products/sales?date=${selectedDate}&store_id=${extraStoreId}`,
+          { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }
+        )
+        const extraData = await extraResponse.json()
+        if (extraResponse.ok && extraData.success) {
+          const mapped = (extraData.data || []).map((s: any) => ({
+            id: s.id,
+            time: s.sale_date ? formatTime(s.sale_date) : "",
+            date: s.sale_date || selectedDate,
+            paymentMethod: s.payment_type || "cash",
+            customerType: s.customer_type || "walk-in",
+            discount: Number(s.discount || 0),
+            grossTotal: Number(s.gross_total || 0),
+            netTotal: Number(s.net_total || 0),
+            itemsCount: Number(s.items_count || 0),
+            items: (s.items || []).map((i: any) => ({
+              name: i.name,
+              quantity: Number(i.quantity || 0),
+              unit_price: Number(i.unit_price || 0),
+              total_price: Number(i.total_price || 0),
+            })),
+          }))
+          setExtraTransactions(mapped)
+          setExtraSummary(extraData.summary || { totalTransactions: 0, totalItems: 0, totalSales: 0 })
+        } else {
+          setExtraTransactions([])
+          setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+        }
+      } catch {
+        setExtraTransactions([])
+        setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+      }
+    }
+
     const fetchSalesData = async () => {
       try {
         const token = localStorage.getItem("token")
@@ -90,6 +144,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           setInvoiceAvailable(false)
           setCrdrStatus(salesData.crdrStatus || null)
           setSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
+          await loadExtraSales(token)
           setIsRefreshing(false)
           return
         }
@@ -158,6 +213,9 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           totalItems: summaryData.summary.totalItems,
           totalSales: summaryData.summary.totalSales,
         })
+
+        // Fetch extra-product sales (separate transaction stream)
+        await loadExtraSales(token)
         setIsRefreshing(false)
       } catch (err: any) {
         setError(err.message)
@@ -165,6 +223,8 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
         setTransactions([])
         setInvoiceAvailable(false)
         setCrdrStatus(null)
+        setExtraTransactions([])
+        setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
         setIsRefreshing(false)
       }
     }
@@ -200,6 +260,20 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const getCustomerTypeColor = (type: string) => {
     return type === "delivery" ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"
   }
+
+  const getExtraPaymentColor = (method: string) => {
+    switch (method.toLowerCase()) {
+      case "cash": return "bg-green-100 text-green-800"
+      case "online": return "bg-blue-100 text-blue-800"
+      case "zomato": return "bg-red-100 text-red-800"
+      case "swiggy": return "bg-orange-100 text-orange-800"
+      default: return "bg-gray-100 text-gray-800"
+    }
+  }
+
+  const extraFilteredTransactions = [...extraTransactions]
+    .filter(t => extraPaymentFilter === "all" || t.paymentMethod.toLowerCase() === extraPaymentFilter)
+    .sort((a, b) => new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime())
 
   const filteredTransactions = transactions.filter((transaction) => {
     if (filterBy === "all") return true
@@ -398,6 +472,64 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           </div>
         </div>
 
+        {/* Extra Products sales stats — highlighted differently */}
+        <div>
+          <div className="flex items-center gap-2 mb-2 px-1">
+            <Package className="h-4 w-4 text-violet-600" />
+            <span className="text-sm font-bold text-violet-700 uppercase tracking-wide">Extra Products Sales</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-violet-100 rounded-lg">
+                  <Receipt className="h-5 w-5 text-violet-600" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{extraSummary.totalTransactions}</div>
+                  <div className="text-sm text-slate-600">Transactions</div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-violet-100 rounded-lg">
+                  <TrendingUp className="h-5 w-5 text-violet-600" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{extraSummary.totalItems}</div>
+                  <div className="text-sm text-slate-600">Items Sold</div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-violet-100 rounded-lg">
+                  <Calendar className="h-5 w-5 text-violet-600" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{extraSummary.totalSales.toLocaleString()}</div>
+                  <div className="text-sm text-slate-600">Total Sales</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Net total across both streams */}
+        <div className="bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 rounded-lg shadow-lg p-5 sm:p-6 text-white">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium text-emerald-100 uppercase tracking-wide">Net Total Sales</div>
+              <div className="text-xs text-emerald-100 mt-1">
+                ₹{summary.totalSales.toLocaleString()} (regular) + ₹{extraSummary.totalSales.toLocaleString()} (extra products)
+              </div>
+            </div>
+            <div className="text-3xl sm:text-4xl font-bold">
+              ₹{(summary.totalSales + extraSummary.totalSales).toLocaleString()}
+            </div>
+          </div>
+        </div>
+
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
           <div className="flex flex-wrap gap-4 items-center">
             <div className="flex items-center gap-2">
@@ -427,6 +559,22 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
                 <SelectItem value="amount-asc">Lowest Amount</SelectItem>
               </SelectContent>
             </Select>
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-4">
+              <Package className="h-4 w-4 text-violet-600" />
+              <span className="text-sm font-medium text-slate-700">Extra Payments:</span>
+              <Select value={extraPaymentFilter} onValueChange={setExtraPaymentFilter}>
+                <SelectTrigger className="w-36 bg-white border-violet-300 focus:border-violet-500">
+                  <SelectValue placeholder="All Extra" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Extra</SelectItem>
+                  <SelectItem value="cash">Cash</SelectItem>
+                  <SelectItem value="online">Online</SelectItem>
+                  <SelectItem value="zomato">Zomato</SelectItem>
+                  <SelectItem value="swiggy">Swiggy</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 
@@ -527,6 +675,68 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
                     <div className="mt-3 pt-3 border-t text-xs text-muted-foreground">
                       Transaction ID: {transaction.id}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Extra Product transactions — separate stream */}
+        <div className="bg-gradient-to-br from-white via-violet-50/40 to-fuchsia-50/40 rounded-lg border-2 border-violet-200 shadow-lg">
+          <div className="p-4 sm:p-6 border-b border-violet-200 flex items-center gap-2">
+            <Package className="h-5 w-5 text-violet-600" />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Extra Product Transactions</h2>
+              <p className="text-slate-600 mt-1 text-sm">
+                {extraFilteredTransactions.length} transaction{extraFilteredTransactions.length !== 1 ? "s" : ""}
+              </p>
+            </div>
+          </div>
+          <div className="p-4 sm:p-6">
+            {extraFilteredTransactions.length === 0 ? (
+              <div className="text-center py-8 text-slate-600">No extra product sales for this date</div>
+            ) : (
+              <div className="space-y-4">
+                {extraFilteredTransactions.map((t) => (
+                  <div key={`extra-${t.id}`} className="border border-violet-200 rounded-lg p-4 bg-violet-50/50 hover:bg-violet-50 transition-colors">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-sm font-mono text-muted-foreground min-w-[80px]">{t.time}</div>
+                        <Badge className="bg-violet-600 text-white border-0 text-xs">Extra</Badge>
+                        <Badge
+                          className={`${t.customerType === "delivery" ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"} border-0 text-xs`}
+                          variant="secondary"
+                        >
+                          {t.customerType === "delivery" ? "Delivery" : "Walk-in"}
+                        </Badge>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold text-lg">₹{t.netTotal.toLocaleString()}</div>
+                        <Badge className={`${getExtraPaymentColor(t.paymentMethod)} border-0`} variant="secondary">
+                          {t.paymentMethod}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      {t.items.map((item, index) => (
+                        <div key={index} className="flex justify-between items-center rounded p-2 border bg-white border-violet-100">
+                          <span className="text-sm font-medium">{item.name}</span>
+                          <span className="text-sm font-medium">
+                            {item.quantity} × ₹{item.unit_price.toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                      {t.discount > 0 && (
+                        <div className="flex justify-between items-center text-sm text-green-600 bg-green-50 rounded p-2">
+                          <span>Discount Applied:</span>
+                          <span className="font-medium">-₹{t.discount.toLocaleString()}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-3 pt-3 border-t text-xs text-muted-foreground">
+                      Transaction ID: extra-{t.id}
                     </div>
                   </div>
                 ))}
