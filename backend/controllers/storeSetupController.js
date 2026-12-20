@@ -160,7 +160,10 @@ const saveEmailConfig = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Gmail address and at least one year are required' });
     }
 
-    const finalSender = sender_email !== undefined ? (sender_email || null) : existing.sender_email;
+    let finalSender = sender_email !== undefined ? (sender_email || null) : existing.sender_email;
+    if (finalSender && !/.+@.+\..+/.test(finalSender)) {
+      return res.status(400).json({ success: false, error: 'Sender address must be a valid email (e.g., receipt@mongini.in) or left empty' });
+    }
 
     await db.execute(
       `UPDATE store_setups
@@ -238,6 +241,36 @@ const startSetup = async (req, res) => {
     await db.execute(`UPDATE store_setups SET cancel_requested = 0 WHERE id = ?`, [req.params.id]);
     worker.startProcessing(Number(req.params.id));
     res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/store-setup/:id/retry-failed — reprocess tasks that had failures.
+// Resets the dispatch cursor so every message is re-fetched; the upload
+// endpoints dedupe, so already-imported docs just count as skipped.
+const retryFailed = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const [tasks] = await db.execute(
+      `SELECT id FROM store_setup_tasks WHERE setup_id = ? AND failed_count > 0`,
+      [req.params.id]
+    );
+    if (!tasks.length) {
+      return res.status(400).json({ success: false, error: 'No tasks with failures to retry' });
+    }
+    for (const t of tasks) {
+      await db.execute(
+        `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
+         failed_count = 0, last_error = NULL, finished_at = NULL WHERE id = ?`,
+        [t.id]
+      );
+    }
+    await db.execute(`UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`, [req.params.id]);
+    worker.startProcessing(Number(req.params.id));
+    res.json({ success: true, retried_tasks: tasks.length });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -372,6 +405,7 @@ module.exports = {
   oauthCallback,
   startCounts,
   startSetup,
+  retryFailed,
   cancelSetup,
   deleteSetup,
   syncNow,

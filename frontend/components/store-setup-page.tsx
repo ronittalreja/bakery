@@ -256,6 +256,24 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const handleRetryFailed = async () => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/retry-failed`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setStep("progress")
+      startProgressPolling(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleCancel = async () => {
     if (!setup) return
     try {
@@ -725,6 +743,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   <div className="flex items-center gap-2 text-green-700 text-sm">
                     <CheckCircle className="h-4 w-4" /> Done — {totals.uploaded} uploaded, {totals.failed} failed, {totals.skipped} skipped
                   </div>
+                )}
+                {totals.failed > 0 && !["running", "counting"].includes(setup?.status || "") && (
+                  <Button variant="outline" onClick={handleRetryFailed} disabled={busy} className="flex items-center gap-2 text-amber-700 border-amber-300">
+                    <RefreshCw className="h-4 w-4" /> {busy ? "Retrying..." : `Retry ${totals.failed} Failed`}
+                  </Button>
                 )}
                 {["failed", "cancelled", "completed"].includes(setup?.status || "") && (
                   <Button variant="outline" onClick={() => { setStep("counts"); fetchDetail(setup!.id) }} className="flex items-center gap-2">
