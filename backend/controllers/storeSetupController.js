@@ -32,6 +32,11 @@ const ensureSetupTables = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  try {
+    await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN failed_message_ids MEDIUMTEXT DEFAULT NULL AFTER skipped_count`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
   tablesEnsured = true;
 };
 
@@ -261,22 +266,38 @@ const retryFailed = async (req, res) => {
     const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const [tasks] = await db.execute(
-      `SELECT id FROM store_setup_tasks WHERE setup_id = ? AND failed_count > 0`,
+      `SELECT * FROM store_setup_tasks WHERE setup_id = ? AND failed_count > 0`,
       [req.params.id]
     );
     if (!tasks.length) {
       return res.status(400).json({ success: false, error: 'No tasks with failures to retry' });
     }
+    let scoped = 0;
     for (const t of tasks) {
-      await db.execute(
-        `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
-         failed_count = 0, last_error = NULL, finished_at = NULL WHERE id = ?`,
-        [t.id]
-      );
+      // Retry ONLY the messages that failed — not the whole task
+      let failedIds = null;
+      try { failedIds = JSON.parse(t.failed_message_ids || 'null'); } catch { failedIds = null; }
+      if (Array.isArray(failedIds) && failedIds.length) {
+        scoped++;
+        await db.execute(
+          `UPDATE store_setup_tasks SET status = 'pending', message_ids = ?, total_count = ?,
+           processed_index = 0, processed_count = 0, uploaded_count = 0, failed_count = 0,
+           skipped_count = 0, failed_message_ids = NULL, last_error = NULL, finished_at = NULL
+           WHERE id = ?`,
+          [JSON.stringify(failedIds), failedIds.length, t.id]
+        );
+      } else {
+        // No per-message ids recorded (older runs) — full task reprocess
+        await db.execute(
+          `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
+           failed_count = 0, last_error = NULL, finished_at = NULL WHERE id = ?`,
+          [t.id]
+        );
+      }
     }
     await db.execute(`UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`, [req.params.id]);
     worker.startProcessing(Number(req.params.id));
-    res.json({ success: true, retried_tasks: tasks.length });
+    res.json({ success: true, retried_tasks: tasks.length, scoped_tasks: scoped });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

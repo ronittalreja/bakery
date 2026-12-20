@@ -37,6 +37,16 @@ const classifySubject = (subject) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const runningSetups = new Set();
+let taskColsEnsured = false;
+const ensureTaskColumns = async () => {
+  if (taskColsEnsured) return;
+  try {
+    await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN failed_message_ids MEDIUMTEXT DEFAULT NULL AFTER skipped_count`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
+  taskColsEnsured = true;
+};
 
 const getSetup = async (setupId) => {
   const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [setupId]);
@@ -243,7 +253,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // "No new X uploaded" = every document in the PDF was already in the DB —
       // that's a successful dedupe, not a failure.
       const msg = body?.error || body?.message || text.slice(0, 200);
-      if (/no new|already uploaded|already exists/i.test(String(msg))) {
+      if (/no new|already uploaded|already exists|debit note/i.test(String(msg))) {
         return { __skipped: true, detail: msg };
       }
       const err = new Error(`HTTP ${res.status}: ${msg}`);
@@ -272,6 +282,7 @@ const collectPdfAttachments = (part, out = []) => {
 };
 
 const processTask = async (setup, task) => {
+  await ensureTaskColumns();
   const token = setup.oauth_refresh_token;
   const gmailToken = token;
   const storeId = setup.store_id;
@@ -290,6 +301,9 @@ const processTask = async (setup, task) => {
   let failed = task.failed_count || 0;
   let skipped = task.skipped_count || 0;
   let done = task.processed_count || 0; // completed items — drives the UI %
+  const failedIds = new Set(
+    (() => { try { return JSON.parse(task.failed_message_ids || '[]'); } catch { return []; } })()
+  );
   let lastError = null;
   let sinceFlush = 0;
 
@@ -303,9 +317,9 @@ const processTask = async (setup, task) => {
   const flushAbs = async () => {
     await db.execute(
       `UPDATE store_setup_tasks
-       SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, last_error = ?
+       SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
        WHERE id = ?`,
-      [cursor, done, uploaded, failed, skipped, lastError, task.id]
+      [cursor, done, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
     );
     sinceFlush = 0;
   };
@@ -337,6 +351,7 @@ const processTask = async (setup, task) => {
               if (result?.__skipped) skipped++; else uploaded++;
             } catch (err) {
               failed++;
+              failedIds.add(messageId);
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
               console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
             }
@@ -345,6 +360,7 @@ const processTask = async (setup, task) => {
       }
     } catch (err) {
       failed++;
+      failedIds.add(messageId);
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
       console.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
       if (err?.code === 401 || err?.response?.status === 401) {

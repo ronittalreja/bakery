@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS store_setup_tasks (
   uploaded_count INT DEFAULT 0,
   failed_count INT DEFAULT 0,
   skipped_count INT DEFAULT 0,
+  failed_message_ids MEDIUMTEXT DEFAULT NULL,    -- JSON array of Gmail ids that failed (for scoped retry)
   last_error TEXT DEFAULT NULL,
   started_at TIMESTAMP NULL DEFAULT NULL,
   finished_at TIMESTAMP NULL DEFAULT NULL,

@@ -119,7 +119,7 @@ class CreditNoteParser {
   }
 
   /**
-   * Split lines into per-credit-note blocks at each "Credit Note No. :" line.
+   * Split lines into per-document blocks at each "Credit/Debit Note No. :" line.
    * Footer text "Credit Note No. & Date :" does NOT match (no colon after "No.").
    */
   splitIntoCreditNotes(lines) {
@@ -127,7 +127,7 @@ class CreditNoteParser {
     let current = null;
 
     for (const line of lines) {
-      if (/Credit Note No\.?\s*:/.test(line)) {
+      if (/(?:Credit|Debit) Note No\.?\s*:/.test(line)) {
         if (current && current.length) blocks.push(current);
         current = [line];
       } else if (current) {
@@ -144,6 +144,7 @@ class CreditNoteParser {
    * @returns {Array} one entry per return-date group
    */
   parseCreditNoteBlock(lines, blockIndex) {
+    const isDebitNote = lines.some((l) => /Debit Note No/i.test(l));
     const creditNoteNumber = this.extractCreditNoteNumber(lines);
     const { date: cnDate, itemsStart } = this.extractHeaderInfo(lines);
     const receiver = this.extractReceiver(lines);
@@ -202,7 +203,7 @@ class CreditNoteParser {
       if (!group.items.length) return;
       const reasonInfo = singleReason || reasons[gi] || null;
       const reasonText = reasonInfo ? reasonInfo.reason : null;
-      const type = classifyReason(reasonText);
+      const type = isDebitNote ? 'debit' : classifyReason(reasonText);
       const groupTotals = this.calculateGroupTotals(group.items);
 
       entries.push({
@@ -216,6 +217,7 @@ class CreditNoteParser {
         reason: reasonText,
         reasonSl: reasonInfo ? reasonInfo.sl : null,
         type,
+        isDebitNote,
         totalItems: group.items.length,
         index: `${blockIndex}_${group.returnDate}`,
         isGVNFormat,
@@ -230,7 +232,7 @@ class CreditNoteParser {
 
   extractCreditNoteNumber(lines) {
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/Credit Note No\.?\s*:\s*([A-Z0-9\/-]+)/i);
+      const m = lines[i].match(/(?:Credit|Debit) Note No\.?\s*:\s*([A-Z0-9\/-]+)/i);
       if (m) {
         let num = m[1];
         // Wrapped serial: trailing digits can print on the next line or after
@@ -327,7 +329,7 @@ class CreditNoteParser {
 
   findItemsEnd(lines, itemsStart) {
     for (let i = itemsStart; i < lines.length; i++) {
-      if (/^Gross Total/i.test(lines[i]) || /^Sl\.\s*Reason for Credit Note/i.test(lines[i]) || /^Tax Summary/i.test(lines[i])) {
+      if (/^Gross Total/i.test(lines[i]) || /^Sl\.\s*Reason for (?:Credit|Debit) Note/i.test(lines[i]) || /^Tax Summary/i.test(lines[i])) {
         return i;
       }
     }
@@ -415,7 +417,7 @@ class CreditNoteParser {
     const SECTION_END = /Tax Summary|Details of Receiver|Page No\s*:|Dealer Name|For\s+DELICIA|Subject to|Sl\.\s*Item|Item Description of Goods|Gross Total/i;
 
     for (const line of lines) {
-      if (/Reason for Credit Note/i.test(line)) { inSection = true; continue; }
+      if (/Reason for (?:Credit|Debit) Note/i.test(line)) { inSection = true; continue; }
       if (inSection) {
         if (SECTION_END.test(line)) break;
         // sl number may be glued to the reason ("1SHORT RECEIVE")
