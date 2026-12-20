@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2 } from "lucide-react"
+import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { apiClient } from "@/lib/apiClient"
 
@@ -40,12 +40,30 @@ interface Setup {
 }
 
 type Step = "list" | "store" | "email" | "oauth-wait" | "counts" | "progress"
+type Tab = "import" | "sync"
+
+interface SyncStore {
+  store_id: number
+  store_code?: string
+  store_name?: string
+  gmail_address?: string
+  sender_email?: string
+  setup_status?: string
+  status?: string | null
+  last_sync_at?: string | null
+  emails_processed?: number
+  files_uploaded?: number
+  last_error?: string | null
+}
 
 const DOC_LABELS: Record<string, string> = { invoice: "Invoices", crdr: "Credit Notes", ros: "ROS Receipts" }
 const YEARS = [2023, 2024, 2025, 2026]
 
 export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [step, setStep] = useState<Step>("list")
+  const [tab, setTab] = useState<Tab>("import")
+  const [syncStores, setSyncStores] = useState<SyncStore[]>([])
+  const [syncBusy, setSyncBusy] = useState(false)
   const [setups, setSetups] = useState<Setup[]>([])
   const [setup, setSetup] = useState<Setup | null>(null)
   const [tasks, setTasks] = useState<SetupTask[]>([])
@@ -86,6 +104,37 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   }, [])
 
   useEffect(() => { fetchSetups() }, [fetchSetups])
+
+  const fetchSyncStatus = useCallback(async () => {
+    try {
+      const data = await apiClient<{ success: boolean; stores: SyncStore[] }>("/api/store-setup/sync-status", {
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setSyncStores(data.stores || [])
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (tab === "sync") fetchSyncStatus()
+  }, [tab, fetchSyncStatus])
+
+  const handleSyncNow = async () => {
+    setSyncBusy(true)
+    setError("")
+    try {
+      await apiClient("/api/store-setup/sync-now", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setTimeout(fetchSyncStatus, 3000)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setSyncBusy(false)
+    }
+  }
 
   const fetchDetail = useCallback(async (id: number) => {
     const data = await apiClient<{ success: boolean; setup: Setup; tasks: SetupTask[] }>(`/api/store-setup/${id}`, {
@@ -232,7 +281,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           stopPolling()
         }
       } catch { /* keep polling */ }
-    }, 4000)
+    }, 2500)
   }
 
   // Resume an existing setup into the right step
@@ -324,8 +373,83 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         )}
         {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
 
+        {/* Tab switcher: bulk import vs ongoing email sync */}
+        <div className="flex gap-2 mb-4">
+          <Button
+            variant={tab === "import" ? "default" : "outline"}
+            size="sm"
+            onClick={() => { setTab("import"); resetToList() }}
+            className="flex items-center gap-2"
+          >
+            <Store className="h-4 w-4" /> Bulk Import
+          </Button>
+          <Button
+            variant={tab === "sync" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setTab("sync")}
+            className="flex items-center gap-2"
+          >
+            <Inbox className="h-4 w-4" /> Email Sync
+          </Button>
+        </div>
+
+        {/* TAB: ongoing email sync status (GitHub Action driven) */}
+        {tab === "sync" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Inbox className="h-5 w-5" /> Ongoing Email Sync</CardTitle>
+              <CardDescription>
+                New receipt emails are picked up automatically every 30 min (GitHub Action) and uploaded to each store.
+                Uses the Gmail sign-in approved during setup — no app passwords needed.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-end">
+                <Button onClick={handleSyncNow} disabled={syncBusy} size="sm" className="flex items-center gap-2">
+                  {syncBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+                  Sync Now
+                </Button>
+              </div>
+              {syncStores.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-6">No stores with Gmail connected yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {syncStores.map((s) => (
+                    <div key={s.store_id} className="border rounded-lg p-3 flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">
+                          {s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span>
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {s.gmail_address}
+                          {s.sender_email && <span className="text-slate-400"> · from {s.sender_email}</span>}
+                        </p>
+                        {s.last_error && <p className="text-xs text-red-500 truncate max-w-xs">{s.last_error}</p>}
+                      </div>
+                      <div className="text-right space-y-1">
+                        <Badge variant={s.status === "syncing" ? "default" : s.status === "auth_error" || s.status === "error" ? "destructive" : "secondary"}>
+                          {s.status || "never synced"}
+                        </Badge>
+                        <p className="text-xs text-slate-500">
+                          {s.last_sync_at ? `Last: ${new Date(s.last_sync_at).toLocaleString()}` : "Never"}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          ↑{s.files_uploaded || 0} files · {s.emails_processed || 0} emails
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <Button variant="ghost" size="sm" onClick={fetchSyncStatus} className="flex items-center gap-2">
+                <RefreshCw className="h-4 w-4" /> Refresh
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
         {/* STEP: list existing setups */}
-        {step === "list" && (
+        {tab === "import" && step === "list" && (
           <>
             {header("Store Setup", "Create a store and import its historical invoices, credit notes and ROS receipts from Gmail")}
             <div className="flex justify-end mb-4">
@@ -368,7 +492,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         )}
 
         {/* STEP 1: store details */}
-        {step === "store" && (
+        {tab === "import" && step === "store" && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Store className="h-5 w-5" /> Step 1 — Store Details</CardTitle>
@@ -404,7 +528,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         )}
 
         {/* STEP 2: gmail credentials */}
-        {step === "email" && (
+        {tab === "import" && step === "email" && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Step 2 — Gmail & Data Range</CardTitle>
@@ -416,8 +540,20 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 <Input id="gmail" type="email" value={gmailAddress} onChange={(e) => setGmailAddress(e.target.value)} placeholder="store@gmail.com" required />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="sender">Sender Address <span className="text-slate-400 font-normal">(optional — isolates this store if the Gmail receives multiple receipt feeds)</span></Label>
-                <Input id="sender" type="email" value={senderEmail} onChange={(e) => setSenderEmail(e.target.value)} placeholder="e.g., receipt5@mongini.in" />
+                <Label htmlFor="sender">Sender Address <span className="text-slate-400 font-normal">(pick the store's receipt address — or type any other sender)</span></Label>
+                <Input
+                  id="sender"
+                  type="email"
+                  list="sender-options"
+                  value={senderEmail}
+                  onChange={(e) => setSenderEmail(e.target.value)}
+                  placeholder="e.g., receipt5@mongini.in"
+                />
+                <datalist id="sender-options">
+                  {["receipt@mongini.in", "receipt1@mongini.in", "receipt2@mongini.in", "receipt3@mongini.in", "receipt4@mongini.in", "receipt5@mongini.in"].map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="appPw">Gmail App Password</Label>
@@ -450,7 +586,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         )}
 
         {/* STEP 3: OAuth approval wait — link is sent to the STORE OWNER */}
-        {step === "oauth-wait" && (
+        {tab === "import" && step === "oauth-wait" && (
           <Card>
             <CardContent className="py-10 text-center space-y-4">
               <Mail className="h-10 w-10 mx-auto text-primary" />
@@ -478,12 +614,19 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin" /> Waiting for approval…
               </div>
+              <Button
+                variant="ghost" size="sm"
+                onClick={() => { stopPolling(); setStep("email") }}
+                className="flex items-center gap-2 mx-auto"
+              >
+                <ArrowLeft className="h-4 w-4" /> Back — edit credentials / resend link
+              </Button>
             </CardContent>
           </Card>
         )}
 
         {/* STEP 4: counts */}
-        {step === "counts" && (
+        {tab === "import" && step === "counts" && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><CheckCircle className="h-5 w-5" /> Step 3 — Found Emails</CardTitle>
@@ -529,7 +672,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         )}
 
         {/* STEP 5: live progress */}
-        {step === "progress" && (
+        {tab === "import" && step === "progress" && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -599,8 +742,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             <AlertDialogHeader>
               <AlertDialogTitle className="text-red-600">Delete this setup?</AlertDialogTitle>
               <AlertDialogDescription className="space-y-2">
-                <p>This permanently removes the setup and all its import progress.</p>
-                <p>If the store has <strong>no data yet</strong>, the store and its login will also be deleted so the Store ID can be reused. If it has invoices, sales, returns, credit notes or stock, only the setup is removed.</p>
+                <p>This permanently removes the setup, the store, its login and <strong>ALL of its data</strong> (invoices, credit notes, ROS, sales, stock). The Store ID is freed for reuse.</p>
                 <p className="text-red-600 font-medium">This action cannot be undone.</p>
               </AlertDialogDescription>
             </AlertDialogHeader>
