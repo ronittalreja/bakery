@@ -9,7 +9,7 @@ const getExpenses = async (req, res) => {
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     
     // Handle "all" case for full year data
-    if (month === 'all' || month.includes('-all')) {
+    if (month === 'all' || (month && month.includes('-all'))) {
       let yearToUse;
       if (month.includes('-all')) {
         yearToUse = month.split('-')[0];

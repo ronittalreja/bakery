@@ -30,7 +30,7 @@ function maxActive() {
 
 function sslOption() {
   if (process.env.NODE_ENV === 'production') return { rejectUnauthorized: false };
-  if ((process.env.DB_HOST || '').includes('aivencloud.com')) return { rejectUnauthorized: false };
+  if ((process.env.DB_HOST || '').match(/aivencloud\.com|tidbcloud\.com/)) return { rejectUnauthorized: false };
   return false;
 }
 

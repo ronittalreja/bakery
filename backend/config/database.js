@@ -10,7 +10,7 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   ssl: process.env.NODE_ENV === 'production' ? {
     rejectUnauthorized: false
-  } : (process.env.DB_HOST && process.env.DB_HOST.includes('aivencloud.com') ? {
+  } : (process.env.DB_HOST && /aivencloud\.com|tidbcloud\.com/.test(process.env.DB_HOST) ? {
     rejectUnauthorized: false
   } : false)
 });

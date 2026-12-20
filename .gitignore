@@ -123,3 +123,6 @@ backend/BULKPDFS/
 backend/downloadFRESH/
 backend/downloadFRESH2/
 backend/samples/
+
+# DB backups (never commit)
+backups/

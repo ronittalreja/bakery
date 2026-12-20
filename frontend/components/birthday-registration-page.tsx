@@ -1,10 +1,21 @@
 
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { MessageCircle, Cake, Heart, CalendarDays } from "lucide-react";
 
 export function BirthdayRegistrationPage() {
+  // This is a PUBLIC form — it must only render for a valid store QR link
+  // (?store=<birthday_token>). Bare /birthday shows an invalid-link notice.
+  const [storeToken, setStoreToken] = useState<string | null>(null);
+  const [linkChecked, setLinkChecked] = useState(false);
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("store");
+    setStoreToken(t || null);
+    setLinkChecked(true);
+  }, []);
+
   const [eventType, setEventType] = useState<"birthday" | "anniversary">("birthday");
   const [celebrationMode, setCelebrationMode] = useState<"today" | "tomorrow">("today");
   const [whatsappNumber, setWhatsappNumber] = useState("");
@@ -53,9 +64,7 @@ export function BirthdayRegistrationPage() {
               ? partnerName.trim()
               : null,
             eventDate: celebrationMode,
-            storeToken:
-              new URLSearchParams(window.location.search).get("store") ||
-              undefined,
+            storeToken: storeToken || undefined,
             website: honeypot || undefined,
           }),
         }
@@ -85,6 +94,23 @@ export function BirthdayRegistrationPage() {
       setLoading(false);
     }
   };
+
+  if (!linkChecked) return null;
+
+  if (!storeToken) {
+    return (
+      <main className="fixed inset-0 flex h-[100dvh] w-full items-center justify-center bg-[#ffeaf2] px-6">
+        <div className="max-w-sm rounded-3xl border-2 border-white bg-white/70 p-8 text-center shadow-lg backdrop-blur">
+          <Cake className="mx-auto h-10 w-10 text-[#d4145a]" />
+          <h1 className="mt-4 text-xl font-bold text-[#d4145a]">Invalid link</h1>
+          <p className="mt-2 text-sm text-gray-600">
+            This page is only accessible through your store's birthday registration QR code or link.
+            Please scan the code at the store.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#ffeaf2]">

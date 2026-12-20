@@ -717,7 +717,7 @@ const getInvoicesByMonth = async (req, res) => {
     const { month, year } = req.query;
     
     // Handle "all" case for full year data
-    if (month === 'all' || month.includes('-all')) {
+    if (month === 'all' || (month && month.includes('-all'))) {
       let yearToUse;
       if (month.includes('-all')) {
         yearToUse = month.split('-')[0];
@@ -932,7 +932,7 @@ const getInvoicesFromRosReceipts = async (req, res) => {
     const storeParams = storeId ? [storeId] : [];
     
     // Handle "all" case for full year data
-    if (month === 'all' || month.includes('-all')) {
+    if (month === 'all' || (month && month.includes('-all'))) {
       let yearToUse;
       if (month.includes('-all')) {
         yearToUse = month.split('-')[0];
