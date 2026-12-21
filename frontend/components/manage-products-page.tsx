@@ -1,7 +1,7 @@
 // File: components/manage-products-page.tsx
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, memo, Fragment } from "react";
+import { useState, useEffect, useMemo, useCallback, memo, Fragment, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Settings, Plus, Edit, Trash2, Check, ArrowLeft, AlertTriangle, RefreshCw, Menu, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDate } from "@/lib/dateUtils";
@@ -90,18 +91,28 @@ const daysUntil = (dateStr?: string | null) => {
 interface ProductRowProps {
   product: Product;
   disabled: boolean;
+  selected: boolean;
   onEdit: (product: Product) => void;
   onDelete: (productId: string) => void;
+  onToggleSelect: (productId: string, checked: boolean) => void;
 }
 
 // Memoized so typing in the add/edit dialog doesn't re-render hundreds of rows
-const ProductRow = memo(function ProductRow({ product, disabled, onEdit, onDelete }: ProductRowProps) {
+const ProductRow = memo(function ProductRow({ product, disabled, selected, onEdit, onDelete, onToggleSelect }: ProductRowProps) {
   const stock = Number(product.total_available || 0);
   const stockStatus = getStockStatus(stock);
   const daysLeft = daysUntil(product.next_expiry);
   const style = CATEGORY_STYLE[(product.category || 'uncategorized').toLowerCase()] || DEFAULT_CATEGORY_STYLE;
   return (
     <TableRow className={style.row}>
+      <TableCell className="w-10">
+        <Checkbox
+          checked={selected}
+          onCheckedChange={(c) => onToggleSelect(product.id, c === true)}
+          disabled={disabled}
+          aria-label={`Select ${product.name}`}
+        />
+      </TableCell>
       <TableCell className="text-2xl">{getCategoryLogo(product.category)}</TableCell>
       <TableCell className="font-mono text-sm">{product.item_code || "N/A"}</TableCell>
       <TableCell className="font-medium">{product.name || "N/A"}</TableCell>
@@ -157,6 +168,11 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
+  const [isBulkSaving, setIsBulkSaving] = useState(false);
+  const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false });
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Search and filter products
   useEffect(() => {
@@ -197,6 +213,32 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setShowCategoryMenu(false);
   }, []);
+
+  // The page scrolls inside PullToRefresh's overflow-y-auto div, not window.
+  // Find that ancestor so we can preserve scroll position across refreshes.
+  const getScrollParent = useCallback((): HTMLElement | null => {
+    let n = rootRef.current?.parentElement ?? null;
+    while (n) {
+      const oy = getComputedStyle(n).overflowY;
+      if (oy === 'auto' || oy === 'scroll') return n;
+      n = n.parentElement;
+    }
+    return null;
+  }, []);
+
+  // Multi-select helpers
+  const toggleSelect = useCallback((id: string, checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (checked) next.add(id); else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const allVisibleSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedIds.has(p.id));
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds(prev => allVisibleSelected ? new Set() : new Set(filteredProducts.map(p => p.id)));
+  }, [allVisibleSelected, filteredProducts]);
 
   // Safe token retrieval function - Fixed for Next.js
   const getAuthToken = (): string | null => {
@@ -285,6 +327,16 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       setIsRefreshing(false);
     }
   }, [effectiveStoreId]);
+
+  const refreshPreservingScroll = useCallback(async () => {
+    const scroller = getScrollParent();
+    const y = scroller ? scroller.scrollTop : window.scrollY;
+    await fetchProducts(true);
+    // Restore after React re-renders the list (double rAF = post-paint)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (scroller) scroller.scrollTop = y; else window.scrollTo(0, y);
+    }));
+  }, [fetchProducts, getScrollParent]);
 
   useEffect(() => {
     fetchProducts();
@@ -377,8 +429,8 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
         throw new Error(errorData.message || errorData.error || (editingProduct ? "Failed to update product" : "Failed to add product"));
       }
 
-      // Refresh products to get updated data
-      await fetchProducts(true);
+      // Refresh products to get updated data (keep scroll position)
+      await refreshPreservingScroll();
       setSuccessMessage(editingProduct ? "Product updated successfully!" : "Product added successfully!");
       
       setIsDialogOpen(false);
@@ -415,8 +467,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
         throw new Error(errorData.message || errorData.error || "Failed to delete product");
       }
       
-      // Refresh products to get updated data
-      await fetchProducts(true);
+      // Refresh products to get updated data (keep scroll position)
+      await refreshPreservingScroll();
+      setSelectedIds(prev => { const n = new Set(prev); n.delete(productId); return n; });
       setSuccessMessage("Product deleted successfully!");
       setTimeout(() => setSuccessMessage(""), 3000);
     } catch (err: any) {
@@ -425,7 +478,52 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     } finally {
       setIsLoading(false);
     }
-  }, [fetchProducts]);
+  }, [refreshPreservingScroll]);
+
+  // Bulk update category / shelf life for all selected products
+  const handleBulkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const updates = [...selectedIds].map(id => {
+      const u: any = { id };
+      if (bulkForm.category === '__clear') u.category = null;
+      else if (bulkForm.category !== '__none') u.category = bulkForm.category;
+      if (bulkForm.clear_shelf_life) u.shelfLifeDays = null;
+      else if (bulkForm.shelf_life_days !== '') u.shelfLifeDays = Number(bulkForm.shelf_life_days);
+      return u;
+    }).filter(u => u.category !== undefined || u.shelfLifeDays !== undefined);
+
+    if (updates.length === 0) {
+      setError("Select a category or enter a shelf life to apply");
+      setTimeout(() => setError(""), 4000);
+      return;
+    }
+
+    setIsBulkSaving(true);
+    try {
+      const token = getAuthToken();
+      if (!token) throw new Error("No authentication token found");
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/products/bulk-update`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ updates }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.message || "Bulk update failed");
+
+      await refreshPreservingScroll();
+      setSelectedIds(new Set());
+      setIsBulkDialogOpen(false);
+      setBulkForm({ category: "__none", shelf_life_days: "", clear_shelf_life: false });
+      setSuccessMessage(`Updated ${data.updated ?? updates.length} product(s)${data.failed ? `, ${data.failed} failed` : ''}`);
+      setTimeout(() => setSuccessMessage(""), 4000);
+    } catch (err: any) {
+      setError(err.message || "Bulk update failed");
+      setTimeout(() => setError(""), 5000);
+    } finally {
+      setIsBulkSaving(false);
+    }
+  };
 
   // Safe calculations with proper null checks
   const totalValue = Array.isArray(products) 
@@ -445,7 +543,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
 
   return (
     <main className="container mx-auto px-3 sm:px-4 py-4 sm:py-8">
-      <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
+      <div ref={rootRef} className="max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-24 lg:pb-6">
         {/* Header */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -531,6 +629,13 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10">
+                        <Checkbox
+                          checked={allVisibleSelected}
+                          onCheckedChange={toggleSelectAll}
+                          aria-label="Select all products"
+                        />
+                      </TableHead>
                       <TableHead>Category</TableHead>
                       <TableHead>Item Code</TableHead>
                       <TableHead>Name</TableHead>
@@ -550,7 +655,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                       return (
                         <Fragment key={cat}>
                           <TableRow id={`mp-cat-${cat}`} className={style.head}>
-                            <TableCell colSpan={11} className="py-2">
+                            <TableCell colSpan={12} className="py-2">
                               <span className="text-lg mr-2">{getCategoryLogo(cat)}</span>
                               <span className="font-bold text-slate-800 uppercase tracking-wide text-sm">{getCategoryLabel(cat)}</span>
                               <span className="ml-2 text-xs font-semibold text-slate-500">{items.length} item{items.length !== 1 ? 's' : ''}</span>
@@ -561,8 +666,10 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                               key={product.id}
                               product={product}
                               disabled={isLoading}
+                              selected={selectedIds.has(product.id)}
                               onEdit={openEditDialog}
                               onDelete={handleDelete}
+                              onToggleSelect={toggleSelect}
                             />
                           ))}
                         </Fragment>
@@ -742,6 +849,105 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
             </form>
           </DialogContent>
         </Dialog>
+
+        {/* Bulk update dialog */}
+        <Dialog open={isBulkDialogOpen} onOpenChange={setIsBulkDialogOpen}>
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto bg-gradient-to-br from-white via-slate-50 to-slate-100 border-slate-200">
+            <DialogHeader className="pb-6">
+              <DialogTitle className="text-xl font-bold text-slate-900">Update {selectedIds.size} Product(s)</DialogTitle>
+              <DialogDescription className="text-slate-600">
+                Set category and/or shelf life for all selected products. Leave fields unchanged to keep current values.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleBulkSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-slate-700">Category</Label>
+                <Select
+                  value={bulkForm.category}
+                  onValueChange={(value) => setBulkForm({ ...bulkForm, category: value })}
+                  disabled={isBulkSaving}
+                >
+                  <SelectTrigger className="bg-white border-slate-300 focus:border-slate-500">
+                    <SelectValue placeholder="No change" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">No change</SelectItem>
+                    <SelectItem value="__clear">Clear category</SelectItem>
+                    <SelectItem value="cakes">Cakes</SelectItem>
+                    <SelectItem value="pastries">Pastries</SelectItem>
+                    <SelectItem value="savouries">Savouries</SelectItem>
+                    <SelectItem value="breads">Breads</SelectItem>
+                    <SelectItem value="packing_material">Packing Material</SelectItem>
+                    <SelectItem value="cookies">Cookies</SelectItem>
+                    <SelectItem value="assorted_cakes">Assorted Cakes</SelectItem>
+                    <SelectItem value="others">Others</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bulk_shelf_life" className="text-sm font-medium text-slate-700">Shelf Life (Days)</Label>
+                <Input
+                  id="bulk_shelf_life"
+                  type="number"
+                  min="0"
+                  value={bulkForm.shelf_life_days}
+                  onChange={(e) => setBulkForm({ ...bulkForm, shelf_life_days: e.target.value, clear_shelf_life: false })}
+                  placeholder="e.g. 90 — leave empty for no change"
+                  disabled={isBulkSaving || bulkForm.clear_shelf_life}
+                  className="bg-white border-slate-300 focus:border-slate-500"
+                />
+                <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                  <Checkbox
+                    checked={bulkForm.clear_shelf_life}
+                    onCheckedChange={(c) => setBulkForm({ ...bulkForm, clear_shelf_life: c === true, shelf_life_days: c === true ? "" : bulkForm.shelf_life_days })}
+                    disabled={isBulkSaving}
+                  />
+                  Clear shelf life for all selected
+                </label>
+              </div>
+              <div className="flex gap-2 pt-4">
+                <Button
+                  type="submit"
+                  className="flex-1 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
+                  disabled={isBulkSaving}
+                >
+                  {isBulkSaving ? "Updating..." : `Update ${selectedIds.size} Product(s)`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsBulkDialogOpen(false)}
+                  disabled={isBulkSaving}
+                  className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Floating bulk-action bar */}
+        {selectedIds.size > 0 && (
+          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-slate-900 text-white pl-4 pr-2 py-2 shadow-2xl">
+            <span className="text-sm font-bold whitespace-nowrap">{selectedIds.size} selected</span>
+            <Button
+              size="sm"
+              onClick={() => setIsBulkDialogOpen(true)}
+              className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-bold"
+            >
+              Update Category / Shelf Life
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setSelectedIds(new Set())}
+              className="rounded-full text-slate-300 hover:text-white hover:bg-slate-700 px-2"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
 
         {/* Floating Category Navigation (same pattern as Record Sale) */}
         {categoryNavItems.length > 1 && (

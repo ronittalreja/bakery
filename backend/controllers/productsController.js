@@ -223,6 +223,42 @@ const updateProduct = async (req, res) => {
   }
 };
 
+// Bulk update shared fields (category / shelf_life_days) across many products.
+// Body: { updates: [{ id, category?, shelfLifeDays? }] } — undefined = unchanged,
+// null = clear the field.
+const bulkUpdateProducts = async (req, res) => {
+  try {
+    const { updates } = req.body;
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ error: 'updates array is required' });
+    }
+    if (updates.length > 500) {
+      return res.status(400).json({ error: 'Maximum 500 products per bulk update' });
+    }
+
+    const results = [];
+    for (const u of updates) {
+      if (!u || !u.id) { results.push({ id: u?.id, ok: false, error: 'missing id' }); continue; }
+      const data = {};
+      if (u.category !== undefined) data.category = u.category;
+      if (u.shelfLifeDays !== undefined) data.shelf_life_days = u.shelfLifeDays;
+      if (Object.keys(data).length === 0) { results.push({ id: u.id, ok: true, skipped: true }); continue; }
+      try {
+        const product = await Product.update(u.id, data);
+        results.push({ id: u.id, ok: !!product });
+      } catch (e) {
+        results.push({ id: u.id, ok: false, error: e.message });
+      }
+    }
+
+    const updated = results.filter(r => r.ok && !r.skipped).length;
+    const failed = results.filter(r => !r.ok).length;
+    res.json({ success: failed === 0, updated, failed, results });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
@@ -373,6 +409,7 @@ module.exports = {
   getProductByItemCode,
   createProduct,
   updateProduct,
+  bulkUpdateProducts,
   deleteProduct,
   syncUnmappedProduct,
   syncAllUnmappedProducts

@@ -20,6 +20,19 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const [refreshing, setRefreshing] = useState(false);
   const startY = useRef<number | null>(null);
   const pulling = useRef(false);
+  const pullRaf = useRef<number | null>(null);
+  const pendingPull = useRef(0);
+
+  // Throttle touchmove state updates to one per frame — unthrottled
+  // setPull on every touchmove makes scrolling feel stuck/laggy on phones
+  const applyPull = (value: number) => {
+    pendingPull.current = value;
+    if (pullRaf.current !== null) return;
+    pullRaf.current = requestAnimationFrame(() => {
+      pullRaf.current = null;
+      setPull(pendingPull.current);
+    });
+  };
 
   const onTouchStart = (e: React.TouchEvent) => {
     if (refreshing) return;
@@ -34,24 +47,30 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
     if (!pulling.current || startY.current === null || refreshing) return;
     const dy = e.touches[0].clientY - startY.current;
     if (dy <= 0) {
-      setPull(0);
+      applyPull(0);
       return;
     }
     // Resistance curve so it doesn't feel rubber-bandy
-    setPull(Math.min(MAX_PULL, dy * 0.5));
+    applyPull(Math.min(MAX_PULL, dy * 0.5));
   };
 
   const onTouchEnd = () => {
     if (!pulling.current) return;
     pulling.current = false;
     startY.current = null;
-    if (pull >= THRESHOLD) {
+    if (pullRaf.current !== null) {
+      cancelAnimationFrame(pullRaf.current);
+      pullRaf.current = null;
+    }
+    if (pendingPull.current >= THRESHOLD) {
       setRefreshing(true);
+      pendingPull.current = 0;
       setPull(0);
       onRefresh();
       // Parent clears isRefreshing via refresh context; we self-clear after animation
       setTimeout(() => setRefreshing(false), 600);
     } else {
+      pendingPull.current = 0;
       setPull(0);
     }
   };
