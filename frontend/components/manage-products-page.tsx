@@ -172,21 +172,21 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
   const [isBulkSaving, setIsBulkSaving] = useState(false);
   const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false });
+  const [listFilter, setListFilter] = usePersistedState<'all' | 'no_shelf_life' | 'uncategorized'>('manage_products_list_filter', 'all');
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Search and filter products
   useEffect(() => {
-    if (searchQuery.trim() === '') {
-      setFilteredProducts(products);
-    } else {
-      const query = searchQuery.toLowerCase();
-      setFilteredProducts(products.filter(product =>
-        (product.name?.toLowerCase() || '').includes(query) ||
+    const query = searchQuery.trim().toLowerCase();
+    setFilteredProducts(products.filter(product => {
+      if (listFilter === 'no_shelf_life' && product.shelf_life_days != null) return false;
+      if (listFilter === 'uncategorized' && product.category) return false;
+      if (!query) return true;
+      return (product.name?.toLowerCase() || '').includes(query) ||
         (product.item_code?.toLowerCase() || '').includes(query) ||
-        (product.category?.toLowerCase() || '').includes(query)
-      ));
-    }
-  }, [searchQuery, products]);
+        (product.category?.toLowerCase() || '').includes(query);
+    }));
+  }, [searchQuery, products, listFilter]);
 
   // Group filtered products by category (products already sorted newest-first)
   const groupedProducts = useMemo(() => {
@@ -609,12 +609,22 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                   Showing {filteredProducts.length} item{filteredProducts.length !== 1 ? "s" : ""}
                 </p>
               </div>
-              <div className="w-full sm:w-auto">
+              <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <Select value={listFilter} onValueChange={(v) => setListFilter(v as any)}>
+                  <SelectTrigger className="bg-white border-slate-300 focus:border-slate-500 sm:w-44">
+                    <SelectValue placeholder="Filter" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Products</SelectItem>
+                    <SelectItem value="no_shelf_life">No Shelf Life</SelectItem>
+                    <SelectItem value="uncategorized">Uncategorized</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Input
                   placeholder="Search by name, item code, or category..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-white border-slate-300 focus:border-slate-500"
+                  className="bg-white border-slate-300 focus:border-slate-500 sm:w-72"
                 />
               </div>
             </div>
