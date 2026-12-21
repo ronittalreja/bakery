@@ -270,10 +270,6 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
     }
   }
 
-  const extraFilteredTransactions = [...extraTransactions]
-    .filter(t => matchesFilter(t.paymentMethod, t.customerType))
-    .sort((a, b) => new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime())
-
   // One common filter for both regular and extra-product transactions
   const matchesFilter = (paymentMethod: string, customerType?: string) => {
     if (filterBy === "all") return true
@@ -284,6 +280,10 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
     if (filterBy === "walk-in") return (customerType || "walk-in") === "walk-in"
     return true
   }
+
+  const extraFilteredTransactions = [...extraTransactions]
+    .filter(t => matchesFilter(t.paymentMethod, t.customerType))
+    .sort((a, b) => new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime())
 
   const filteredTransactions = transactions.filter((transaction) =>
     matchesFilter(transaction.paymentMethod, transaction.customerType)
