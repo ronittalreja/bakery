@@ -70,25 +70,36 @@ const BULK_QUIET = !!process.env.BULK_QUIET;
 const dlog = BULK_QUIET ? () => {} : (...args) => console.log(...args);
 
 // Insert one parsed invoice + items + product/stock updates inside a transaction
-const insertInvoiceRecord = async (parsedData, storeId, fileName) => {
+// existingInvoiceId: when an invoice row already exists as a header-only stub
+// (created by ROS receipt processing before the real invoice PDF arrived),
+// reuse it and fill in items/stock instead of skipping or duplicating.
+const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoiceId = null) => {
   // Retry on InnoDB deadlocks - concurrent bulk workers can lock stock_batches/products
   for (let attempt = 1; attempt <= 4; attempt++) {
     const connection = await db.getConnection();
     try {
     await connection.beginTransaction();
 
-    // Create invoice
-    const invoiceId = await Invoice.create(
-      {
-        invoiceNo: parsedData.invoiceNo,
-        invoiceDate: parsedData.invoiceDate,
-        store: parsedData.store,
-        totalAmount: parsedData.totalAmount,
-        fileReference: fileName,
-        store_id: storeId
-      },
-      connection
-    );
+    // Create invoice (or reuse existing stub row)
+    let invoiceId = existingInvoiceId;
+    if (!invoiceId) {
+      invoiceId = await Invoice.create(
+        {
+          invoiceNo: parsedData.invoiceNo,
+          invoiceDate: parsedData.invoiceDate,
+          store: parsedData.store,
+          totalAmount: parsedData.totalAmount,
+          fileReference: fileName,
+          store_id: storeId
+        },
+        connection
+      );
+    } else {
+      await connection.execute(
+        'UPDATE invoices SET file_reference = ?, total_amount = ?, status = COALESCE(status, ?) WHERE id = ?',
+        [fileName, parsedData.totalAmount, 'uploaded', invoiceId]
+      );
+    }
 
     // Determine if this is a historical invoice (more than 30 days old or before 2024)
     const invoiceDate = new Date(parsedData.invoiceDate);
@@ -453,6 +464,7 @@ const uploadInvoice = async (req, res) => {
     const successfulUploads = [];
     const skippedUploads = [];
     const failedUploads = [];
+    const healedUploads = [];
 
     for (const inv of allInvoices) {
       try {
@@ -488,7 +500,23 @@ const uploadInvoice = async (req, res) => {
           [inv.invoiceNo, storeId]
         );
         if (existing.length > 0) {
-          skippedUploads.push({ invoiceNo: inv.invoiceNo });
+          // Header-only stubs are auto-created by ROS receipt processing before
+          // the real invoice PDF arrives — fill in items instead of skipping.
+          const [[{ itemCount }]] = await db.execute(
+            'SELECT COUNT(*) AS itemCount FROM invoice_items WHERE invoice_id = ?',
+            [existing[0].id]
+          );
+          if (itemCount > 0) {
+            skippedUploads.push({ invoiceNo: inv.invoiceNo });
+            continue;
+          }
+          try {
+            await insertInvoiceRecord(inv, storeId, fileName, existing[0].id);
+            healedUploads.push({ invoiceNo: inv.invoiceNo });
+          } catch (healError) {
+            console.error(`Failed to heal stub invoice ${inv.invoiceNo}:`, healError);
+            failedUploads.push({ invoiceNo: inv.invoiceNo, error: healError.message });
+          }
           continue;
         }
 
@@ -504,7 +532,7 @@ const uploadInvoice = async (req, res) => {
       }
     }
 
-    if (successfulUploads.length === 0) {
+    if (successfulUploads.length === 0 && healedUploads.length === 0) {
       const detail = failedUploads.length > 0
         ? failedUploads.map(f => `${f.invoiceNo}: ${f.error}`).join('; ')
         : `Already uploaded: ${skippedUploads.map(s => s.invoiceNo).join(', ')}`;
@@ -518,6 +546,7 @@ const uploadInvoice = async (req, res) => {
 
     const message =
       `${successfulUploads.length} invoice(s) uploaded successfully` +
+      (healedUploads.length > 0 ? `, ${healedUploads.length} existing invoice(s) filled with items` : '') +
       (skippedUploads.length > 0 ? `, ${skippedUploads.length} skipped (already exists)` : '') +
       (failedUploads.length > 0 ? `, ${failedUploads.length} failed` : '');
 
@@ -527,6 +556,7 @@ const uploadInvoice = async (req, res) => {
       data: validationResult,
       totalInvoices: allInvoices.length,
       successfulUploads,
+      healedUploads,
       skippedUploads,
       failedUploads,
     });
@@ -1177,25 +1207,38 @@ const uploadMultipleInvoices = async (req, res) => {
           'SELECT id FROM invoices WHERE invoice_number = ? AND store_id = ?',
           [invoiceData.invoiceNo, storeId]
         );
+        let healedStub = false;
+        let invoice;
         if (existingRows.length > 0) {
-          console.log(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
-          continue;
+          // Header-only stubs are auto-created by ROS receipt processing before
+          // the real invoice PDF arrives — fill in items instead of skipping.
+          const [[{ itemCount }]] = await db.execute(
+            'SELECT COUNT(*) AS itemCount FROM invoice_items WHERE invoice_id = ?',
+            [existingRows[0].id]
+          );
+          if (itemCount > 0) {
+            console.log(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
+            continue;
+          }
+          console.log(`Invoice ${invoiceData.invoiceNo} is an item-less stub, filling items`);
+          healedStub = true;
+          invoice = { id: existingRows[0].id };
+        } else {
+          // Create invoice
+          invoice = new Invoice({
+            invoiceNo: invoiceData.invoiceNo,
+            invoiceDate: new Date(invoiceData.invoiceDate),
+            store: invoiceData.store,
+            totalAmount: invoiceData.totalAmount,
+            totalQty: invoiceData.totalQty,
+            fileReference: req.file.originalname,
+            store_id: storeId,
+            uploadedBy: req.user.id,
+            uploadedAt: new Date()
+          });
+
+          await invoice.save();
         }
-
-        // Create invoice
-        const invoice = new Invoice({
-          invoiceNo: invoiceData.invoiceNo,
-          invoiceDate: new Date(invoiceData.invoiceDate),
-          store: invoiceData.store,
-          totalAmount: invoiceData.totalAmount,
-          totalQty: invoiceData.totalQty,
-          fileReference: req.file.originalname,
-          store_id: storeId,
-          uploadedBy: req.user.id,
-          uploadedAt: new Date()
-        });
-
-        await invoice.save();
 
         // Create invoice items
         const invoiceItems = invoiceData.items.map(item => ({
@@ -1258,7 +1301,8 @@ const uploadMultipleInvoices = async (req, res) => {
         successfulUploads.push({
           invoiceNo: invoiceData.invoiceNo,
           itemsCount: invoiceData.items.length,
-          totalAmount: invoiceData.totalAmount
+          totalAmount: invoiceData.totalAmount,
+          healedStub
         });
 
       } catch (error) {

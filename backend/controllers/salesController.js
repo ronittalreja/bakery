@@ -402,6 +402,8 @@ const recordSale = async (req, res) => {
 };
 
 // Get Sales Summary for a specific date - calculated from invoices and credit notes
+// Get Sales Summary for a date — uses the SAME computation as getSalesByDate
+// (computeSalesForDate) so the stats card always agrees with the transaction list.
 const getSalesSummary = async (req, res) => {
   try {
     const { date } = req.params;
@@ -409,46 +411,16 @@ const getSalesSummary = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid date format. Use YYYY-MM-DD' });
     }
 
-    // Return demo data if demo user
-    
-
-    // Fetch invoices for the date - filter by store_id
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
-    
-    const [invoices] = await db.execute(
-      `SELECT id, total_amount FROM invoices 
-       WHERE DATE(invoice_date) = ? AND store_id = ?`,
-      [date, storeId]
-    );
 
-    // Fetch credit notes with return date matching the invoice date - filter by store_id
-    const [creditNotes] = await db.execute(
-      `SELECT id, items FROM credit_notes 
-       WHERE (DATE(return_date) = ? OR DATE(date) = ?) AND store_id = ?`,
-      [date, date, storeId]
-    );
+    const result = await computeSalesForDate(date, storeId);
 
-    // Fetch all products to get categories and MRP (sale_price) - filter by store_id
-    const [products] = await db.execute(
-      `SELECT id, item_code, name, category, sale_price FROM products WHERE is_active = 1`,
-      []
-    );
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-    // Create a map of product name to product info (for category and MRP)
-    const productMap = new Map();
-    products.forEach(p => {
-      productMap.set(p.name, {
-        category: p.category,
-        mrp: p.sale_price,
-        item_code: p.item_code
-      });
-    });
-
-    // Check if we have invoices
-    if (invoices.length === 0) {
+    if (!result.hasInvoices) {
       return res.json({
         success: true,
         summary: {
@@ -463,132 +435,29 @@ const getSalesSummary = async (req, res) => {
       });
     }
 
-    // Calculate total sales from invoices minus credit notes
-    let totalSales = 0;
-    let totalItems = 0;
-    let totalTransactions = 0;
-
-    // Parse credit note items into a map for easy lookup
-    const creditNoteItemsMap = new Map();
-    creditNotes.forEach(cn => {
-      let items;
-      try {
-        items = typeof cn.items === 'string' ? JSON.parse(cn.items) : cn.items;
-        if (Array.isArray(items)) {
-          items.forEach(item => {
-            // Try multiple field names for matching
-            const key = item.itemCode || item.description || item.item_name || item.name;
-            if (key) {
-              const existing = creditNoteItemsMap.get(key) || { quantity: 0 };
-              creditNoteItemsMap.set(key, {
-                quantity: existing.quantity + (item.quantity || 0),
-                total: (existing.total || 0) + (item.total || 0)
-              });
-            }
-          });
-        }
-      } catch (e) {
-        console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
-      }
-    });
-
-    // Process each invoice
-    for (const invoice of invoices) {
-      // Fetch invoice items
-      const [invoiceItems] = await db.execute(
-        `SELECT item_name, qty, rate, total FROM invoice_items 
-         WHERE invoice_id = ?`,
-        [invoice.id]
-      );
-
-      let invoiceTotal = 0;
-      let invoiceItemsSold = 0;
-
-      // Calculate sold items (invoice items - credit note items)
-      invoiceItems.forEach(item => {
-        const key = item.item_name;
-        const productInfo = productMap.get(key);
-        
-        // Skip items that don't exist in products or are in excluded categories
-        if (!productInfo) {
-          return;
-        }
-        
-        if (productInfo.category === 'packing_material') {
-          return;
-        }
-        
-        // Try matching by name first, then by item_code
-        let creditNoteItem = creditNoteItemsMap.get(key);
-        if (!creditNoteItem && productInfo.item_code) {
-          creditNoteItem = creditNoteItemsMap.get(productInfo.item_code);
-        }
-        
-        const creditNoteQty = creditNoteItem ? creditNoteItem.quantity : 0;
-        const soldQty = Math.max(0, item.qty - creditNoteQty);
-        
-        if (soldQty > 0) {
-          // Compute MRP from invoice rate at time of sale (not current product MRP)
-          // This ensures historical sales use the correct MRP for that time period
-          const roundUpToNearest5 = (value) => {
-            const remainder = value % 5;
-            return remainder === 0 ? value : value + (5 - remainder);
-          };
-          
-          const computeMrp = (invoicePrice) => {
-            const increased = invoicePrice * 1.33; // +33%
-            return roundUpToNearest5(Math.ceil(increased));
-          };
-          
-          const mrp = computeMrp(item.rate);
-          const soldTotal = mrp * soldQty;
-          invoiceTotal += soldTotal;
-          invoiceItemsSold += soldQty;
-        }
-      });
-
-      if (invoiceItemsSold > 0) {
-        totalSales += invoiceTotal;
-        totalItems += invoiceItemsSold;
-        totalTransactions += 1;
-      }
-    }
-
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       success: true,
       summary: {
-        totalTransactions,
-        totalItems,
-        totalSales,
+        totalTransactions: result.salesData.length,
+        totalItems: result.totalQuantity,
+        totalSales: result.netSales,
         cashSales: 0, // Not available from invoices
         upiSales: 0   // Not available from invoices
       }
     });
   } catch (error) {
+    console.error('Error in getSalesSummary:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch summary' });
   }
 };
 
-// Get Sales by Date with detailed breakdown - calculated from invoices and credit notes
-const getSalesByDate = async (req, res) => {
+// Shared computation for a single business date: invoices - credit notes
+// (CNs attributed to original invoice date via return_date - shelf_life_days).
+// Used by BOTH getSalesByDate (transaction list) and getSalesSummary (stats
+// card) so the numbers on the Sales Timeline page always agree.
+const computeSalesForDate = async (date, storeId) => {
   try {
-    const { date } = req.params;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({ success: false, error: 'Invalid date format. Use YYYY-MM-DD' });
-    }
-
-    console.log(`🔍 getSalesByDate called with date: ${date}`);
-
-    // Return demo data if demo user
-    
-
     // Fetch invoices for the date - filter by store_id
-    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
-    if (!storeId) {
-      return res.status(400).json({ success: false, error: 'User store_id not found' });
-    }
-    
     const [invoices] = await db.execute(
       `SELECT id, invoice_number, invoice_date, total_amount FROM invoices 
        WHERE DATE(invoice_date) = ? AND store_id = ?`,
@@ -691,24 +560,16 @@ const getSalesByDate = async (req, res) => {
 
     // Check if we have invoices
     if (invoices.length === 0) {
-      return res.json({ 
-        success: true, 
-        data: [], 
-        summary: {
-          totalQuantity: 0, 
-          totalValue: 0,
-          totalTransactions: 0
-        },
-        message: `Sales not Available for ${date}`,
-        reason: 'Invoice not available',
-        crdrStatus: {
-          available: relevantEntries.length > 0,
-          extraItems: [],
-          extraItemsTotalValue: 0,
-          grossSales: 0,
-          netSales: 0
-        }
-      });
+      return {
+        hasInvoices: false,
+        crdrAvailable: relevantEntries.length > 0,
+        salesData: [],
+        totalQuantity: 0,
+        totalValue: 0,
+        extraItemsTotalValue: 0,
+        extraItems: [],
+        netSales: 0
+      };
     }
 
     // Calculate sales from invoices minus credit notes
@@ -859,26 +720,74 @@ const getSalesByDate = async (req, res) => {
     // Deduct extra items value from total sales
     const netSales = totalValue - extraItemsTotalValue;
 
+    return {
+      hasInvoices: true,
+      crdrAvailable: crdrStatus.available,
+      salesData,
+      totalQuantity,
+      totalValue,
+      extraItemsTotalValue,
+      extraItems: crdrStatus.extraItems,
+      netSales
+    };
+  } catch (error) {
+    console.error('Error in computeSalesForDate:', error);
+    throw error;
+  }
+};
+
+// Get Sales by Date with detailed breakdown - calculated from invoices and credit notes
+const getSalesByDate = async (req, res) => {
+  try {
+    const { date } = req.params;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ success: false, error: 'Invalid date format. Use YYYY-MM-DD' });
+    }
+
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'User store_id not found' });
+    }
+
+    const result = await computeSalesForDate(date, storeId);
+
     res.set({
       'Cache-Control': 'no-store, no-cache, must-revalidate, private',
       'Pragma': 'no-cache',
       'Expires': '0'
     });
-    
-    res.json({ 
-      success: true, 
-      data: salesData,
+
+    if (!result.hasInvoices) {
+      return res.json({
+        success: true,
+        data: [],
+        summary: { totalQuantity: 0, totalValue: 0, totalTransactions: 0 },
+        message: `Sales not Available for ${date}`,
+        reason: 'Invoice not available',
+        crdrStatus: {
+          available: result.crdrAvailable,
+          extraItems: [],
+          extraItemsTotalValue: 0,
+          grossSales: 0,
+          netSales: 0
+        }
+      });
+    }
+
+    res.json({
+      success: true,
+      data: result.salesData,
       summary: {
-        totalQuantity, 
-        totalValue: netSales,
-        totalTransactions: salesData.length
+        totalQuantity: result.totalQuantity,
+        totalValue: result.netSales,
+        totalTransactions: result.salesData.length
       },
       crdrStatus: {
-        available: crdrStatus.available,
-        extraItems: crdrStatus.extraItems,
-        extraItemsTotalValue: extraItemsTotalValue,
-        grossSales: totalValue,
-        netSales: netSales
+        available: result.crdrAvailable,
+        extraItems: result.extraItems,
+        extraItemsTotalValue: result.extraItemsTotalValue,
+        grossSales: result.totalValue,
+        netSales: result.netSales
       }
     });
   } catch (error) {
