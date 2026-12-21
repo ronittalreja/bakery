@@ -1,5 +1,10 @@
 const db = require('../config/database');
 const { resolveStoreId } = require('../utils/storeScope');
+const { istDateTimeString } = require('../utils/businessDates');
+
+// sale_date must be stored as IST wall-clock ('YYYY-MM-DD HH:mm:ss') so that
+// DATE(sale_date) matches the business date on the Sales Timeline page.
+const normalizeSaleDate = (input) => istDateTimeString(input) || istDateTimeString();
 
 const PAYMENT_TYPES = ['cash', 'online', 'zomato', 'swiggy'];
 const CUSTOMER_TYPES = ['walk-in', 'delivery'];
@@ -197,7 +202,8 @@ const recordSale = async (req, res) => {
     const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
     if (!storeId) return res.status(400).json({ error: 'store_id required' });
 
-    if (!sale_date || !/^\d{4}-\d{2}-\d{2}/.test(sale_date)) {
+    const saleDate = normalizeSaleDate(sale_date);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(saleDate)) {
       return res.status(400).json({ error: 'Valid sale_date required' });
     }
     const payment = String(payment_type || '').toLowerCase();
@@ -242,7 +248,7 @@ const recordSale = async (req, res) => {
       const [saleResult] = await conn.execute(
         `INSERT INTO extra_sales (store_id, sale_date, payment_type, customer_type, discount, gross_total, net_total, items_count, staff_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [storeId, sale_date, payment, customer, disc, gross, net, totalQty, req.user?.username || req.user?.email || null]
+        [storeId, saleDate, payment, customer, disc, gross, net, totalQty, req.user?.username || req.user?.email || null]
       );
       const saleId = saleResult.insertId;
 

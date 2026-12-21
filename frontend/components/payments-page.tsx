@@ -9,7 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowLeft, CreditCard, FileText, Calendar, Search, Filter, Eye, X, ChevronDown, ChevronRight, Landmark } from "lucide-react";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
+import { TaxationPage } from "@/components/taxation-page";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
@@ -90,6 +92,7 @@ interface PaymentsPageProps {
 export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = usePersistedState<'invoices' | 'credit-notes' | 'ros-receipts'>('payments_active_tab', 'invoices');
+  const [section, setSection] = usePersistedState<'payments' | 'taxation'>('payments_section', 'payments');
   const [invoicesSubTab, setInvoicesSubTab] = usePersistedState<'invoices' | 'others'>('payments_invoices_subtab', 'invoices');
   const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('payments_cn_type_filter', 'ALL');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -541,33 +544,33 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
         </Alert>
       )}
 
-        {/* Tab Navigation */}
-        <div className="flex space-x-1 mb-4 sm:mb-6 bg-slate-100 p-1 rounded-lg w-fit">
-          <Button
-            variant={activeTab === 'invoices' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('invoices')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <FileText className="h-4 w-4" />
-            Invoices
-          </Button>
-          <Button
-            variant={activeTab === 'credit-notes' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('credit-notes')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <CreditCard className="h-4 w-4" />
-            Credit Notes
-          </Button>
-          <Button
-            variant={activeTab === 'ros-receipts' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('ros-receipts')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <FileText className="h-4 w-4" />
-            ROS Receipts
-          </Button>
-        </div>
+        {/* Top-level switcher: Payments | Taxation */}
+        <SegmentedSwitch
+          accentClassName="text-teal-700"
+          value={section}
+          onChange={(v) => setSection(v as 'payments' | 'taxation')}
+          options={[
+            { value: "payments", label: "PAYMENTS", icon: CreditCard },
+            { value: "taxation", label: "TAXATION", icon: Landmark },
+          ]}
+        />
+
+        {section === 'taxation' ? (
+          <TaxationPage />
+        ) : (
+        <>
+        {/* Payments tabs — unchanged */}
+        <SegmentedSwitch
+          className="mb-4 sm:mb-6 max-w-2xl"
+          size="sm"
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as 'invoices' | 'credit-notes' | 'ros-receipts')}
+          options={[
+            { value: "invoices", label: "INVOICES", icon: FileText },
+            { value: "credit-notes", label: "CREDIT NOTES", icon: CreditCard },
+            { value: "ros-receipts", label: "ROS RECEIPTS", icon: FileText },
+          ]}
+        />
 
         {/* Content based on active tab */}
         {activeTab === 'invoices' ? (
@@ -805,19 +808,18 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
             )}
 
             {/* Type filter: ALL | CN | AC | EC */}
-            <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
-              {(['ALL', 'CN', 'AC', 'EC'] as const).map((t) => (
-                <Button
-                  key={t}
-                  variant={cnTypeFilter === t ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setCnTypeFilter(t)}
-                  className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-                >
-                  {t}
-                </Button>
-              ))}
-            </div>
+            <SegmentedSwitch
+              size="sm"
+              className="w-fit min-w-[240px]"
+              value={cnTypeFilter}
+              onChange={(v) => setCnTypeFilter(v as 'ALL' | 'CN' | 'AC' | 'EC')}
+              options={[
+                { value: "ALL", label: "ALL" },
+                { value: "CN", label: "CN" },
+                { value: "AC", label: "AC" },
+                { value: "EC", label: "EC" },
+              ]}
+            />
 
             {/* Credit Notes Table */}
             <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
@@ -1058,6 +1060,8 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
             </div>
           </div>
         ) : null}
+        </>
+        )}
     </main>
 
     {/* Invoice Details Modal */}

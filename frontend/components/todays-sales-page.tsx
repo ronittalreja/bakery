@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
-import { Clock, Filter, User, Receipt, TrendingUp, Calendar, AlertCircle, ArrowLeft, CheckCircle, XCircle, Package } from "lucide-react"
+import { Clock, Filter, User, AlertCircle, ArrowLeft, CheckCircle, XCircle, Package } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/hooks/use-auth"
 import { useDateContext } from "@/hooks/use-date-context"
@@ -76,7 +76,6 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null)
   const [extraTransactions, setExtraTransactions] = useState<ExtraSaleTransaction[]>([])
   const [extraSummary, setExtraSummary] = useState({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-  const [extraPaymentFilter, setExtraPaymentFilter] = usePersistedState('extra_sales_payment_filter', "all")
   const bothAvailable = invoiceAvailable && !!crdrStatus?.available
   const { refreshKey, setIsRefreshing } = useRefresh()
 
@@ -272,17 +271,23 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   }
 
   const extraFilteredTransactions = [...extraTransactions]
-    .filter(t => extraPaymentFilter === "all" || t.paymentMethod.toLowerCase() === extraPaymentFilter)
+    .filter(t => matchesFilter(t.paymentMethod, t.customerType))
     .sort((a, b) => new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime())
 
-  const filteredTransactions = transactions.filter((transaction) => {
+  // One common filter for both regular and extra-product transactions
+  const matchesFilter = (paymentMethod: string, customerType?: string) => {
     if (filterBy === "all") return true
-    if (filterBy === "cash") return transaction.paymentMethod.toLowerCase() === "cash"
-    if (filterBy === "digital") return !["cash"].includes(transaction.paymentMethod.toLowerCase())
-    if (filterBy === "delivery") return transaction.customerType === "delivery"
-    if (filterBy === "walk-in") return transaction.customerType === "walk-in"
+    const pm = (paymentMethod || "").toLowerCase()
+    if (["cash", "online", "zomato", "swiggy", "hdfc", "gpay"].includes(filterBy)) return pm === filterBy
+    if (filterBy === "digital") return pm !== "cash"
+    if (filterBy === "delivery") return customerType === "delivery"
+    if (filterBy === "walk-in") return (customerType || "walk-in") === "walk-in"
     return true
-  })
+  }
+
+  const filteredTransactions = transactions.filter((transaction) =>
+    matchesFilter(transaction.paymentMethod, transaction.customerType)
+  )
 
   const sortedTransactions = [...filteredTransactions].sort((a, b) => {
     if (sortBy === "time-desc") {
@@ -436,97 +441,33 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
-                <Receipt className="h-5 w-5 text-blue-600" />
-              </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.totalTransactions}</div>
-                <div className="text-sm text-slate-600">Transactions</div>
-              </div>
+        {/* Compact sales summary — one line per stream */}
+        <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span className="text-sm font-bold text-slate-800">Monginis Products</span>
+            <div className="flex items-center gap-4 text-sm">
+              <span className="text-slate-600"><b className="text-slate-900">{summary.totalTransactions}</b> transactions</span>
+              <span className="text-slate-600"><b className="text-slate-900">{summary.totalItems}</b> items</span>
+              <span className="font-bold text-slate-900">₹{summary.totalSales.toLocaleString()}</span>
             </div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
-                <TrendingUp className="h-5 w-5 text-green-600" />
-              </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">{summary.totalItems}</div>
-                <div className="text-sm text-slate-600">Items Sold</div>
-              </div>
+          <div className="border-t border-slate-200" />
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span className="text-sm font-bold text-violet-700 flex items-center gap-1.5">
+              <Package className="h-4 w-4" /> Extra Products
+            </span>
+            <div className="flex items-center gap-4 text-sm">
+              <span className="text-slate-600"><b className="text-slate-900">{extraSummary.totalTransactions}</b> transactions</span>
+              <span className="text-slate-600"><b className="text-slate-900">{extraSummary.totalItems}</b> items</span>
+              <span className="font-bold text-violet-700">₹{extraSummary.totalSales.toLocaleString()}</span>
             </div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg">
-                <Calendar className="h-5 w-5 text-purple-600" />
-              </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{summary.totalSales.toLocaleString()}</div>
-                <div className="text-sm text-slate-600">Total Sales</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Extra Products sales stats — highlighted differently */}
-        <div>
-          <div className="flex items-center gap-2 mb-2 px-1">
-            <Package className="h-4 w-4 text-violet-600" />
-            <span className="text-sm font-bold text-violet-700 uppercase tracking-wide">Extra Products Sales</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-violet-100 rounded-lg">
-                  <Receipt className="h-5 w-5 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{extraSummary.totalTransactions}</div>
-                  <div className="text-sm text-slate-600">Transactions</div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-violet-100 rounded-lg">
-                  <TrendingUp className="h-5 w-5 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">{extraSummary.totalItems}</div>
-                  <div className="text-sm text-slate-600">Items Sold</div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 rounded-lg border-2 border-violet-300 shadow-md p-4 sm:p-6">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-violet-100 rounded-lg">
-                  <Calendar className="h-5 w-5 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{extraSummary.totalSales.toLocaleString()}</div>
-                  <div className="text-sm text-slate-600">Total Sales</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Net total across both streams */}
-        <div className="bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 rounded-lg shadow-lg p-5 sm:p-6 text-white">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-medium text-emerald-100 uppercase tracking-wide">Net Total Sales</div>
-              <div className="text-xs text-emerald-100 mt-1">
-                ₹{summary.totalSales.toLocaleString()} (regular) + ₹{extraSummary.totalSales.toLocaleString()} (extra products)
-              </div>
-            </div>
-            <div className="text-3xl sm:text-4xl font-bold">
+          <div className="border-t-2 border-emerald-300" />
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span className="text-sm font-bold text-emerald-700 uppercase tracking-wide">Net Total Sales</span>
+            <span className="text-xl sm:text-2xl font-bold text-emerald-700">
               ₹{(summary.totalSales + extraSummary.totalSales).toLocaleString()}
-            </div>
+            </span>
           </div>
         </div>
 
@@ -537,13 +478,18 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
               <span className="text-sm font-medium text-slate-700">Filters:</span>
             </div>
             <Select value={filterBy} onValueChange={setFilterBy}>
-              <SelectTrigger className="w-40 bg-white border-slate-300 focus:border-slate-500">
+              <SelectTrigger className="w-44 bg-white border-slate-300 focus:border-slate-500">
                 <SelectValue placeholder="All Transactions" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Transactions</SelectItem>
-                <SelectItem value="cash">Cash Only</SelectItem>
-                <SelectItem value="digital">Digital Payments</SelectItem>
+                <SelectItem value="cash">Cash</SelectItem>
+                <SelectItem value="online">Online</SelectItem>
+                <SelectItem value="zomato">Zomato</SelectItem>
+                <SelectItem value="swiggy">Swiggy</SelectItem>
+                <SelectItem value="hdfc">HDFC</SelectItem>
+                <SelectItem value="gpay">GPay</SelectItem>
+                <SelectItem value="digital">Other Digital</SelectItem>
                 <SelectItem value="delivery">Delivery Orders</SelectItem>
                 <SelectItem value="walk-in">Walk-in Customers</SelectItem>
               </SelectContent>
@@ -559,22 +505,6 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
                 <SelectItem value="amount-asc">Lowest Amount</SelectItem>
               </SelectContent>
             </Select>
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-4">
-              <Package className="h-4 w-4 text-violet-600" />
-              <span className="text-sm font-medium text-slate-700">Extra Payments:</span>
-              <Select value={extraPaymentFilter} onValueChange={setExtraPaymentFilter}>
-                <SelectTrigger className="w-36 bg-white border-violet-300 focus:border-violet-500">
-                  <SelectValue placeholder="All Extra" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Extra</SelectItem>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="online">Online</SelectItem>
-                  <SelectItem value="zomato">Zomato</SelectItem>
-                  <SelectItem value="swiggy">Swiggy</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
           </div>
         </div>
 

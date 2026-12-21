@@ -139,6 +139,22 @@ const getMonthlyInsights = async (req, res) => {
       WHERE DATE_FORMAT(expense_date, '%Y-%m') = ? AND store_id = ?
     `, [month, storeId]);
 
+    // Extra products: stock additions in the month (MRP value vs cost)
+    let extraMRPTotal = 0;
+    let extraCostTotal = 0;
+    try {
+      const [extraStockData] = await db.execute(`
+        SELECT COALESCE(SUM(s.quantity * s.sale_price), 0) mrp_total,
+               COALESCE(SUM(s.quantity * s.unit_cost), 0) cost_total
+        FROM extra_product_stock s
+        WHERE DATE_FORMAT(s.stock_date, '%Y-%m') = ? AND s.store_id = ?
+      `, [month, storeId]);
+      extraMRPTotal = Number(extraStockData[0]?.mrp_total) || 0;
+      extraCostTotal = Number(extraStockData[0]?.cost_total) || 0;
+    } catch (e) {
+      console.warn('extra_product_stock query failed (table may not exist):', e.message);
+    }
+
     // Calculate total return charges (total loss) from credit notes for the month - filter by store_id
     const [creditNotesItemsData] = await db.execute(`
       SELECT items
@@ -243,13 +259,18 @@ const getMonthlyInsights = async (req, res) => {
     // Net cost = Total invoice cost - Returns cost
     const totalInvoiceMRP = productMRPTotal + decorationMRPTotal;
     const totalInvoiceCost = productCostTotal + decorationCostTotal;
-    
+
     // Deduct returns cost from total cost (you bear loss on returned stock)
-    const netCost = totalInvoiceCost - totalReturnsCost;
-    
+    const netCostBase = totalInvoiceCost - totalReturnsCost;
+
     // For revenue, deduct returns proportionally based on MRP
     const returnRatio = totalInvoiceMRP > 0 ? totalReturnsCost / totalInvoiceCost : 0;
-    const netRevenue = totalInvoiceMRP - (totalInvoiceMRP * returnRatio);
+    const netRevenueBase = totalInvoiceMRP - (totalInvoiceMRP * returnRatio);
+
+    // Extra products: stock-added MRP value & cost roll into the overall totals
+    const netRevenue = netRevenueBase + extraMRPTotal;
+    const netCost = netCostBase + extraCostTotal;
+    const extraProfit = extraMRPTotal - extraCostTotal;
 
     // For individual product/decoration margins, deduct returns proportionally
     const productReturnRatio = productCostTotal > 0 ? totalReturnsCost * (productCostTotal / totalInvoiceCost) / productCostTotal : 0;
@@ -284,6 +305,10 @@ const getMonthlyInsights = async (req, res) => {
       decorationCostTotal: Math.round(netDecorationCost),
       productProfit: Math.round(productProfit),
       decorationProfit: Math.round(decorationProfit),
+      extraMRPTotal: Math.round(extraMRPTotal),
+      extraCostTotal: Math.round(extraCostTotal),
+      extraProfit: Math.round(extraProfit),
+      extraMargin: Math.round((extraMRPTotal > 0 ? (extraProfit / extraMRPTotal) * 100 : 0) * 10) / 10,
       totalProfit: Math.round(totalProfit),
       productMargin: Math.round(productMargin * 10) / 10,
       decorationMargin: Math.round(decorationMargin * 10) / 10,

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useSaleContext } from "@/contexts/SaleContext";
 import { istToday } from "@/lib/businessDates";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 const PAYMENT_TYPES = [
@@ -51,7 +52,7 @@ type MainTab = "sale" | "manage";
 type SaleView = "products" | "cart" | "success";
 type ManageView = "list" | "add-stock" | "history";
 
-export function ExtraProductsPage({ onBack }: { onBack: () => void }) {
+export function ExtraProductsPage({}: { onBack: () => void }) {
   const { setRefreshSales } = useSaleContext();
   const storeId = typeof window !== "undefined"
     ? parseInt(localStorage.getItem("selectedStoreId") || "0")
@@ -255,15 +256,12 @@ export function ExtraProductsPage({ onBack }: { onBack: () => void }) {
   const profit = parseFloat(form.mrp) - (parseFloat(form.cost) || 0);
   const hasCost = form.cost !== "" && !isNaN(parseFloat(form.cost));
 
-  const stockValueFor = (p: ExtraProduct) => (stockQty[p.id] || 0) * p.mrp;
+  const stockValueFor = (p: ExtraProduct) => (stockQty[p.id] || 0) * (Number(p.cost) || 0);
 
   return (
     <main className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 pb-28">
       {/* Header */}
       <div className="flex items-center gap-3 mb-5">
-        <Button variant="ghost" size="icon" onClick={onBack} className="shrink-0">
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Package className="h-6 w-6 text-pink-600" />
@@ -284,22 +282,16 @@ export function ExtraProductsPage({ onBack }: { onBack: () => void }) {
       )}
 
       {/* Big visible tab slider */}
-      <div className="grid grid-cols-2 gap-1 p-1.5 bg-slate-200/80 rounded-2xl mb-6 shadow-inner">
-        {([["sale", "RECORD SALE", ShoppingCart], ["manage", "MANAGE PRODUCTS", Package]] as const).map(([key, label, Icon]) => (
-          <button
-            key={key}
-            onClick={() => setMainTab(key)}
-            className={`flex items-center justify-center gap-2 py-3.5 sm:py-4 rounded-xl text-sm sm:text-base font-bold tracking-wide transition-all ${
-              mainTab === key
-                ? "bg-white text-pink-700 shadow-md scale-[1.02]"
-                : "text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            <Icon className="h-5 w-5" />
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedSwitch
+        className="mb-6"
+        accentClassName="text-pink-700"
+        value={mainTab}
+        onChange={(v) => setMainTab(v as MainTab)}
+        options={[
+          { value: "sale", label: "RECORD SALE", icon: ShoppingCart },
+          { value: "manage", label: "MANAGE PRODUCTS", icon: Package },
+        ]}
+      />
 
       {/* ============ RECORD SALE ============ */}
       {mainTab === "sale" && (
@@ -369,7 +361,11 @@ export function ExtraProductsPage({ onBack }: { onBack: () => void }) {
                     <Label className="text-sm">Payment Type</Label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-1.5">
                       {PAYMENT_TYPES.map(p => (
-                        <button key={p.value} onClick={() => setPaymentType(p.value)}
+                        <button key={p.value} onClick={() => {
+                          setPaymentType(p.value)
+                          // preset customer type: cash/online → walk-in, zomato/swiggy → delivery
+                          setCustomerType(p.value === "zomato" || p.value === "swiggy" ? "delivery" : "walk-in")
+                        }}
                           className={`flex items-center justify-center gap-1.5 py-2.5 rounded-lg border font-bold text-xs sm:text-sm transition ${
                             paymentType === p.value ? p.color + " ring-2 ring-offset-1" : "bg-white text-slate-600 border-slate-300"
                           }`}>
@@ -379,14 +375,19 @@ export function ExtraProductsPage({ onBack }: { onBack: () => void }) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label className="text-sm">Discount (₹)</Label>
-                      <Input type="number" min="0" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0" className="mt-1" />
+                  <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-sm font-bold text-amber-800">Discount (₹)</Label>
+                      {discountNum > 0 && (
+                        <span className="text-xs font-bold text-green-700 bg-green-100 rounded-full px-2 py-0.5">
+                          You save ₹{discountNum.toLocaleString()}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-right pt-5">
-                      <div className="text-xs text-slate-500">Subtotal</div>
-                      <div className="font-semibold">₹{cartSubtotal.toLocaleString()}</div>
+                    <Input type="number" min="0" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0" className="bg-white border-amber-300 font-semibold" />
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-600">Subtotal</span>
+                      <span className="font-semibold">₹{cartSubtotal.toLocaleString()}</span>
                     </div>
                   </div>
 

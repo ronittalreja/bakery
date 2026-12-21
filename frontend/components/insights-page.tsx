@@ -25,7 +25,6 @@ import {
   Calculator
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
-import { TaxationPage } from "./taxation-page";
 import { DateRange } from "react-day-picker";
 import { istMonth, localDateStr } from "@/lib/businessDates";
 
@@ -39,6 +38,10 @@ interface InsightsData {
   decorationCostTotal?: number;
   productProfit?: number;
   decorationProfit?: number;
+  extraMRPTotal?: number;
+  extraCostTotal?: number;
+  extraProfit?: number;
+  extraMargin?: number;
   totalProfit?: number;
   productMargin?: number;
   decorationMargin?: number;
@@ -55,7 +58,6 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
   const [selectedYear, setSelectedYear] = usePersistedState('insights_year', new Date().getFullYear());
   const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('insights_month_only', new Date().getMonth() + 1);
   const [insights, setInsights] = useState<InsightsData | null>(null);
-  const [activeTab, setActiveTab] = useState<'business' | 'taxation'>('business');
   const [loading, setLoading] = useState(false);
   const { refreshKey, setIsRefreshing } = useRefresh();
   const [error, setError] = useState("");
@@ -189,20 +191,6 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                   Comprehensive financial analysis and performance metrics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
                 </p>
               </div>
-              <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
-                {(['business', 'taxation'] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setActiveTab(t)}
-                    className={`px-3 py-1.5 rounded-md font-medium capitalize transition-colors ${
-                      activeTab === t ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              {activeTab === 'business' && (
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button
                   variant={useDateRange ? "default" : "outline"}
@@ -248,14 +236,11 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                   </>
                 )}
               </div>
-              )}
             </div>
           </div>
         </div>
 
-        {activeTab === 'taxation' ? (
-          <TaxationPage />
-        ) : error ? (
+        {error ? (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="flex items-center gap-2">
               <XCircle className="h-4 w-4 text-red-600" />
@@ -264,7 +249,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
           </div>
         ) : null}
 
-        {activeTab === 'taxation' ? null : loading ? (
+        {loading ? (
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-500 mx-auto"></div>
             <p className="mt-2 text-slate-600">Loading insights...</p>
@@ -332,7 +317,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
             </Card>
 
             {/* Cost Tracking Overview - Moved Below */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
               {/* Products Section */}
               <Card className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-200 shadow-lg">
                 <CardHeader className="pb-4">
@@ -408,6 +393,47 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                       <div className="text-right">
                         <Badge variant="default" className="bg-purple-600 text-white">
                           {formatPercentage(insights.decorationMargin)} margin
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Extra Products Section */}
+              <Card className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-200 shadow-lg">
+                <CardHeader className="pb-4">
+                  <CardTitle className="flex items-center gap-2 text-slate-900">
+                    <Package className="h-5 w-5 text-violet-600" />
+                    Extra Products Analysis
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-white rounded-lg p-4 border border-slate-200">
+                      <div className="text-sm font-medium text-slate-600 mb-1">MRP Total</div>
+                      <div className="text-xl font-bold text-slate-900">
+                        {formatCurrency(insights.extraMRPTotal)}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-lg p-4 border border-slate-200">
+                      <div className="text-sm font-medium text-slate-600 mb-1">Cost Total</div>
+                      <div className="text-xl font-bold text-slate-900">
+                        {formatCurrency(insights.extraCostTotal)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-gradient-to-r from-violet-50 to-fuchsia-100 rounded-lg p-4 border border-violet-200">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm font-medium text-violet-700 mb-1">Extra Products Profit</div>
+                        <div className="text-2xl font-bold text-violet-900">
+                          {formatCurrency(insights.extraProfit)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <Badge variant="default" className="bg-violet-600 text-white">
+                          {formatPercentage(insights.extraMargin)} margin
                         </Badge>
                       </div>
                     </div>
