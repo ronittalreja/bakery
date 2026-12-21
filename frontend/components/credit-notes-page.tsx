@@ -57,7 +57,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [missingDates, setMissingDates] = useState<string[]>([]);
-  const [categoryFilter, setCategoryFilter] = usePersistedState<'GRM' | 'GVN' | 'OTHERS'>('credit_notes_category_filter', 'GRM');
+  const [categoryFilter, setCategoryFilter] = usePersistedState<'ALL' | 'GRM' | 'GVN' | 'AC' | 'EC' | 'OTHERS'>('credit_notes_category_filter', 'ALL');
   const { refreshKey, setIsRefreshing } = useRefresh();
 
   // Category follows the parser's reason mapping: EXPIRED GOODS -> GRM,
@@ -67,6 +67,20 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
     if (reason.includes('EXPIRED')) return 'GRM';
     if (reason.includes('DAMAGED') || reason.includes('SHORT RECEIVE') || reason.includes('ADDITIONAL DISCOUNT')) return 'GVN';
     return 'OTHERS';
+  };
+
+  // Document series from the credit note number, e.g. MUM2526/EC/610 -> 'EC'
+  const getCreditNoteSeries = (creditNote: CreditNote): string | null => {
+    const parts = (creditNote.creditNoteNumber || '').split('/');
+    return parts.length >= 2 ? parts[1].toUpperCase() : null;
+  };
+
+  // Tab grouping: AC/EC series get their own tabs; everything else falls back
+  // to the reason-based category (GRM / GVN / OTHERS)
+  const getCreditNoteTab = (creditNote: CreditNote): 'GRM' | 'GVN' | 'AC' | 'EC' | 'OTHERS' => {
+    const series = getCreditNoteSeries(creditNote);
+    if (series === 'AC' || series === 'EC') return series;
+    return getCreditNoteCategory(creditNote);
   };
 
   const fetchCreditNotes = async () => {
@@ -155,7 +169,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
 
   useEffect(() => {
     fetchCreditNotes();
-    if (categoryFilter === 'GRM') {
+    if (categoryFilter === 'GRM' || categoryFilter === 'ALL') {
       fetchMissingDates();
     } else {
       setMissingDates([]);
@@ -165,7 +179,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
   useEffect(() => {
     const term = searchTerm.trim().toLowerCase();
     const filtered = creditNotes.filter((creditNote) => {
-      if (getCreditNoteCategory(creditNote) !== categoryFilter) return false;
+      if (categoryFilter !== 'ALL' && getCreditNoteTab(creditNote) !== categoryFilter) return false;
       if (!term) return true;
       return creditNote.creditNoteNumber.toLowerCase().includes(term) ||
         (creditNote.reason || '').toLowerCase().includes(term);
@@ -189,14 +203,29 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
     }).format(amount);
   };
 
-  const getCategoryColor = (category: 'GRM' | 'GVN' | 'OTHERS') => {
+  const getCategoryColor = (category: string) => {
     if (category === 'GRM') {
       return 'bg-red-100 text-red-800';
     } else if (category === 'GVN') {
       return 'bg-orange-100 text-orange-800';
+    } else if (category === 'AC') {
+      return 'bg-blue-100 text-blue-800';
+    } else if (category === 'EC') {
+      return 'bg-purple-100 text-purple-800';
     } else {
       return 'bg-gray-100 text-gray-800';
     }
+  };
+
+  // Badge label for the Type column — OTHERS shows the actual reason so the
+  // source is visible (e.g. ROS receipt adjustments, miscellaneous reasons)
+  const getTypeBadgeLabel = (creditNote: CreditNote): string => {
+    const tab = getCreditNoteTab(creditNote);
+    if (tab === 'OTHERS') {
+      const reason = (creditNote.reason || '').trim();
+      return reason ? reason.slice(0, 24).toUpperCase() : 'OTHERS';
+    }
+    return tab;
   };
 
   // Amount deducted by supplier = sum of (item total * rtd%) per item
@@ -343,19 +372,19 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
           </div>
         </div>
 
-        {/* Missing Return Dates Card - GRM only (expiry claims need every return date covered) */}
-        {selectedMonth && categoryFilter === 'GRM' && (
+        {/* Missing GRM Return Dates Card - GRM/ALL only (expiry claims need every return date covered) */}
+        {selectedMonth && (categoryFilter === 'GRM' || categoryFilter === 'ALL') && (
           <div className={`bg-gradient-to-br ${missingDates.length > 0 ? 'from-red-50 to-red-100 border-red-300' : 'from-green-50 to-green-100 border-green-300'} rounded-lg border shadow-lg p-4 sm:p-6`}>
             <div className="flex items-center gap-3 mb-3">
               <AlertCircle className={`h-5 w-5 ${missingDates.length > 0 ? 'text-red-600' : 'text-green-600'}`} />
               <div>
                 <div className={`text-lg font-bold ${missingDates.length > 0 ? 'text-red-900' : 'text-green-900'}`}>
-                  {missingDates.length > 0 ? 'Missing Credit Note Dates' : 'All Clear'}
+                  {missingDates.length > 0 ? 'Missing GRM Credit Notes' : 'All Clear'}
                 </div>
                 <div className={`text-sm ${missingDates.length > 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {missingDates.length > 0 
-                    ? `${missingDates.length} date(s) without credit notes` 
-                    : 'All dates have credit notes'}
+                    ? `${missingDates.length} date(s) without GRM credit notes` 
+                    : 'All dates have GRM credit notes'}
                 </div>
               </div>
             </div>
@@ -394,16 +423,19 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                   {isLoading ? "Loading credit notes..." : `${totalCreditNotes} credit note(s) found`}
                 </p>
               </div>
-              {/* Category filter: GRM | GVN | OTHERS */}
+              {/* Category filter: ALL | GRM | GVN | AC | EC | OTHERS */}
               <SegmentedSwitch
                 size="sm"
                 className="w-fit min-w-[280px] max-w-full"
                 value={categoryFilter}
-                onChange={(v) => setCategoryFilter(v as 'GRM' | 'GVN' | 'OTHERS')}
+                onChange={(v) => setCategoryFilter(v as 'ALL' | 'GRM' | 'GVN' | 'AC' | 'EC' | 'OTHERS')}
                 options={[
+                  { value: "ALL", label: "ALL" },
                   { value: "GRM", label: "GRM" },
                   { value: "GVN", label: "GVN" },
-                  { value: "OTHERS", label: "OTHERS (AC | EC)" },
+                  { value: "AC", label: "AC" },
+                  { value: "EC", label: "EC" },
+                  { value: "OTHERS", label: "OTHERS" },
                 ]}
               />
             </div>
@@ -445,8 +477,8 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                             <span className="text-slate-700">{formatDate(creditNote.returnDate || creditNote.date)}</span>
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
-                            <Badge className={`${getCategoryColor(getCreditNoteCategory(creditNote))} border-0`} variant="secondary">
-                              {getCreditNoteCategory(creditNote)}
+                            <Badge className={`${getCategoryColor(getCreditNoteTab(creditNote))} border-0`} variant="secondary">
+                              {getTypeBadgeLabel(creditNote)}
                             </Badge>
                           </TableCell>
                           <TableCell className="whitespace-nowrap font-medium">{creditNote.totalItems || 0}</TableCell>

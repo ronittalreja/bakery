@@ -3,7 +3,7 @@ const CreditNoteParser = require('../utils/creditNoteParser');
 const returnsController = require('./returnsController');
 const db = require('../config/database');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
-const { istDateString, istToday, addDays } = require('../utils/businessDates');
+const { istDateString, istToday } = require('../utils/businessDates');
 const { resolveStoreId, isAdminUser } = require('../utils/storeScope');
 
 // Middleware for file upload using Cloudinary
@@ -769,15 +769,15 @@ const getMissingReturnDates = async (req, res) => {
       creditNoteDates.map(d => istDateString(d.return_date))
     );
     
-    // Generate calendar dates for the month, but only up to yesterday (IST) —
-    // today and future dates are not yet expected to have credit notes
-    const yesterdayStr = addDays(istToday(), -1);
+    // Generate calendar dates for the month, but only up to today (IST) —
+    // future dates are not yet expected to have credit notes
+    const todayStr = istToday();
     const missingDates = [];
     const daysInMonth = new Date(year, monthNum, 0).getDate();
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      if (dateStr > yesterdayStr) break;
+      if (dateStr > todayStr) break;
       if (!creditNoteDateSet.has(dateStr)) {
         missingDates.push(dateStr);
       }
@@ -1655,6 +1655,98 @@ const getTotalReturnCharges = async (req, res) => {
   }
 };
 
+// Get MTD/YTD returns comparison across the last 4 years (same-period end = today IST)
+const getReturnsYearComparison = async (req, res) => {
+  try {
+    const { year } = req.params;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Store not resolved' });
+    }
+
+    const currentYear = year ? parseInt(year) : parseInt(istToday().slice(0, 4));
+    if (!/^\d{4}$/.test(String(currentYear))) {
+      return res.status(400).json({ success: false, error: 'Invalid year format' });
+    }
+
+    const [istY, istM, istD] = istToday().split('-').map(Number);
+    const mm = String(istM).padStart(2, '0');
+    const dd = String(istD).padStart(2, '0');
+
+    const periodEndFor = (y) => {
+      const candidate = `${y}-${mm}-${dd}`;
+      const dt = new Date(`${candidate}T00:00:00Z`);
+      if (dt.toISOString().slice(0, 10) !== candidate) {
+        const lastDay = new Date(Date.UTC(y, istM, 0)).getUTCDate();
+        return `${y}-${mm}-${String(lastDay).padStart(2, '0')}`;
+      }
+      return candidate;
+    };
+
+    const years = [currentYear, currentYear - 1, currentYear - 2, currentYear - 3];
+    const minYear = years[years.length - 1];
+
+    const [cnRows] = await db.execute(
+      `SELECT YEAR(DATE(COALESCE(return_date, date))) AS y,
+              DATE_FORMAT(COALESCE(return_date, date), '%Y-%m-%d') AS d,
+              items
+       FROM credit_notes
+       WHERE store_id = ? AND COALESCE(return_date, date) >= ? AND COALESCE(return_date, date) <= ?`,
+      [storeId, `${minYear}-01-01`, `${currentYear}-12-31`]
+    );
+
+    // Per-year accumulators: { ytd: {qty, loss}, mtd: {qty, loss} }
+    const acc = {};
+    for (const y of years) acc[y] = {
+      ytd: { qty: 0, loss: 0 },
+      mtd: { qty: 0, loss: 0 },
+    };
+
+    for (const row of cnRows) {
+      const y = Number(row.y);
+      if (!acc[y]) continue;
+      const d = String(row.d).slice(0, 10);
+      const end = periodEndFor(y);
+      if (d > end) continue;
+      const mtdStart = `${y}-${mm}-01`;
+      const isMtd = d >= mtdStart;
+
+      let items = row.items;
+      if (typeof items === 'string') { try { items = JSON.parse(items); } catch { items = []; } }
+      if (!Array.isArray(items)) continue;
+
+      for (const it of items) {
+        const qty = Number(it.quantity) || 0;
+        const total = Number(it.total ?? it.amount) || 0;
+        const rtd = Number(it.rtd) || 0;
+        const loss = total * rtd / 100;
+        acc[y].ytd.qty += qty;
+        acc[y].ytd.loss += loss;
+        if (isMtd) {
+          acc[y].mtd.qty += qty;
+          acc[y].mtd.loss += loss;
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        currentYear,
+        periodEnd: `${mm}-${dd}`,
+        years: years.map(y => ({
+          year: y,
+          ytd: { qty: Math.round(acc[y].ytd.qty * 100) / 100, loss: Math.round(acc[y].ytd.loss * 100) / 100 },
+          mtd: { qty: Math.round(acc[y].mtd.qty * 100) / 100, loss: Math.round(acc[y].mtd.loss * 100) / 100 },
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('Error in getReturnsYearComparison:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 module.exports = {
   checkAndUpdateCreditNoteStatus,
   uploadCreditNote,
@@ -1669,5 +1761,6 @@ module.exports = {
   updateCreditNoteStatus,
   getCreditNotesFromRosReceipts,
   getCreditNotesInRos,
-  getCreditNotesNotInRos
+  getCreditNotesNotInRos,
+  getReturnsYearComparison
 };

@@ -31,6 +31,9 @@ router.get('/in-ros', creditNoteController.getCreditNotesInRos);
 // Get credit notes NOT in ROS receipts (uploaded via CRDR API)
 router.get('/not-in-ros', creditNoteController.getCreditNotesNotInRos);
 
+// MTD/YTD returns comparison across last 4 years
+router.get('/year-comparison/:year', creditNoteController.getReturnsYearComparison);
+
 // Get credit note details by ID
 router.get('/:id', creditNoteController.getCreditNoteDetails);
 

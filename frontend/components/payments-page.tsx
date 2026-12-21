@@ -95,6 +95,8 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const [section, setSection] = usePersistedState<'payments' | 'taxation'>('payments_section', 'payments');
   const [invoicesSubTab, setInvoicesSubTab] = usePersistedState<'invoices' | 'others'>('payments_invoices_subtab', 'invoices');
   const [cnTypeFilter, setCnTypeFilter] = usePersistedState<'ALL' | 'CN' | 'AC' | 'EC'>('payments_cn_type_filter', 'ALL');
+  const [cnSearch, setCnSearch] = useState("");
+  const [rosSearch, setRosSearch] = useState("");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
   const [rosReceipts, setRosReceipts] = useState<RosReceipt[]>([]);
@@ -478,9 +480,25 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const getCnReceivable = (creditNote: CreditNote): number => getCnGross(creditNote) - getCnLoss(creditNote);
 
   const activeCreditNotes = creditNotes;
-  const filteredCreditNotes = cnTypeFilter === 'ALL'
-    ? activeCreditNotes
-    : activeCreditNotes.filter(cn => getCreditNoteType(cn.creditNoteNumber) === cnTypeFilter);
+  const cnSearchTerm = cnSearch.trim().toLowerCase();
+  const searchFilteredCreditNotes = cnSearchTerm
+    ? activeCreditNotes.filter(cn =>
+        (cn.creditNoteNumber || '').toLowerCase().includes(cnSearchTerm) ||
+        (cn.returnDate || cn.date || '').toLowerCase().includes(cnSearchTerm) ||
+        (cn.receiverName || '').toLowerCase().includes(cnSearchTerm) ||
+        (cn.reason || '').toLowerCase().includes(cnSearchTerm))
+    : activeCreditNotes;
+  const filteredCreditNotes = (cnTypeFilter === 'ALL'
+    ? searchFilteredCreditNotes
+    : searchFilteredCreditNotes.filter(cn => getCreditNoteType(cn.creditNoteNumber) === cnTypeFilter));
+
+  const rosSearchTerm = rosSearch.trim().toLowerCase();
+  const filteredRosReceipts = rosSearchTerm
+    ? rosReceipts.filter(r =>
+        (r.receiptNumber || '').toLowerCase().includes(rosSearchTerm) ||
+        (r.receivedFrom || '').toLowerCase().includes(rosSearchTerm) ||
+        String(r.totalAmount ?? '').includes(rosSearchTerm))
+    : rosReceipts;
 
   // Group return-date splits under one row per credit note number
   const cnGroups: CreditNote[][] = [];
@@ -505,8 +523,8 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Payments</h1>
-              <p className="text-slate-600 text-sm sm:text-base">Manage invoices and credit notes</p>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Payments & Tax</h1>
+              <p className="text-slate-600 text-sm sm:text-base">Manage invoices, credit notes and taxation</p>
             </div>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -546,7 +564,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
 
         {/* Top-level switcher: Payments | Taxation */}
         <SegmentedSwitch
-          className="mb-4 sm:mb-6"
+          className="mb-4 sm:mb-0"
           accentClassName="text-teal-700"
           value={section}
           onChange={(v) => setSection(v as 'payments' | 'taxation')}
@@ -693,6 +711,8 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 <Input
                   type="text"
                   placeholder="Search by credit note number, date, receiver, or reason..."
+                  value={cnSearch}
+                  onChange={(e) => setCnSearch(e.target.value)}
                   className="pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl bg-white focus:ring-4 focus:ring-slate-500/20 focus:border-slate-500 transition-all duration-200"
                 />
               </div>
@@ -952,6 +972,8 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 <Input
                   type="text"
                   placeholder="Search by receipt number, received from, or amount..."
+                  value={rosSearch}
+                  onChange={(e) => setRosSearch(e.target.value)}
                   className="pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl bg-white focus:ring-4 focus:ring-slate-500/20 focus:border-slate-500 transition-all duration-200"
                 />
               </div>
@@ -1003,7 +1025,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
               <div className="p-4 sm:p-6 border-b border-slate-200">
                 <h2 className="text-lg font-bold text-slate-900">ROS Receipts List</h2>
                 <p className="text-slate-600 mt-1 text-sm">
-                  {isLoading ? "Loading ROS receipts..." : `${rosReceipts.length} receipt(s) found`}
+                  {isLoading ? "Loading ROS receipts..." : `${filteredRosReceipts.length} receipt(s) found`}
                 </p>
               </div>
               <div className="p-4 sm:p-6">
@@ -1011,9 +1033,9 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                   <div className="text-center py-8 text-muted-foreground">
                     Loading ROS receipts...
                   </div>
-                ) : rosReceipts.length === 0 ? (
+                ) : filteredRosReceipts.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
-                    No ROS receipts found for this month
+                    {rosSearch ? "No ROS receipts match your search" : "No ROS receipts found for this month"}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -1028,7 +1050,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {rosReceipts.map((receipt) => (
+                        {filteredRosReceipts.map((receipt) => (
                          <TableRow 
                            key={receipt.id}
                            className="cursor-pointer hover:bg-slate-50 transition-colors"

@@ -926,8 +926,8 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
           ]}
         />
 
-        {/* COMPACT STATS + MANUAL ENTRY */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {/* COMPACT STATS + ACTIONS */}
+        <div className="flex flex-col gap-2">
           <div className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-pink-100 bg-white px-4 py-2.5 text-xs font-medium text-slate-600 shadow-sm">
             {view === "ba" ? (
               <>
@@ -948,19 +948,14 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap gap-2">
+          {/* Line 1: History | Manual Entry */}
+          <div className="grid grid-cols-2 gap-2">
             <button
               onClick={openHistory}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 shadow-sm transition hover:bg-slate-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 shadow-sm transition hover:bg-slate-50"
             >
               <History className="h-3.5 w-3.5" />
               History
-            </button>
-            <button
-              onClick={openTemplates}
-              className="rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 text-xs font-bold text-purple-700 shadow-sm transition hover:bg-purple-100"
-            >
-              Templates
             </button>
             <button
               onClick={() => { setManualError(""); setManualOpen(true); }}
@@ -968,32 +963,45 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
             >
               + Manual Entry
             </button>
+          </div>
+
+          {/* Line 2: Templates | QR Code */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={openTemplates}
+              className="rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 text-xs font-bold text-purple-700 shadow-sm transition hover:bg-purple-100"
+            >
+              Templates
+            </button>
             <button
               onClick={openQr}
               title="Store form QR"
-              className="flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-600 shadow-sm transition hover:bg-slate-50"
+              className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-300 bg-white px-4 py-2 shadow-sm transition hover:bg-slate-50"
             >
-              <QrCode className="h-4 w-4" />
+              <QrCode className="h-4 w-4 text-slate-600" />
+              <span className="text-[10px] font-bold leading-none text-slate-500">QR Code</span>
             </button>
-            {credits && (
-              <span
-                className={`flex max-w-full items-center whitespace-normal rounded-xl px-3 py-2.5 text-xs font-bold leading-tight ${
-                  credits.balance === 0
-                    ? "bg-red-100 text-red-700"
-                    : credits.balance >= 40
-                    ? "bg-blue-100 text-blue-700"
-                    : credits.balance >= 10
-                    ? "bg-amber-100 text-amber-700"
-                    : "bg-red-100 text-red-700"
-                }`}
-                title={`${credits.used} used · ${credits.total_added} added as top-ups`}
-              >
-                {credits.balance === 0
-                  ? "No Messages Left — Contact Ronit for More Credits"
-                  : `⚡ ${credits.balance}/${credits.allocated}`}
-              </span>
-            )}
           </div>
+
+          {/* Line 3: Credits — full width, bold */}
+          {credits && (
+            <div
+              className={`w-full rounded-xl px-4 py-3 text-center text-sm font-extrabold tracking-wide shadow-sm ${
+                credits.balance === 0
+                  ? "bg-red-100 text-red-700"
+                  : credits.balance >= 40
+                  ? "bg-blue-100 text-blue-700"
+                  : credits.balance >= 10
+                  ? "bg-amber-100 text-amber-700"
+                  : "bg-red-100 text-red-700"
+              }`}
+              title={`${credits.used} used · ${credits.total_added} added as top-ups`}
+            >
+              {credits.balance === 0
+                ? "No Messages Left — Contact Ronit for More Credits"
+                : `⚡ ${credits.balance}/${credits.allocated} Messages Left`}
+            </div>
+          )}
         </div>
 
         {/* RECORDS TABLE */}

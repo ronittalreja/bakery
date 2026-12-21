@@ -121,10 +121,6 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
     return rtd === 15.00 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
   };
 
-  const getRtdLabel = (rtd: number) => {
-    return rtd === 15.00 ? 'GRM' : 'GVN';
-  };
-
   if (isLoading) {
     return (
       <main className="container mx-auto px-4 py-8">
@@ -263,7 +259,6 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
                     <TableHead>Rate</TableHead>
                     <TableHead>Total</TableHead>
                     <TableHead>RTD</TableHead>
-                    <TableHead>Type</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -278,11 +273,6 @@ export default function CreditNoteDetailsPage({ creditNoteId, selectedMonth, onB
                       <TableCell>
                         <Badge className={`${getRtdColor(item.rtd)} border-0`} variant="secondary">
                           {item.rtd}%
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={`${getRtdColor(item.rtd)} border-0`} variant="secondary">
-                          {getRtdLabel(item.rtd)}
                         </Badge>
                       </TableCell>
                     </TableRow>
