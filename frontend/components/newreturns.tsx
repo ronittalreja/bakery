@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { RotateCcw, AlertTriangle, Check, ArrowLeft, FileText, Eye, Calendar, Clock, Plus, Minus } from "lucide-react";
 import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { formatDisplayDate, formatDate } from "@/lib/dateUtils";
 import { useAuth } from "@/hooks/use-auth";
 import { istMonth } from "@/lib/businessDates";
@@ -559,14 +560,14 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
       {/* Tab Selection */}
       <div className="lg:hidden mb-4">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="grm" className="flex items-center gap-2">
+          <TabsList className="grid w-full grid-cols-2 gap-1 p-1.5 h-auto rounded-2xl bg-slate-200/80 shadow-inner">
+            <TabsTrigger value="grm" className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-bold tracking-wide text-slate-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-md data-[state=active]:scale-[1.02] data-[state=active]:border-transparent">
               <FileText className="h-4 w-4" />
-              GRM Returns
+              GRM RETURNS
             </TabsTrigger>
-            <TabsTrigger value="gvn" className="flex items-center gap-2">
+            <TabsTrigger value="gvn" className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-bold tracking-wide text-slate-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-md data-[state=active]:scale-[1.02] data-[state=active]:border-transparent">
               <AlertTriangle className="h-4 w-4" />
-              GVN Damages
+              GVN DAMAGES
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -771,14 +772,14 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
           </div>
           <div className="p-4 sm:p-6">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="grm" className="flex items-center gap-2">
+              <TabsList className="grid w-full grid-cols-2 gap-1 p-1.5 h-auto rounded-2xl bg-slate-200/80 shadow-inner">
+                <TabsTrigger value="grm" className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold tracking-wide text-slate-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-md data-[state=active]:scale-[1.02] data-[state=active]:border-transparent">
                   <FileText className="h-4 w-4" />
-                  GRM Returns
+                  GRM RETURNS
                 </TabsTrigger>
-                <TabsTrigger value="gvn" className="flex items-center gap-2">
+                <TabsTrigger value="gvn" className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold tracking-wide text-slate-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-md data-[state=active]:scale-[1.02] data-[state=active]:border-transparent">
                   <AlertTriangle className="h-4 w-4" />
-                  GVN Damages
+                  GVN DAMAGES
                 </TabsTrigger>
               </TabsList>
 
@@ -1546,32 +1547,17 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
 
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Main Tab Navigation */}
-        <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
-          <Button
-            variant={mainTab === 'returns' ? 'default' : 'ghost'}
-            onClick={() => setMainTab('returns')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Returns
-          </Button>
-          <Button
-            variant={mainTab === 'view' ? 'default' : 'ghost'}
-            onClick={() => setMainTab('view')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <Eye className="h-4 w-4" />
-            View
-          </Button>
-          <Button
-            variant={mainTab === 'pending' ? 'default' : 'ghost'}
-            onClick={() => setMainTab('pending')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <Clock className="h-4 w-4" />
-            Pending
-          </Button>
-        </div>
+        <SegmentedSwitch
+          className="max-w-2xl"
+          size="sm"
+          value={mainTab}
+          onChange={(v) => setMainTab(v as ReturnsTab)}
+          options={[
+            { value: "returns", label: "RETURNS", icon: RotateCcw },
+            { value: "view", label: "VIEW", icon: Eye },
+            { value: "pending", label: "PENDING", icon: Clock },
+          ]}
+        />
 
         {/* Tab Content */}
         {mainTab === 'returns' && renderReturnsTab()}

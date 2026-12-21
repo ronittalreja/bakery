@@ -405,7 +405,7 @@ useEffect(() => {
                 if (item.divider) {
                   return (
                     <div key={`divider-${idx}`} className="col-span-2 -my-3">
-                      <div className={item.divider === "heavy" ? "border-t-2 border-slate-300" : "border-t border-slate-200"} />
+                      <div className={item.divider === "heavy" ? "border-t-2 border-slate-300" : "border-t border-slate-100"} />
                     </div>
                   );
                 }
@@ -420,16 +420,16 @@ useEffect(() => {
                     className={`group cursor-pointer ${isFullWidth ? "col-span-2 w-full" : ""}`}
                   >
                     <div className={`${isHighlighted
-                      ? 'bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 border-emerald-300 shadow-emerald-200'
+                      ? 'bg-gradient-to-br from-emerald-300 via-teal-300 to-cyan-300 border-emerald-200 shadow-emerald-100'
                       : isDarkCard
                       ? 'bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 border-slate-600 shadow-slate-300'
                       : 'bg-gradient-to-br from-white via-slate-50 to-slate-100 border-slate-200 shadow-lg'
                     } rounded-lg border transition-all duration-200 p-6 h-full hover:-translate-y-0.5`}>
                       <div className="flex flex-col items-center text-center space-y-4">
-                        <div className={`${isHighlighted || isDarkCard ? 'bg-white/15' : item.color} w-12 h-12 rounded-lg flex items-center justify-center`}>
-                          <Icon className="h-6 w-6 text-white" />
+                        <div className={`${isHighlighted ? 'bg-white/80' : isDarkCard ? 'bg-white/15' : item.color} w-12 h-12 rounded-lg flex items-center justify-center`}>
+                          <Icon className={`h-6 w-6 ${isHighlighted ? 'text-emerald-700' : 'text-white'}`} />
                         </div>
-                        <h3 className={`text-sm font-medium leading-tight ${isHighlighted || isDarkCard ? 'text-white' : 'text-slate-900'}`}>
+                        <h3 className={`text-sm font-medium leading-tight ${isDarkCard ? 'text-white' : 'text-slate-900'}`}>
                           {item.title}
                         </h3>
                         {item.page === "birthdays" && (

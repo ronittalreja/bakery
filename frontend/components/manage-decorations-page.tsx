@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sparkles, Plus, Edit, Trash2, Check, ArrowLeft, AlertTriangle, Package, RefreshCw, History, Calendar } from "lucide-react";
 import { istMonth } from "@/lib/businessDates";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 
 interface Decoration {
   id: string;
@@ -710,30 +711,14 @@ export function ManageDecorationsPage({ onBack, storeId }: ManageDecorationsPage
 
         {/* Tab Slider */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-          <div className="flex space-x-1 bg-slate-100 rounded-lg p-1">
-            <button
-              onClick={() => setActiveTab("inventory")}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 ${
-                activeTab === "inventory"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Package className="h-4 w-4" />
-              Inventory
-            </button>
-            <button
-              onClick={() => setActiveTab("history")}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 ${
-                activeTab === "history"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <History className="h-4 w-4" />
-              History
-            </button>
-          </div>
+          <SegmentedSwitch
+            value={activeTab}
+            onChange={(v) => setActiveTab(v as "inventory" | "history")}
+            options={[
+              { value: "inventory", label: "INVENTORY", icon: Package },
+              { value: "history", label: "HISTORY", icon: History },
+            ]}
+          />
         </div>
 
         {activeTab === "inventory" && (

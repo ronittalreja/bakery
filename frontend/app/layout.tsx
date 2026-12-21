@@ -5,9 +5,9 @@ import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Bakery Management',
-  description: 'Complete bakery management system for inventory, sales, and operations',
-  generator: 'Bakery Management System',
+  title: 'MonGenie',
+  description: 'MonGenie — bakery franchise management: inventory, sales, taxation and operations',
+  generator: 'MonGenie',
 }
 
 export default function RootLayout({

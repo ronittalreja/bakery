@@ -20,6 +20,7 @@ import {
   Download,
 } from "lucide-react";
 import QRCode from "qrcode";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 
 interface Registration {
   id: number;
@@ -914,24 +915,16 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
 
 
         {/* VIEW SWITCHER */}
-        <div className="flex w-fit gap-1 rounded-xl bg-slate-100 p-1">
-          {([
-            { key: "ba", label: "Birthdays & Anniversaries" },
-            { key: "events", label: "Events" },
-          ] as const).map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setView(tab.key)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
-                view === tab.key
-                  ? "bg-white text-pink-700 shadow-sm"
-                  : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedSwitch
+          className="w-fit min-w-[320px] max-w-full"
+          accentClassName="text-pink-700"
+          value={view}
+          onChange={(v) => setView(v as "ba" | "events")}
+          options={[
+            { value: "ba", label: "BIRTHDAYS & ANNIVERSARIES" },
+            { value: "events", label: "EVENTS" },
+          ]}
+        />
 
         {/* COMPACT STATS + MANUAL ENTRY */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1337,25 +1330,17 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
             </div>
 
             {/* Occasion tabs */}
-            <div className="mb-4 flex gap-1 rounded-xl bg-slate-100 p-1">
-              {(Object.keys(MESSAGE_TEMPLATES) as TemplateKind[]).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => {
-                    setTemplateTab(kind);
-                    setTemplateSlide(0);
-                  }}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                    templateTab === kind
-                      ? "bg-white text-pink-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  {TEMPLATE_LABELS[kind]}
-                </button>
-              ))}
-            </div>
+            <SegmentedSwitch
+              size="sm"
+              className="mb-4"
+              accentClassName="text-pink-700"
+              value={templateTab}
+              onChange={(v) => { setTemplateTab(v as TemplateKind); setTemplateSlide(0); }}
+              options={(Object.keys(MESSAGE_TEMPLATES) as TemplateKind[]).map((kind) => ({
+                value: kind,
+                label: TEMPLATE_LABELS[kind].toUpperCase(),
+              }))}
+            />
 
             {/* Template slider — one message at a time */}
             {(() => {

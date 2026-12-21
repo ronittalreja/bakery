@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, AlertTriangle, Check, ArrowLeft, Eye, FileText, Receipt, CreditCard } from "lucide-react";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { useDateContext } from "@/hooks/use-date-context";
 import { usePersistedState } from "@/hooks/use-persisted-state";
@@ -1112,32 +1113,17 @@ export function UploadInvoicePage({ onBack, storeId }: UploadInvoicePageProps) {
 
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Tab Navigation */}
-        <div className="flex space-x-1 mb-4 sm:mb-6 bg-slate-100 p-1 rounded-lg w-fit">
-          <Button
-            variant={activeTab === 'invoice' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('invoice')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <FileText className="h-4 w-4" />
-            Upload Invoice
-          </Button>
-          <Button
-            variant={activeTab === 'ros-receipt' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('ros-receipt')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <Receipt className="h-4 w-4" />
-            ROS Receipt
-          </Button>
-          <Button
-            variant={activeTab === 'credit-notes' ? 'default' : 'ghost'}
-            onClick={() => setActiveTab('credit-notes')}
-            className="flex items-center gap-2 bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-          >
-            <CreditCard className="h-4 w-4" />
-            Credit Notes
-          </Button>
-        </div>
+        <SegmentedSwitch
+          className="mb-4 sm:mb-6 max-w-3xl"
+          size="sm"
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as UploadTab)}
+          options={[
+            { value: "invoice", label: "UPLOAD INVOICE", icon: FileText },
+            { value: "ros-receipt", label: "ROS RECEIPT", icon: Receipt },
+            { value: "credit-notes", label: "CREDIT NOTES", icon: CreditCard },
+          ]}
+        />
 
         {/* Tab Content */}
         {activeTab === 'invoice' && renderUploadInvoiceTab()}

@@ -12,6 +12,7 @@ import { CreditCard, Calendar, Search, FileText, ArrowLeft, AlertCircle } from "
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { istMonth } from "@/lib/businessDates";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { useRefresh } from "@/hooks/use-refresh";
 
 interface CreditNoteItem {
@@ -394,19 +395,17 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                 </p>
               </div>
               {/* Category filter: GRM | GVN | OTHERS */}
-              <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg w-fit">
-                {(['GRM', 'GVN', 'OTHERS'] as const).map((c) => (
-                  <Button
-                    key={c}
-                    variant={categoryFilter === c ? 'default' : 'ghost'}
-                    size="sm"
-                    onClick={() => setCategoryFilter(c)}
-                    className="bg-white hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300 hover:border-slate-500 transition-all duration-200"
-                  >
-                    {c === 'OTHERS' ? 'OTHERS (AC | EC)' : c}
-                  </Button>
-                ))}
-              </div>
+              <SegmentedSwitch
+                size="sm"
+                className="w-fit min-w-[280px] max-w-full"
+                value={categoryFilter}
+                onChange={(v) => setCategoryFilter(v as 'GRM' | 'GVN' | 'OTHERS')}
+                options={[
+                  { value: "GRM", label: "GRM" },
+                  { value: "GVN", label: "GVN" },
+                  { value: "OTHERS", label: "OTHERS (AC | EC)" },
+                ]}
+              />
             </div>
           </div>
           <div className="p-4 sm:p-6">

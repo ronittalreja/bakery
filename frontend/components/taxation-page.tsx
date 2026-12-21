@@ -32,7 +32,7 @@ interface TaxationData {
 const fmt = (n: number) => `₹${(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const rateLabel = (rate: number | string) => (rate === "pending" ? "Pending" : `${rate}%`);
 
-function BucketTable({ title, buckets, sign = 1, note }: { title: string; buckets: Bucket[]; sign?: number; note?: string }) {
+function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: string; buckets: Bucket[]; sign?: number; note?: string; onDownload?: () => void }) {
   const totals = buckets.reduce(
     (t, b) => ({ taxable: t.taxable + b.taxable * sign, gst: t.gst + b.gst * sign, gross: t.gross + b.gross * sign, items: t.items + b.items }),
     { taxable: 0, gst: 0, gross: 0, items: 0 }
@@ -40,7 +40,14 @@ function BucketTable({ title, buckets, sign = 1, note }: { title: string; bucket
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">{title}</CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-base">{title}</CardTitle>
+          {onDownload && (
+            <Button variant="outline" size="sm" onClick={onDownload}>
+              <Download className="h-4 w-4 mr-1.5" /> Download
+            </Button>
+          )}
+        </div>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
       </CardHeader>
       <CardContent className="overflow-x-auto">
@@ -121,16 +128,16 @@ export function TaxationPage() {
     fetchData();
   }, [year, month]);
 
-  const downloadCsv = async () => {
+  const downloadCsv = async (register: "all" | "purchase" | "sales" = "all") => {
     const token = localStorage.getItem("token");
     const monthParam = month === "all" ? `${year}-all` : `${year}-${month}`;
-    const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&year=${year}`;
+    const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&year=${year}&register=${register}`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) { setError("Export failed"); return; }
     const blob = await res.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `taxation-${data?.store_id ?? "store"}-${data?.period ?? monthParam}.csv`;
+    a.download = `taxation-${register}-${data?.store_id ?? "store"}-${data?.period ?? monthParam}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -150,8 +157,8 @@ export function TaxationPage() {
             {years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" onClick={downloadCsv} disabled={!data}>
-          <Download className="h-4 w-4 mr-2" /> Download CSV
+        <Button variant="outline" size="sm" onClick={() => downloadCsv("all")} disabled={!data}>
+          <Download className="h-4 w-4 mr-2" /> Download All CSV
         </Button>
       </div>
 
@@ -186,9 +193,10 @@ export function TaxationPage() {
           </div>
 
           <BucketTable
-            title="Purchase Register — GST-wise (incl. packing)"
+            title="Purchase Register — GST-wise"
             buckets={data.purchase.buckets}
-            note="Input tax credit side. All purchased items including packing material."
+            note="Input tax credit side."
+            onDownload={() => downloadCsv("purchase")}
           />
           {data.purchase.creditNotes.buckets.length > 0 && (
             <BucketTable
@@ -199,9 +207,10 @@ export function TaxationPage() {
             />
           )}
           <BucketTable
-            title="Sales Register — GST-wise (MRP incl. tax, packing excluded)"
+            title="Sales Register — GST-wise"
             buckets={data.sales.buckets}
-            note="Output tax estimated by backing GST out of MRP using each product's purchase GST rate. 'Pending' = no rate mapped yet."
+            note="Output tax estimated by backing GST out of MRP using each product's GST rate (same source as Sales Timeline). 'Pending' = no rate mapped yet."
+            onDownload={() => downloadCsv("sales")}
           />
 
           {data.expenses.byCategory.length > 0 && (
