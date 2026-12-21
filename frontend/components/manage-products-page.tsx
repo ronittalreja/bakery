@@ -1,7 +1,7 @@
 // File: components/manage-products-page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback, memo, Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Settings, Plus, Edit, Trash2, Check, ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, Check, ArrowLeft, AlertTriangle, RefreshCw, Menu, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { usePersistedState } from "@/hooks/use-persisted-state";
@@ -24,19 +24,115 @@ interface Product {
   invoice_price: number;
   sale_price: number;
   grm_value: number;
-  image_url?: string;
   is_active?: number | boolean;
   // Enriched from aggregated stock
   total_available?: number;
   next_expiry?: string | null;
   category?: string | null;
   shelf_life_days?: number | null;
+  created_at?: string | null;
 }
 
 interface ManageProductsPageProps {
   onBack: () => void;
   storeId?: number;
 }
+
+// Category-based logo mapping
+const getCategoryLogo = (category: string | null | undefined) => {
+  const categoryMap: { [key: string]: string } = {
+    'cakes': '🎂',
+    'pastries': '🧁',
+    'savouries': '🥐',
+    'breads': '🍞',
+    'packing_material': '📦',
+    'cookies': '🍪',
+    'assorted_cakes': '🍰',
+    'cake': '🎂',
+    'pastry': '🧁',
+    'savoury': '🥐',
+    'dry': '🍪',
+    'decoration': '🎀',
+    'packaging': '📦',
+  };
+  return categoryMap[category?.toLowerCase() || ''] || '📦';
+};
+
+const getCategoryLabel = (category: string) =>
+  category.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Per-category highlight colors (row tint + section header)
+const CATEGORY_STYLE: Record<string, { row: string; head: string }> = {
+  cakes: { row: 'bg-pink-50/70', head: 'bg-pink-100' },
+  pastries: { row: 'bg-amber-50/70', head: 'bg-amber-100' },
+  savouries: { row: 'bg-orange-50/70', head: 'bg-orange-100' },
+  breads: { row: 'bg-yellow-50/70', head: 'bg-yellow-100' },
+  cookies: { row: 'bg-emerald-50/70', head: 'bg-emerald-100' },
+  assorted_cakes: { row: 'bg-rose-50/70', head: 'bg-rose-100' },
+  packing_material: { row: 'bg-slate-100/80', head: 'bg-slate-200' },
+  others: { row: 'bg-slate-50/70', head: 'bg-slate-100' },
+  uncategorized: { row: 'bg-gray-50/70', head: 'bg-gray-100' },
+};
+const DEFAULT_CATEGORY_STYLE = { row: 'bg-slate-50/50', head: 'bg-slate-100' };
+
+const getStockStatus = (stock: number) => {
+  if (stock === 0) return { color: "bg-red-100 text-red-800", text: "Out of Stock" };
+  if (stock <= 5) return { color: "bg-yellow-100 text-yellow-800", text: "Low Stock" };
+  return { color: "bg-green-100 text-green-800", text: "In Stock" };
+};
+
+const daysUntil = (dateStr?: string | null) => {
+  if (!dateStr) return null;
+  const diff = Math.round((Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${istToday()}T00:00:00Z`)) / (1000 * 60 * 60 * 24));
+  return diff;
+};
+
+interface ProductRowProps {
+  product: Product;
+  disabled: boolean;
+  onEdit: (product: Product) => void;
+  onDelete: (productId: string) => void;
+}
+
+// Memoized so typing in the add/edit dialog doesn't re-render hundreds of rows
+const ProductRow = memo(function ProductRow({ product, disabled, onEdit, onDelete }: ProductRowProps) {
+  const stock = Number(product.total_available || 0);
+  const stockStatus = getStockStatus(stock);
+  const daysLeft = daysUntil(product.next_expiry);
+  const style = CATEGORY_STYLE[(product.category || 'uncategorized').toLowerCase()] || DEFAULT_CATEGORY_STYLE;
+  return (
+    <TableRow className={style.row}>
+      <TableCell className="text-2xl">{getCategoryLogo(product.category)}</TableCell>
+      <TableCell className="font-mono text-sm">{product.item_code || "N/A"}</TableCell>
+      <TableCell className="font-medium">{product.name || "N/A"}</TableCell>
+      <TableCell>{product.hsn_code || "-"}</TableCell>
+      <TableCell>₹{(product.sale_price || 0).toLocaleString()}</TableCell>
+      <TableCell>₹{(product.invoice_price || 0).toLocaleString()}</TableCell>
+      <TableCell className="font-bold">{stock}</TableCell>
+      <TableCell className="font-mono text-sm">{product.next_expiry ? istDateString(product.next_expiry) : "-"}</TableCell>
+      <TableCell>{
+        product.shelf_life_days != null
+          ? `${product.shelf_life_days} days`
+          : daysLeft == null ? "-" : daysLeft >= 0 ? `${daysLeft} days` : `${Math.abs(daysLeft)} days overdue`
+      }</TableCell>
+      <TableCell>
+        <Badge className={`${stockStatus.color} border-0`} variant="secondary">
+          {stockStatus.text}
+        </Badge>
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => onEdit(product)} disabled={disabled}>
+            <Edit className="h-3 w-3" />
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onDelete(product.id)} disabled={disabled}>
+            <Trash2 className="h-3 w-3" />
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+});
 
 export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps) {
   const effectiveStoreId = storeId || (typeof window !== 'undefined' ? parseInt(localStorage.getItem('selectedStoreId') || '0') : 0);
@@ -60,26 +156,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Category-based logo mapping
-  const getCategoryLogo = (category: string | null | undefined) => {
-    const categoryMap: { [key: string]: string } = {
-      'cakes': '🎂',
-      'pastries': '🧁',
-      'savouries': '🥐',
-      'breads': '🍞',
-      'packing_material': '📦',
-      'cookies': '🍪',
-      'assorted_cakes': '🍰',
-      'cake': '🎂',
-      'pastry': '🧁',
-      'savoury': '🥐',
-      'dry': '🍪',
-      'decoration': '🎀',
-      'packaging': '📦',
-    };
-    return categoryMap[category?.toLowerCase() || ''] || '📦';
-  };
+  const [showCategoryMenu, setShowCategoryMenu] = useState(false);
 
   // Search and filter products
   useEffect(() => {
@@ -95,14 +172,31 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }
   }, [searchQuery, products]);
 
-  const categories = [
-    { value: "cake", label: "Cake" },
-    { value: "pastry", label: "Pastry" },
-    { value: "savoury", label: "Savoury" },
-    { value: "dry", label: "Dry Items" },
-    { value: "decoration", label: "Decoration" },
-    { value: "packaging", label: "Packaging" },
-  ];
+  // Group filtered products by category (products already sorted newest-first)
+  const groupedProducts = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const p of filteredProducts) {
+      const cat = (p.category || 'uncategorized').toLowerCase();
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat)!.push(p);
+    }
+    return [...map.entries()];
+  }, [filteredProducts]);
+
+  const categoryNavItems = useMemo(
+    () => groupedProducts.map(([cat, items]) => ({
+      id: `mp-cat-${cat}`,
+      label: getCategoryLabel(cat),
+      icon: getCategoryLogo(cat),
+      count: items.length,
+    })),
+    [groupedProducts]
+  );
+
+  const scrollToCategory = useCallback((elementId: string) => {
+    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setShowCategoryMenu(false);
+  }, []);
 
   // Safe token retrieval function - Fixed for Next.js
   const getAuthToken = (): string | null => {
@@ -117,7 +211,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }
   };
 
-  const fetchProducts = async (isRefresh = false) => {
+  const fetchProducts = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
       setIsRefreshing(true);
     } else {
@@ -170,14 +264,16 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
             invoice_price: Number(p.invoice_price || 0),
             sale_price: Number(p.sale_price || 0),
             grm_value: Number(p.grm_value || 0),
-            image_url: p.image_url || "/placeholder.svg",
             is_active: p.is_active,
             category: p.category || null,
             shelf_life_days: p.shelf_life_days ?? null,
+            created_at: p.created_at || null,
             total_available: enrich.total_available || 0,
             next_expiry: enrich.next_expiry || null,
           } as Product;
         });
+        // Newest products first
+        mapped.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
         setProducts(mapped);
       }
     } catch (err: any) {
@@ -188,11 +284,11 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  };
+  }, [effectiveStoreId]);
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+  }, [fetchProducts]);
 
   const resetForm = () => {
     setFormData({
@@ -202,8 +298,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       invoice_price: "",
       sale_price: "",
       grm_value: "",
-      image_url: "",
       is_active: "1",
+      category: "",
+      shelf_life_days: "",
     });
     setEditingProduct(null);
   };
@@ -213,7 +310,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     setIsDialogOpen(true);
   };
 
-  const openEditDialog = (product: Product) => {
+  const openEditDialog = useCallback((product: Product) => {
     setEditingProduct(product);
     setFormData({
       item_code: product.item_code || "",
@@ -222,13 +319,12 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       invoice_price: (product.invoice_price ?? 0).toString(),
       sale_price: (product.sale_price ?? 0).toString(),
       grm_value: (product.grm_value ?? 0).toString(),
-      image_url: product.image_url || "",
       is_active: String(product.is_active ? 1 : 0),
       category: product.category || "",
       shelf_life_days: product.shelf_life_days != null ? String(product.shelf_life_days) : "",
     });
     setIsDialogOpen(true);
-  };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -259,8 +355,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
         salePrice: sale_price,
         grmValue: grm_value,
         isActive: formData.is_active === "1",
-        category: formData.category || undefined,
-        shelfLifeDays: formData.shelf_life_days ? Number(formData.shelf_life_days) : undefined,
+        category: formData.category || null,
+        // null clears the value; undefined would leave it unchanged
+        shelfLifeDays: formData.shelf_life_days === "" ? null : Number(formData.shelf_life_days),
       } as any;
 
       const response = await fetch(
@@ -295,7 +392,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }
   };
 
-  const handleDelete = async (productId: string) => {
+  const handleDelete = useCallback(async (productId: string) => {
     if (!confirm("Are you sure you want to delete this product?")) return;
 
     setIsLoading(true);
@@ -328,38 +425,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const getCategoryBadgeColor = (category: string) => {
-    switch (category) {
-      case "cake":
-        return "bg-pink-100 text-pink-800";
-      case "pastry":
-        return "bg-yellow-100 text-yellow-800";
-      case "savoury":
-        return "bg-orange-100 text-orange-800";
-      case "dry":
-        return "bg-green-100 text-green-800";
-      case "decoration":
-        return "bg-purple-100 text-purple-800";
-      case "packaging":
-        return "bg-blue-100 text-blue-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
-
-  const getStockStatus = (stock: number) => {
-    if (stock === 0) return { color: "bg-red-100 text-red-800", text: "Out of Stock" };
-    if (stock <= 5) return { color: "bg-yellow-100 text-yellow-800", text: "Low Stock" };
-    return { color: "bg-green-100 text-green-800", text: "In Stock" };
-  };
-
-  const daysUntil = (dateStr?: string | null) => {
-    if (!dateStr) return null;
-    const diff = Math.round((Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${istToday()}T00:00:00Z`)) / (1000 * 60 * 60 * 24));
-    return diff;
-  };
+  }, [fetchProducts]);
 
   // Safe calculations with proper null checks
   const totalValue = Array.isArray(products) 
@@ -479,52 +545,27 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredProducts.map((product) => {
-                      const stock = Number(product.total_available || 0);
-                      const stockStatus = getStockStatus(stock);
-                      const dte = product.next_expiry ? new Date(product.next_expiry) : null;
-                      const daysLeft = daysUntil(product.next_expiry);
+                    {groupedProducts.map(([cat, items]) => {
+                      const style = CATEGORY_STYLE[cat] || DEFAULT_CATEGORY_STYLE;
                       return (
-                        <TableRow key={product.id}>
-                          <TableCell className="text-2xl">{getCategoryLogo(product.category)}</TableCell>
-                          <TableCell className="font-mono text-sm">{product.item_code || "N/A"}</TableCell>
-                          <TableCell className="font-medium">{product.name || "N/A"}</TableCell>
-                          <TableCell>{product.hsn_code || "-"}</TableCell>
-                          <TableCell>₹{(product.sale_price || 0).toLocaleString()}</TableCell>
-                          <TableCell>₹{(product.invoice_price || 0).toLocaleString()}</TableCell>
-                          <TableCell className="font-bold">{stock}</TableCell>
-                          <TableCell className="font-mono text-sm">{product.next_expiry ? istDateString(product.next_expiry) : "-"}</TableCell>
-                          <TableCell>{
-                            product.shelf_life_days != null
-                              ? `${product.shelf_life_days} days`
-                              : daysLeft == null ? "-" : daysLeft >= 0 ? `${daysLeft} days` : `${Math.abs(daysLeft)} days overdue`
-                          }</TableCell>
-                          <TableCell>
-                            <Badge className={`${stockStatus.color} border-0`} variant="secondary">
-                              {stockStatus.text}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openEditDialog(product)}
-                                disabled={isLoading}
-                              >
-                                <Edit className="h-3 w-3" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleDelete(product.id)}
-                                disabled={isLoading}
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
+                        <Fragment key={cat}>
+                          <TableRow id={`mp-cat-${cat}`} className={style.head}>
+                            <TableCell colSpan={11} className="py-2">
+                              <span className="text-lg mr-2">{getCategoryLogo(cat)}</span>
+                              <span className="font-bold text-slate-800 uppercase tracking-wide text-sm">{getCategoryLabel(cat)}</span>
+                              <span className="ml-2 text-xs font-semibold text-slate-500">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                            </TableCell>
+                          </TableRow>
+                          {items.map((product) => (
+                            <ProductRow
+                              key={product.id}
+                              product={product}
+                              disabled={isLoading}
+                              onEdit={openEditDialog}
+                              onDelete={handleDelete}
+                            />
+                          ))}
+                        </Fragment>
                       );
                     })}
                   </TableBody>
@@ -584,8 +625,8 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                 <div className="space-y-2">
                   <Label htmlFor="category" className="text-sm font-medium text-slate-700">Category</Label>
                   <Select
-                    value={String(formData as any).category || (editingProduct?.category || '')}
-                    onValueChange={(value) => setFormData({ ...formData, category: value } as any)}
+                    value={formData.category}
+                    onValueChange={(value) => setFormData({ ...formData, category: value })}
                     disabled={isLoading}
                   >
                     <SelectTrigger className="bg-white border-slate-300 focus:border-slate-500">
@@ -609,8 +650,8 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     id="shelf_life_days"
                     type="number"
                     min="0"
-                    value={(formData as any).shelf_life_days || (editingProduct?.shelf_life_days ?? '')}
-                    onChange={(e) => setFormData({ ...formData, shelf_life_days: e.target.value } as any)}
+                    value={formData.shelf_life_days}
+                    onChange={(e) => setFormData({ ...formData, shelf_life_days: e.target.value })}
                     placeholder="3"
                     disabled={isLoading}
                     className="bg-white border-slate-300 focus:border-slate-500"
@@ -665,20 +706,6 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="image_url" className="text-sm font-medium text-slate-700">Image URL</Label>
-                <Input
-                  id="image_url"
-                  value={formData.image_url}
-                  onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                  placeholder="https://drive.google.com/file/d/FILE_ID/view or direct image URL"
-                  disabled={isLoading}
-                  className="bg-white border-slate-300 focus:border-slate-500"
-                />
-                <p className="text-xs text-slate-500">
-                  Supports Google Drive links and direct image URLs (jpg, png, gif, webp)
-                </p>
-              </div>
-              <div className="space-y-2">
                 <Label htmlFor="is_active" className="text-sm font-medium text-slate-700">Active</Label>
                 <Select
                   value={formData.is_active}
@@ -715,6 +742,50 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
             </form>
           </DialogContent>
         </Dialog>
+
+        {/* Floating Category Navigation (same pattern as Record Sale) */}
+        {categoryNavItems.length > 1 && (
+          <div className="fixed bottom-20 lg:bottom-6 right-6 z-50">
+            <div className="relative">
+              {showCategoryMenu && (
+                <div className="absolute bottom-16 right-0 mb-2 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-80 overflow-y-auto min-w-52">
+                  <div className="p-2">
+                    <div className="flex items-center justify-between p-2 border-b border-slate-100">
+                      <span className="text-sm font-semibold text-slate-700">Categories</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowCategoryMenu(false)}
+                        className="h-6 w-6 p-0 hover:bg-slate-100"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="py-2">
+                      {categoryNavItems.map((cat) => (
+                        <button
+                          key={cat.id}
+                          onClick={() => scrollToCategory(cat.id)}
+                          className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 rounded-lg transition-colors"
+                        >
+                          <span className="text-lg">{cat.icon}</span>
+                          <span className="text-sm font-medium text-slate-700 flex-1">{cat.label}</span>
+                          <span className="text-xs text-slate-400">{cat.count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              <Button
+                onClick={() => setShowCategoryMenu(!showCategoryMenu)}
+                className="h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-gradient-to-r from-slate-600 to-slate-700 hover:from-slate-700 hover:to-slate-800"
+              >
+                <Menu className="h-6 w-6 text-white" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );
