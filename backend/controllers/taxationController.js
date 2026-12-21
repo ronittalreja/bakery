@@ -413,7 +413,7 @@ const exportTaxation = async (req, res) => {
     if (p.error) return res.status(400).json({ success: false, error: p.error });
     const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
     if (!storeId) return res.status(400).json({ success: false, error: 'Store not resolved' });
-    const register = ['purchase', 'sales', 'all'].includes(req.query.register) ? req.query.register : 'all';
+    const register = ['purchase', 'sales', 'all', 'purchase-returns'].includes(req.query.register) ? req.query.register : 'all';
 
     const dateCond = p.m ? 'AND MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ?' : 'AND YEAR(i.invoice_date) = ?';
     const dateParams = p.m ? [storeId, p.m, p.y] : [storeId, p.y];
@@ -425,19 +425,12 @@ const exportTaxation = async (req, res) => {
     lines.push(`Taxation Report — Store ${storeId} — ${p.label}`);
     lines.push('');
 
-    const needPurchase = register !== 'sales';
-    const needSales = register !== 'purchase';
+    const needPurchase = register === 'purchase' || register === 'all';
+    const needCnItems = register === 'purchase' || register === 'all' || register === 'purchase-returns';
+    const needSales = register === 'sales' || register === 'all';
 
-    // ---- Purchase register ----
-    if (needPurchase) {
-      const [purchaseRows] = await db.execute(
-        `SELECT i.invoice_number, i.invoice_date, ii.sl_no, ii.item_code, ii.item_name, ii.hsn_code,
-                ii.qty, ii.uom, ii.rate, ii.total, ii.taxable_value, ii.gst_rate, ii.gst_amount
-         FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-         WHERE ii.store_id = ? ${dateCond}
-         ORDER BY i.invoice_date, i.invoice_number, ii.sl_no`,
-        dateParams
-      );
+    // ---- Purchase register (+ credit-note items for purchase/all/purchase-returns) ----
+    if (needPurchase || needCnItems) {
       // Credit-note items in the same period (negative rows)
       const cnDateCond = p.m ? 'AND MONTH(COALESCE(return_date, date)) = ? AND YEAR(COALESCE(return_date, date)) = ?' : 'AND YEAR(COALESCE(return_date, date)) = ?';
       const cnParams = p.m ? [storeId, p.m, p.y] : [storeId, p.y];
@@ -465,15 +458,26 @@ const exportTaxation = async (req, res) => {
         }
       }
 
-      lines.push('PURCHASE REGISTER (inward supplies)');
-      lines.push('Invoice No,Date,Sl,Item Code,Description,HSN,Qty,UOM,Gross,Taxable,GST%,CGST,SGST,Total GST');
-      for (const r of purchaseRows) {
-        const gst = Number(r.gst_amount) || 0;
-        lines.push([
-          esc(r.invoice_number), csvDate(r.invoice_date), r.sl_no, esc(r.item_code), esc(r.item_name),
-          esc(r.hsn_code), r.qty, esc(r.uom), r.total, r.taxable_value, r.gst_rate,
-          (gst / 2).toFixed(2), (gst / 2).toFixed(2), gst.toFixed(2),
-        ].join(','));
+      if (needPurchase) {
+        const [purchaseRows] = await db.execute(
+          `SELECT i.invoice_number, i.invoice_date, ii.sl_no, ii.item_code, ii.item_name, ii.hsn_code,
+                  ii.qty, ii.uom, ii.rate, ii.total, ii.taxable_value, ii.gst_rate, ii.gst_amount
+           FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+           WHERE ii.store_id = ? ${dateCond}
+           ORDER BY i.invoice_date, i.invoice_number, ii.sl_no`,
+          dateParams
+        );
+
+        lines.push('PURCHASE REGISTER (inward supplies)');
+        lines.push('Invoice No,Date,Sl,Item Code,Description,HSN,Qty,UOM,Gross,Taxable,GST%,CGST,SGST,Total GST');
+        for (const r of purchaseRows) {
+          const gst = Number(r.gst_amount) || 0;
+          lines.push([
+            esc(r.invoice_number), csvDate(r.invoice_date), r.sl_no, esc(r.item_code), esc(r.item_name),
+            esc(r.hsn_code), r.qty, esc(r.uom), r.total, r.taxable_value, r.gst_rate,
+            (gst / 2).toFixed(2), (gst / 2).toFixed(2), gst.toFixed(2),
+          ].join(','));
+        }
       }
       if (cnItemRows.length) {
         lines.push('');

@@ -67,20 +67,20 @@ function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: st
             )}
             {buckets.map((b) => (
               <tr key={String(b.rate)} className="border-b last:border-0">
-                <td className="py-2 pr-3 font-medium">{rateLabel(b.rate)}</td>
-                <td className="py-2 pr-3 text-right">{fmt(b.taxable * sign)}</td>
-                <td className="py-2 pr-3 text-right">{fmt(b.gst * sign)}</td>
-                <td className="py-2 pr-3 text-right">{fmt(b.gross * sign)}</td>
-                <td className="py-2 text-right text-muted-foreground">{b.items}</td>
+                <td className="py-2 pr-3 font-medium whitespace-nowrap">{rateLabel(b.rate)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(b.taxable * sign)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(b.gst * sign)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(b.gross * sign)}</td>
+                <td className="py-2 text-right text-muted-foreground whitespace-nowrap">{b.items}</td>
               </tr>
             ))}
             {buckets.length > 0 && (
               <tr className="font-semibold bg-slate-50">
-                <td className="py-2 pr-3">Total</td>
-                <td className="py-2 pr-3 text-right">{fmt(totals.taxable)}</td>
-                <td className="py-2 pr-3 text-right">{fmt(totals.gst)}</td>
-                <td className="py-2 pr-3 text-right">{fmt(totals.gross)}</td>
-                <td className="py-2 text-right">{totals.items}</td>
+                <td className="py-2 pr-3 whitespace-nowrap">Total</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(totals.taxable)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(totals.gst)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{fmt(totals.gross)}</td>
+                <td className="py-2 text-right whitespace-nowrap">{totals.items}</td>
               </tr>
             )}
           </tbody>
@@ -128,7 +128,7 @@ export function TaxationPage() {
     fetchData();
   }, [year, month]);
 
-  const downloadCsv = async (register: "all" | "purchase" | "sales" = "all") => {
+  const downloadCsv = async (register: "all" | "purchase" | "sales" | "purchase-returns" = "all") => {
     const token = localStorage.getItem("token");
     const monthParam = month === "all" ? `${year}-all` : `${year}-${month}`;
     const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&year=${year}&register=${register}`;
@@ -172,21 +172,21 @@ export function TaxationPage() {
             <Card>
               <CardContent className="pt-4">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingDown className="h-4 w-4" /> Input GST (net)</div>
-                <div className="text-xl font-bold text-slate-900">{fmt(data.purchase.net.gst)}</div>
+                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.purchase.net.gst)}</div>
                 <div className="text-xs text-muted-foreground">after credit-note reversals</div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-4">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingUp className="h-4 w-4" /> Output GST (est.)</div>
-                <div className="text-xl font-bold text-slate-900">{fmt(data.sales.totals.gst)}</div>
+                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.sales.totals.gst)}</div>
                 <div className="text-xs text-muted-foreground">backed out of MRP-inclusive sales</div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-4">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><Receipt className="h-4 w-4" /> Expenses</div>
-                <div className="text-xl font-bold text-slate-900">{fmt(data.expenses.total)}</div>
+                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.expenses.total)}</div>
                 <div className="text-xs text-muted-foreground">non-GST, informational</div>
               </CardContent>
             </Card>
@@ -204,6 +204,7 @@ export function TaxationPage() {
               buckets={data.purchase.creditNotes.buckets}
               sign={-1}
               note="Reverses input GST — shown negative."
+              onDownload={() => downloadCsv("purchase-returns")}
             />
           )}
           <BucketTable

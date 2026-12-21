@@ -3,7 +3,7 @@ const CreditNoteParser = require('../utils/creditNoteParser');
 const returnsController = require('./returnsController');
 const db = require('../config/database');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
-const { istDateString, istToday } = require('../utils/businessDates');
+const { istDateString, istToday, addDays } = require('../utils/businessDates');
 const { resolveStoreId, isAdminUser } = require('../utils/storeScope');
 
 // Middleware for file upload using Cloudinary
@@ -769,12 +769,15 @@ const getMissingReturnDates = async (req, res) => {
       creditNoteDates.map(d => istDateString(d.return_date))
     );
     
-    // Generate all calendar dates for the month
+    // Generate calendar dates for the month, but only up to yesterday (IST) —
+    // today and future dates are not yet expected to have credit notes
+    const yesterdayStr = addDays(istToday(), -1);
     const missingDates = [];
     const daysInMonth = new Date(year, monthNum, 0).getDate();
-    
+
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (dateStr > yesterdayStr) break;
       if (!creditNoteDateSet.has(dateStr)) {
         missingDates.push(dateStr);
       }

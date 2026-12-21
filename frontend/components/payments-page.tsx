@@ -546,6 +546,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
 
         {/* Top-level switcher: Payments | Taxation */}
         <SegmentedSwitch
+          className="mb-4 sm:mb-6"
           accentClassName="text-teal-700"
           value={section}
           onChange={(v) => setSection(v as 'payments' | 'taxation')}
