@@ -143,9 +143,12 @@
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  /* Page transition when navigating between cards */
+  /* Page transition when navigating between cards.
+     NOTE: fill-mode must NOT be 'both'/'forwards' — a persisted transform
+     (even translateY(0)) becomes the containing block for position:fixed
+     descendants and breaks floating buttons app-wide. */
   .page-enter {
-    animation: page-enter 0.22s ease-out both;
+    animation: page-enter 0.22s ease-out backwards;
   }
   /* Standard content panel used across pages */
   .app-panel {
