@@ -47,7 +47,7 @@ import { BirthdayRegistrationPage } from "@/components/birthday-registration-pag
 import { BirthdayAnniversariesPage } from "@/components/birthday-anniversaries-page";
 import { istMonth } from "@/lib/businessDates";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-import { RefreshProvider, useRefresh } from "@/hooks/use-refresh";
+import { RefreshProvider } from "@/hooks/use-refresh";
 import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader";
 
 type AdminPage =
@@ -520,6 +520,7 @@ useEffect(() => {
 }
 
 function PTRBridge({ children }: { children: React.ReactNode }) {
-  const { triggerRefresh } = useRefresh();
-  return <PullToRefresh onRefresh={triggerRefresh}>{children}</PullToRefresh>;
+  // Full reload — refreshKey only reaches ~9 pages, so in-app refresh left
+  // most pages showing stale data. A real reload always works everywhere.
+  return <PullToRefresh onRefresh={() => window.location.reload()}>{children}</PullToRefresh>;
 }
