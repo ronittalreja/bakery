@@ -80,8 +80,7 @@ const productRateMap = async (storeId) => {
   const map = new Map();
   const [prods] = await db.execute(
     `SELECT item_code, gst_rate FROM products
-     WHERE store_id = ? AND gst_rate IS NOT NULL AND item_code IS NOT NULL`,
-    [storeId]
+     WHERE gst_rate IS NOT NULL AND item_code IS NOT NULL`
   );
   for (const r of prods) map.set(r.item_code, Number(r.gst_rate));
   // Merge modal invoice_items.gst_rate for item_codes the products table
@@ -166,8 +165,7 @@ const computePeriodSoldItems = async (storeId, p) => {
   // Products: name/item_code → category, shelf life, gst rate
   const [products] = await db.execute(
     `SELECT item_code, name, category, sale_price, shelf_life_days, gst_rate
-     FROM products WHERE store_id = ?`,
-    [storeId]
+     FROM products`
   );
   const productMap = new Map();
   const productByCode = new Map();
