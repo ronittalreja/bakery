@@ -13,10 +13,11 @@ import {
 import {
   Plus, Minus, ShoppingCart, ArrowLeft, Package, Search, Pencil, Trash2,
   History, CalendarDays, AlertCircle, CheckCircle2, Banknote, Wifi, UtensilsCrossed,
-  Bike, Store,
+  Bike, Store, ReceiptText,
 } from "lucide-react";
 import { useSaleContext } from "@/contexts/SaleContext";
 import { istToday } from "@/lib/businessDates";
+import { formatTime } from "@/lib/dateUtils";
 import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -47,6 +48,12 @@ interface StockEntry {
   unit_cost: number; sale_price: number; stock_date: string;
   note?: string | null; created_by?: string | null; created_at: string;
 }
+interface ExtraSale {
+  id: number; sale_date: string; payment_type: string; customer_type: string;
+  discount: number; gross_total: number; net_total: number; items_count: number;
+  staff_id?: string | null;
+  items: { product_id: number; name: string; quantity: number; unit_price: number; total_price: number }[];
+}
 
 type MainTab = "sale" | "manage";
 type SaleView = "products" | "cart" | "success";
@@ -72,6 +79,10 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   const [discount, setDiscount] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [saleResult, setSaleResult] = useState<any>(null);
+  const [saleHistoryOpen, setSaleHistoryOpen] = useState(false);
+  const [saleHistory, setSaleHistory] = useState<ExtraSale[]>([]);
+  const [saleHistorySummary, setSaleHistorySummary] = useState<any>(null);
+  const [saleHistoryLoading, setSaleHistoryLoading] = useState(false);
 
   // ---- Manage state ----
   const [manageView, setManageView] = useState<ManageView>("list");
@@ -81,6 +92,7 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   const [history, setHistory] = useState<StockEntry[]>([]);
   const [productModal, setProductModal] = useState<null | { mode: "create" | "edit"; product?: ExtraProduct }>(null);
   const [form, setForm] = useState({ name: "", cost: "", mrp: "", stock_qty: "" });
+  const [savingProduct, setSavingProduct] = useState(false);
 
   const apiFetch = useCallback(async (path: string, options: RequestInit = {}) => {
     const token = localStorage.getItem("token");
@@ -172,11 +184,13 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   };
 
   const saveProduct = async () => {
+    if (savingProduct) return;
     if (!form.name.trim() || form.mrp === "" || isNaN(Number(form.mrp))) {
       setError("Name and MRP are required");
       return;
     }
     try {
+      setSavingProduct(true);
       const payload: any = {
         store_id: storeId,
         name: form.name.trim(),
@@ -194,6 +208,8 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
       loadProducts();
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setSavingProduct(false);
     }
   };
 
@@ -248,6 +264,24 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   useEffect(() => {
     if (manageView === "history" && products.length) loadHistory();
   }, [manageView, products.length, loadHistory]);
+
+  const loadSaleHistory = useCallback(async () => {
+    try {
+      setSaleHistoryLoading(true);
+      const data = await apiFetch(`/sales?date=${istToday()}&store_id=${storeId}`);
+      setSaleHistory(data.data || []);
+      setSaleHistorySummary(data.summary || null);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaleHistoryLoading(false);
+    }
+  }, [apiFetch, storeId]);
+
+  const openSaleHistory = () => {
+    setSaleHistoryOpen(true);
+    loadSaleHistory();
+  };
 
   // ---------- Render helpers ----------
   const marginPct = parseFloat(form.mrp) > 0 && parseFloat(form.cost) >= 0
@@ -405,9 +439,14 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
           ) : (
             /* ---- PRODUCTS ---- */
             <div className="space-y-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search extra products…" className="pl-9" />
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search extra products…" className="pl-9" />
+                </div>
+                <Button variant="outline" onClick={openSaleHistory} className="shrink-0 font-bold">
+                  <ReceiptText className="h-4 w-4 mr-1" /> SALE HISTORY
+                </Button>
               </div>
 
               {loading ? (
@@ -479,7 +518,7 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
                   <Plus className="h-4 w-4 mr-1" /> ADD STOCK
                 </Button>
                 <Button variant="outline" onClick={() => setManageView("history")} className="font-bold">
-                  <History className="h-4 w-4 mr-1" /> HISTORY
+                  <History className="h-4 w-4 mr-1" /> STOCK HISTORY
                 </Button>
               </div>
 
@@ -637,8 +676,69 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setProductModal(null)}>CANCEL</Button>
-            <Button className="bg-pink-600 hover:bg-pink-700" onClick={saveProduct}>SAVE</Button>
+            <Button className="bg-pink-600 hover:bg-pink-700" onClick={saveProduct} disabled={savingProduct}>
+              {savingProduct ? "SAVING…" : "SAVE"}
+            </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sale history dialog — today's extra-product sales */}
+      <Dialog open={saleHistoryOpen} onOpenChange={setSaleHistoryOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ReceiptText className="h-5 w-5 text-pink-600" />
+              Sale History — {istToday()}
+            </DialogTitle>
+          </DialogHeader>
+          {saleHistorySummary && (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-lg bg-slate-50 border p-2">
+                <div className="text-lg font-bold">{saleHistorySummary.totalTransactions}</div>
+                <div className="text-[10px] text-slate-500 uppercase">Transactions</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 border p-2">
+                <div className="text-lg font-bold">{saleHistorySummary.totalItems}</div>
+                <div className="text-[10px] text-slate-500 uppercase">Items</div>
+              </div>
+              <div className="rounded-lg bg-green-50 border border-green-200 p-2">
+                <div className="text-lg font-bold text-green-700">₹{Number(saleHistorySummary.totalSales || 0).toLocaleString()}</div>
+                <div className="text-[10px] text-slate-500 uppercase">Net Sales</div>
+              </div>
+            </div>
+          )}
+          {saleHistoryLoading ? (
+            <div className="text-center py-8 text-slate-500">Loading…</div>
+          ) : saleHistory.length === 0 ? (
+            <div className="text-center py-8 text-slate-500">No sales recorded today.</div>
+          ) : (
+            <div className="space-y-2">
+              {saleHistory.map(s => (
+                <div key={s.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between">
+                    <div className="font-semibold text-sm">{formatTime(s.sale_date)}</div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="text-[10px] uppercase">{s.payment_type}</Badge>
+                      <span className="font-bold text-pink-700">₹{Number(s.net_total).toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    {s.customer_type} · {s.items_count} item{s.items_count !== 1 ? "s" : ""}
+                    {Number(s.discount) > 0 ? ` · discount ₹${Number(s.discount).toLocaleString()}` : ""}
+                  </div>
+                  <div className="mt-1.5 space-y-0.5">
+                    {s.items.map((it, idx) => (
+                      <div key={idx} className="flex justify-between text-xs text-slate-600">
+                        <span>{it.name} × {it.quantity}</span>
+                        <span>₹{Number(it.total_price).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </main>

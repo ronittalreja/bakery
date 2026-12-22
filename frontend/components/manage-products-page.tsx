@@ -119,7 +119,12 @@ const ProductRow = memo(function ProductRow({ product, disabled, selected, onEdi
       <TableCell>{product.hsn_code || "-"}</TableCell>
       <TableCell>₹{(product.sale_price || 0).toLocaleString()}</TableCell>
       <TableCell>₹{(product.invoice_price || 0).toLocaleString()}</TableCell>
-      <TableCell className="font-bold">{stock}</TableCell>
+      <TableCell className="font-bold">
+        {stock}
+        <div className={`text-xs font-semibold ${stock > 0 ? "text-green-600" : "text-red-600"}`}>
+          ₹{(stock * (Number(product.invoice_price) || 0)).toLocaleString()}
+        </div>
+      </TableCell>
       <TableCell className="font-mono text-sm">{product.next_expiry ? istDateString(product.next_expiry) : "-"}</TableCell>
       <TableCell>{
         product.shelf_life_days != null
@@ -526,7 +531,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   };
 
   // Safe calculations with proper null checks
-  const totalValue = Array.isArray(products) 
+  const expectedRevenue = Array.isArray(products)
     ? products.reduce((sum, item) => {
         const price = typeof item.sale_price === 'number' ? item.sale_price : 0;
         const stock = typeof item.total_available === 'number' ? item.total_available : 0;
@@ -534,10 +539,11 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       }, 0)
     : 0;
 
-  const totalItems = Array.isArray(products)
+  const stockValueCost = Array.isArray(products)
     ? products.reduce((sum, item) => {
+        const cost = typeof item.invoice_price === 'number' ? item.invoice_price : 0;
         const stock = typeof item.total_available === 'number' ? item.total_available : 0;
-        return sum + stock;
+        return sum + (cost * stock);
       }, 0)
     : 0;
 
@@ -585,18 +591,18 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           </Alert>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="text-xl sm:text-2xl font-bold text-slate-900">{products.length}</div>
-            <div className="text-sm text-slate-600">Product Items</div>
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
+            <div className="text-lg sm:text-2xl font-bold text-slate-900">{products.length}</div>
+            <div className="text-[10px] sm:text-sm text-slate-600">Total Products</div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalItems}</div>
-            <div className="text-sm text-slate-600">Total Stock</div>
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
+            <div className="text-sm sm:text-2xl font-bold text-slate-900">₹{stockValueCost.toLocaleString()}</div>
+            <div className="text-[10px] sm:text-sm text-slate-600">Stock Value</div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalValue.toLocaleString()}</div>
-            <div className="text-sm text-slate-600">Total Stock Value</div>
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
+            <div className="text-sm sm:text-2xl font-bold text-green-700">₹{expectedRevenue.toLocaleString()}</div>
+            <div className="text-[10px] sm:text-sm text-slate-600">Expected Revenue</div>
           </div>
         </div>
 

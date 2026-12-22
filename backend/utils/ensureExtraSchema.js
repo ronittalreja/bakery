@@ -55,12 +55,19 @@ const ensureExtraSchema = async () => {
       name VARCHAR(255) NOT NULL,
       quantity INT NOT NULL DEFAULT 0,
       unit_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      unit_cost DECIMAL(12,2) NULL,
       total_price DECIMAL(12,2) NOT NULL DEFAULT 0,
       INDEX idx_extra_sale_items_sale (sale_id)
     )`,
   ];
   for (const sql of statements) {
     await db.execute(sql);
+  }
+  // Add unit_cost to pre-existing extra_sale_items tables (cost at time of sale)
+  try {
+    await db.execute('ALTER TABLE extra_sale_items ADD COLUMN unit_cost DECIMAL(12,2) NULL AFTER unit_price');
+  } catch (e) {
+    // Column already exists or table missing — safe to ignore
   }
 };
 

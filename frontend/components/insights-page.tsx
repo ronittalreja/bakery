@@ -21,7 +21,6 @@ import {
   XCircle,
   FileText,
   Package,
-  Sparkles,
   Calculator
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
@@ -317,7 +316,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
             </Card>
 
             {/* Cost Tracking Overview - Moved Below */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
               {/* Products Section */}
               <Card className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-200 shadow-lg">
                 <CardHeader className="pb-4">
@@ -352,47 +351,6 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                       <div className="text-right">
                         <Badge variant="default" className="bg-blue-600 text-white">
                           {formatPercentage(insights.productMargin)} margin
-                        </Badge>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Decorations Section */}
-              <Card className="bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-200 shadow-lg">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 text-slate-900">
-                    <Sparkles className="h-5 w-5 text-purple-600" />
-                    Decorations Analysis
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-white rounded-lg p-4 border border-slate-200">
-                      <div className="text-sm font-medium text-slate-600 mb-1">MRP Total</div>
-                      <div className="text-xl font-bold text-slate-900">
-                        {formatCurrency(insights.decorationMRPTotal)}
-                      </div>
-                    </div>
-                    <div className="bg-white rounded-lg p-4 border border-slate-200">
-                      <div className="text-sm font-medium text-slate-600 mb-1">Cost Total</div>
-                      <div className="text-xl font-bold text-slate-900">
-                        {formatCurrency(insights.decorationCostTotal)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="bg-gradient-to-r from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-medium text-purple-700 mb-1">Decoration Profit</div>
-                        <div className="text-2xl font-bold text-purple-900">
-                          {formatCurrency(insights.decorationProfit)}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <Badge variant="default" className="bg-purple-600 text-white">
-                          {formatPercentage(insights.decorationMargin)} margin
                         </Badge>
                       </div>
                     </div>

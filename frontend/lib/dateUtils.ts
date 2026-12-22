@@ -7,6 +7,22 @@ import { istDateString } from "./businessDates";
 
 const IST = 'Asia/Kolkata';
 
+// The API returns DATETIME columns (e.g. sale_date) as naive
+// 'YYYY-MM-DD HH:mm:ss' strings holding IST wall-clock time. Parse those
+// explicitly as IST; strings with a real zone suffix (Z / ±hh:mm) are
+// genuine instants and parse normally.
+const NAIVE_DATETIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+
+const parseDateTime = (date: Date | string | number): Date => {
+  if (typeof date === 'string') {
+    const m = date.trim().match(NAIVE_DATETIME);
+    if (m) {
+      return new Date(`${m[1]}T${m[2]}+05:30`);
+    }
+  }
+  return new Date(date);
+};
+
 const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
   timeZone: IST, day: '2-digit', month: '2-digit', year: 'numeric'
 });
@@ -31,7 +47,7 @@ export const formatDate = (date: Date | string | number): string => {
       const [y, m, d] = date.split('-');
       return `${d}/${m}/${y}`;
     }
-    const dateObj = new Date(date);
+    const dateObj = parseDateTime(date);
     if (isNaN(dateObj.getTime())) {
       return '-';
     }
@@ -49,7 +65,7 @@ export const formatDate = (date: Date | string | number): string => {
  */
 export const formatDateTime = (date: Date | string | number): string => {
   try {
-    const dateObj = new Date(date);
+    const dateObj = parseDateTime(date);
     if (isNaN(dateObj.getTime())) {
       return '-';
     }
@@ -72,7 +88,7 @@ export const formatDisplayDate = (date: Date | string | number): string => {
       const [y, m, d] = date.split('-');
       return `${d}/${m}/${y}`;
     }
-    const dateObj = new Date(date);
+    const dateObj = parseDateTime(date);
     if (isNaN(dateObj.getTime())) {
       return 'Invalid Date';
     }
@@ -89,7 +105,7 @@ export const formatDisplayDate = (date: Date | string | number): string => {
  */
 export const formatTime = (date: Date | string | number): string => {
   try {
-    const dateObj = new Date(date);
+    const dateObj = parseDateTime(date);
     if (isNaN(dateObj.getTime())) {
       return '-';
     }

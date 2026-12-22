@@ -8,6 +8,15 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'monginis_db',
   port: process.env.DB_PORT || 3306,
   connectionLimit: 10,
+  // DATETIME columns like sales.sale_date store IST wall-clock time. Return
+  // them as 'YYYY-MM-DD HH:mm:ss' strings so the API doesn't mislabel the
+  // wall-clock as a UTC instant (which shifted displayed times by +5:30).
+  typeCast: function (field, next) {
+    if (field.type === 'DATETIME' && field.name === 'sale_date') {
+      return field.string();
+    }
+    return next();
+  },
   ssl: process.env.NODE_ENV === 'production' ? {
     rejectUnauthorized: false
   } : (process.env.DB_HOST && /aivencloud\.com|tidbcloud\.com/.test(process.env.DB_HOST) ? {

@@ -283,7 +283,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
   const extraFilteredTransactions = [...extraTransactions]
     .filter(t => matchesFilter(t.paymentMethod, t.customerType))
-    .sort((a, b) => new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime())
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
   const filteredTransactions = transactions.filter((transaction) =>
     matchesFilter(transaction.paymentMethod, transaction.customerType)
@@ -291,10 +291,10 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
 
   const sortedTransactions = [...filteredTransactions].sort((a, b) => {
     if (sortBy === "time-desc") {
-      return new Date(`${b.date} ${b.time}`).getTime() - new Date(`${a.date} ${a.time}`).getTime()
+      return new Date(b.date).getTime() - new Date(a.date).getTime()
     }
     if (sortBy === "time-asc") {
-      return new Date(`${a.date} ${a.time}`).getTime() - new Date(`${b.date} ${b.time}`).getTime()
+      return new Date(a.date).getTime() - new Date(b.date).getTime()
     }
     if (sortBy === "amount-desc") {
       return b.totalAmount - a.totalAmount

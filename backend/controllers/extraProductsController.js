@@ -64,6 +64,15 @@ const createProduct = async (req, res) => {
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'Name is required' });
     if (mrp == null || isNaN(Number(mrp))) return res.status(400).json({ error: 'MRP is required' });
 
+    // Guard against duplicate products (double-submit / double-click)
+    const [existing] = await db.execute(
+      'SELECT id FROM extra_products WHERE store_id = ? AND is_active = 1 AND LOWER(name) = LOWER(?) LIMIT 1',
+      [storeId, String(name).trim()]
+    );
+    if (existing.length) {
+      return res.status(409).json({ error: 'A product with this name already exists' });
+    }
+
     const [result] = await db.execute(
       `INSERT INTO extra_products (store_id, name, cost, mrp, image_url)
        VALUES (?, ?, ?, ?, ?)`,
@@ -227,7 +236,7 @@ const recordSale = async (req, res) => {
         const qty = parseInt(item.quantity);
         if (!item.product_id || !(qty > 0)) continue;
         const [prods] = await conn.execute(
-          'SELECT id, name, mrp, stock_qty FROM extra_products WHERE id = ? AND store_id = ? AND is_active = 1 FOR UPDATE',
+          'SELECT id, name, mrp, cost, stock_qty FROM extra_products WHERE id = ? AND store_id = ? AND is_active = 1 FOR UPDATE',
           [item.product_id, storeId]
         );
         if (!prods.length) throw new Error(`Product ${item.product_id} not found`);
@@ -238,7 +247,7 @@ const recordSale = async (req, res) => {
         const lineTotal = unitPrice * qty;
         gross += lineTotal;
         totalQty += qty;
-        saleItems.push({ product_id: p.id, name: p.name, quantity: qty, unit_price: unitPrice, total_price: lineTotal });
+        saleItems.push({ product_id: p.id, name: p.name, quantity: qty, unit_price: unitPrice, unit_cost: Number(p.cost) || 0, total_price: lineTotal });
       }
       if (!saleItems.length) throw new Error('No valid items');
 
@@ -254,9 +263,9 @@ const recordSale = async (req, res) => {
 
       for (const it of saleItems) {
         await conn.execute(
-          `INSERT INTO extra_sale_items (sale_id, product_id, name, quantity, unit_price, total_price)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [saleId, it.product_id, it.name, it.quantity, it.unit_price, it.total_price]
+          `INSERT INTO extra_sale_items (sale_id, product_id, name, quantity, unit_price, unit_cost, total_price)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [saleId, it.product_id, it.name, it.quantity, it.unit_price, it.unit_cost, it.total_price]
         );
         await conn.execute(
           'UPDATE extra_products SET stock_qty = stock_qty - ? WHERE id = ?',

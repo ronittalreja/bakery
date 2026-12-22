@@ -58,23 +58,26 @@ const getMonthlyInsights = async (req, res) => {
       const productProfit = productMRPTotal - productCostTotal;
       const decorationProfit = decorationMRPTotal - decorationCostTotal;
       
-      const productMargin = productMRPTotal > 0 ? (productProfit / productMRPTotal) * 100 : 0;
-      const decorationMargin = decorationMRPTotal > 0 ? (decorationProfit / decorationMRPTotal) * 100 : 0;
+      // Decorations fold into the single Monginis products bucket
+      const mergedProductMRP = productMRPTotal + decorationMRPTotal;
+      const mergedProductCost = productCostTotal + decorationCostTotal;
+      const mergedProductProfit = productProfit + decorationProfit;
+      const mergedProductMargin = mergedProductMRP > 0 ? (mergedProductProfit / mergedProductMRP) * 100 : 0;
       const totalMargin = netRevenue > 0 ? (totalProfit / netRevenue) * 100 : 0;
 
       const insightsData = {
         month: `${year}-all`,
         netRevenue: Math.round(netRevenue),
         netCost: Math.round(netCost),
-        productMRPTotal: Math.round(productMRPTotal),
-        decorationMRPTotal: Math.round(decorationMRPTotal),
-        productCostTotal: Math.round(productCostTotal),
-        decorationCostTotal: Math.round(decorationCostTotal),
-        productProfit: Math.round(productProfit),
-        decorationProfit: Math.round(decorationProfit),
+        productMRPTotal: Math.round(mergedProductMRP),
+        decorationMRPTotal: 0,
+        productCostTotal: Math.round(mergedProductCost),
+        decorationCostTotal: 0,
+        productProfit: Math.round(mergedProductProfit),
+        decorationProfit: 0,
         totalProfit: Math.round(totalProfit),
-        productMargin: Math.round(productMargin * 10) / 10,
-        decorationMargin: Math.round(decorationMargin * 10) / 10,
+        productMargin: Math.round(mergedProductMargin * 10) / 10,
+        decorationMargin: 0,
         totalMargin: Math.round(totalMargin * 10) / 10,
         totalSales: Math.round(totalSales),
         totalCost: Math.round(totalCost),
@@ -139,20 +142,22 @@ const getMonthlyInsights = async (req, res) => {
       WHERE DATE_FORMAT(expense_date, '%Y-%m') = ? AND store_id = ?
     `, [month, storeId]);
 
-    // Extra products: stock additions in the month (MRP value vs cost)
+    // Extra products: SOLD items in the month only (MRP vs cost at sale time)
     let extraMRPTotal = 0;
     let extraCostTotal = 0;
     try {
-      const [extraStockData] = await db.execute(`
-        SELECT COALESCE(SUM(s.quantity * s.sale_price), 0) mrp_total,
-               COALESCE(SUM(s.quantity * s.unit_cost), 0) cost_total
-        FROM extra_product_stock s
-        WHERE DATE_FORMAT(s.stock_date, '%Y-%m') = ? AND s.store_id = ?
-      `, [month, storeId]);
-      extraMRPTotal = Number(extraStockData[0]?.mrp_total) || 0;
-      extraCostTotal = Number(extraStockData[0]?.cost_total) || 0;
+      const [extraSalesData] = await db.execute(`
+        SELECT COALESCE(SUM(i.quantity * i.unit_price), 0) mrp_total,
+               COALESCE(SUM(i.quantity * COALESCE(i.unit_cost, p.cost, 0)), 0) cost_total
+        FROM extra_sale_items i
+        JOIN extra_sales s ON s.id = i.sale_id
+        LEFT JOIN extra_products p ON p.id = i.product_id
+        WHERE s.store_id = ? AND DATE_FORMAT(s.sale_date, '%Y-%m') = ?
+      `, [storeId, month]);
+      extraMRPTotal = Number(extraSalesData[0]?.mrp_total) || 0;
+      extraCostTotal = Number(extraSalesData[0]?.cost_total) || 0;
     } catch (e) {
-      console.warn('extra_product_stock query failed (table may not exist):', e.message);
+      console.warn('extra sales query failed (tables may not exist):', e.message);
     }
 
     // Calculate total return charges (total loss) from credit notes for the month - filter by store_id
@@ -295,23 +300,30 @@ const getMonthlyInsights = async (req, res) => {
     const decorationMargin = decorationMRPTotal > 0 ? (decorationProfit / decorationMRPTotal) * 100 : 0;
     const totalMargin = netRevenue > 0 ? (totalProfit / netRevenue) * 100 : 0;
 
+    // Decorations are folded into Monginis products — the business now runs
+    // as products + extra products only, so report a single product bucket.
+    const mergedProductMRP = netProductMRP + netDecorationMRP;
+    const mergedProductCost = netProductCost + netDecorationCost;
+    const mergedProductProfit = productProfit + decorationProfit;
+    const mergedProductMargin = mergedProductMRP > 0 ? (mergedProductProfit / mergedProductMRP) * 100 : 0;
+
     const insightsData = {
       month,
       netRevenue: Math.round(netRevenue),
       netCost: Math.round(netCost),
-      productMRPTotal: Math.round(netProductMRP),
-      decorationMRPTotal: Math.round(netDecorationMRP),
-      productCostTotal: Math.round(netProductCost),
-      decorationCostTotal: Math.round(netDecorationCost),
-      productProfit: Math.round(productProfit),
-      decorationProfit: Math.round(decorationProfit),
+      productMRPTotal: Math.round(mergedProductMRP),
+      decorationMRPTotal: 0,
+      productCostTotal: Math.round(mergedProductCost),
+      decorationCostTotal: 0,
+      productProfit: Math.round(mergedProductProfit),
+      decorationProfit: 0,
       extraMRPTotal: Math.round(extraMRPTotal),
       extraCostTotal: Math.round(extraCostTotal),
       extraProfit: Math.round(extraProfit),
       extraMargin: Math.round((extraMRPTotal > 0 ? (extraProfit / extraMRPTotal) * 100 : 0) * 10) / 10,
       totalProfit: Math.round(totalProfit),
-      productMargin: Math.round(productMargin * 10) / 10,
-      decorationMargin: Math.round(decorationMargin * 10) / 10,
+      productMargin: Math.round(mergedProductMargin * 10) / 10,
+      decorationMargin: 0,
       totalMargin: Math.round(totalMargin * 10) / 10,
       totalExpenses: Math.round(totalExpenses)
     };
