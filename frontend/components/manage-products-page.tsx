@@ -331,6 +331,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
             is_active: p.is_active,
             category: p.category || null,
             shelf_life_days: p.shelf_life_days ?? null,
+            gst_rate: p.gst_rate ?? null,
             created_at: p.created_at || null,
             total_available: enrich.total_available || 0,
             next_expiry: enrich.next_expiry || null,
