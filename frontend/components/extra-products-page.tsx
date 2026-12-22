@@ -292,6 +292,9 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
 
   const stockValueFor = (p: ExtraProduct) => (stockQty[p.id] || 0) * (Number(p.cost) || 0);
 
+  const extraStockValue = products.reduce((s, p) => s + (Number(p.stock_qty) || 0) * (Number(p.cost) || 0), 0);
+  const extraExpectedRevenue = products.reduce((s, p) => s + (Number(p.stock_qty) || 0) * (Number(p.mrp) || 0), 0);
+
   return (
     <main className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 pb-28">
       {/* Header */}
@@ -510,6 +513,21 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
         <div className="space-y-4">
           {manageView === "list" && (
             <>
+              {/* 3 stat cards — one line on mobile too */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-slate-200 bg-white shadow-sm p-3 text-center">
+                  <div className="text-lg font-bold text-slate-900">{products.length}</div>
+                  <div className="text-[10px] text-slate-500 uppercase">Total Products</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white shadow-sm p-3 text-center">
+                  <div className="text-sm font-bold text-slate-900">₹{extraStockValue.toLocaleString()}</div>
+                  <div className="text-[10px] text-slate-500 uppercase">Stock Value</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white shadow-sm p-3 text-center">
+                  <div className="text-sm font-bold text-green-700">₹{extraExpectedRevenue.toLocaleString()}</div>
+                  <div className="text-[10px] text-slate-500 uppercase">Expected Revenue</div>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <Button onClick={() => openProductModal("create")} className="bg-pink-600 hover:bg-pink-700 font-bold">
                   <Plus className="h-4 w-4 mr-1" /> CREATE NEW PRODUCT

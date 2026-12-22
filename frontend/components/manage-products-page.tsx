@@ -92,26 +92,34 @@ interface ProductRowProps {
   product: Product;
   disabled: boolean;
   selected: boolean;
+  rowNum: number;
   onEdit: (product: Product) => void;
   onDelete: (productId: string) => void;
   onToggleSelect: (productId: string, checked: boolean) => void;
 }
 
 // Memoized so typing in the add/edit dialog doesn't re-render hundreds of rows
-const ProductRow = memo(function ProductRow({ product, disabled, selected, onEdit, onDelete, onToggleSelect }: ProductRowProps) {
+const ProductRow = memo(function ProductRow({ product, disabled, selected, rowNum, onEdit, onDelete, onToggleSelect }: ProductRowProps) {
   const stock = Number(product.total_available || 0);
   const stockStatus = getStockStatus(stock);
   const daysLeft = daysUntil(product.next_expiry);
   const style = CATEGORY_STYLE[(product.category || 'uncategorized').toLowerCase()] || DEFAULT_CATEGORY_STYLE;
   return (
-    <TableRow className={style.row}>
-      <TableCell className="w-10">
-        <Checkbox
-          checked={selected}
-          onCheckedChange={(c) => onToggleSelect(product.id, c === true)}
+    <TableRow className={selected ? 'bg-green-100' : style.row}>
+      <TableCell className="w-12">
+        <button
+          type="button"
+          onClick={() => onToggleSelect(product.id, !selected)}
           disabled={disabled}
-          aria-label={`Select ${product.name}`}
-        />
+          className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold transition ${
+            selected
+              ? 'border-green-600 bg-green-600 text-white'
+              : 'border-slate-300 text-slate-500 hover:border-green-500 hover:text-green-600'
+          }`}
+          title={selected ? 'Deselect' : 'Select'}
+        >
+          {selected ? '✓' : rowNum}
+        </button>
       </TableCell>
       <TableCell className="text-2xl">{getCategoryLogo(product.category)}</TableCell>
       <TableCell className="font-mono text-sm">{product.item_code || "N/A"}</TableCell>
@@ -244,6 +252,13 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const toggleSelectAll = useCallback(() => {
     setSelectedIds(prev => allVisibleSelected ? new Set() : new Set(filteredProducts.map(p => p.id)));
   }, [allVisibleSelected, filteredProducts]);
+
+  // Row numbers follow the filtered list order (same as birthday page)
+  const rowNumById = useMemo(() => {
+    const map = new Map<string, number>();
+    filteredProducts.forEach((p, i) => map.set(p.id, i + 1));
+    return map;
+  }, [filteredProducts]);
 
   // Safe token retrieval function - Fixed for Next.js
   const getAuthToken = (): string | null => {
@@ -531,7 +546,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   };
 
   // Safe calculations with proper null checks
-  const expectedRevenue = Array.isArray(products)
+  const totalValue = Array.isArray(products)
     ? products.reduce((sum, item) => {
         const price = typeof item.sale_price === 'number' ? item.sale_price : 0;
         const stock = typeof item.total_available === 'number' ? item.total_available : 0;
@@ -539,17 +554,16 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       }, 0)
     : 0;
 
-  const stockValueCost = Array.isArray(products)
+  const totalItems = Array.isArray(products)
     ? products.reduce((sum, item) => {
-        const cost = typeof item.invoice_price === 'number' ? item.invoice_price : 0;
         const stock = typeof item.total_available === 'number' ? item.total_available : 0;
-        return sum + (cost * stock);
+        return sum + stock;
       }, 0)
     : 0;
 
   return (
     <main className="container mx-auto px-3 sm:px-4 py-4 sm:py-8">
-      <div ref={rootRef} className="max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-24 lg:pb-6">
+      <div ref={rootRef} className={`max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-24 ${selectedIds.size > 0 ? 'lg:pb-24' : 'lg:pb-6'}`}>
         {/* Header */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -591,18 +605,18 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           </Alert>
         )}
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
-            <div className="text-lg sm:text-2xl font-bold text-slate-900">{products.length}</div>
-            <div className="text-[10px] sm:text-sm text-slate-600">Total Products</div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">{products.length}</div>
+            <div className="text-sm text-slate-600">Product Items</div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
-            <div className="text-sm sm:text-2xl font-bold text-slate-900">₹{stockValueCost.toLocaleString()}</div>
-            <div className="text-[10px] sm:text-sm text-slate-600">Stock Value</div>
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalItems}</div>
+            <div className="text-sm text-slate-600">Total Stock</div>
           </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-3 sm:p-6 text-center">
-            <div className="text-sm sm:text-2xl font-bold text-green-700">₹{expectedRevenue.toLocaleString()}</div>
-            <div className="text-[10px] sm:text-sm text-slate-600">Expected Revenue</div>
+          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalValue.toLocaleString()}</div>
+            <div className="text-sm text-slate-600">Total Stock Value</div>
           </div>
         </div>
 
@@ -645,12 +659,15 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-10">
-                        <Checkbox
-                          checked={allVisibleSelected}
-                          onCheckedChange={toggleSelectAll}
-                          aria-label="Select all products"
-                        />
+                      <TableHead className="w-12">
+                        <button
+                          type="button"
+                          onClick={toggleSelectAll}
+                          className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-300 text-[10px] font-bold text-slate-500 hover:border-green-500 hover:text-green-600 transition"
+                          title={allVisibleSelected ? 'Deselect all' : 'Select all'}
+                        >
+                          {allVisibleSelected ? '✓' : 'ALL'}
+                        </button>
                       </TableHead>
                       <TableHead>Category</TableHead>
                       <TableHead>Item Code</TableHead>
@@ -683,6 +700,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                               product={product}
                               disabled={isLoading}
                               selected={selectedIds.has(product.id)}
+                              rowNum={rowNumById.get(product.id) || 0}
                               onEdit={openEditDialog}
                               onDelete={handleDelete}
                               onToggleSelect={toggleSelect}
@@ -943,32 +961,36 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           </DialogContent>
         </Dialog>
 
-        {/* Floating bulk-action bar — sits above the category FAB so they never overlap */}
+        {/* Bulk-action footer — fixed bottom bar on phone and desktop */}
         {selectedIds.size > 0 && (
-          <div className="fixed bottom-36 lg:bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-slate-900 text-white pl-4 pr-2 py-2 shadow-2xl max-w-[92vw]">
-            <span className="text-sm font-bold whitespace-nowrap">{selectedIds.size} selected</span>
-            <Button
-              size="sm"
-              onClick={() => setIsBulkDialogOpen(true)}
-              className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-bold whitespace-nowrap"
-            >
-              <span className="hidden sm:inline">Update Category / Shelf Life</span>
-              <span className="sm:hidden">Bulk Edit</span>
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setSelectedIds(new Set())}
-              className="rounded-full text-slate-300 hover:text-white hover:bg-slate-700 px-2"
-            >
-              <X className="h-4 w-4" />
-            </Button>
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-slate-900 text-white shadow-[0_-4px_16px_rgba(0,0,0,0.25)]">
+            <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold whitespace-nowrap">{selectedIds.size} selected</span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => setIsBulkDialogOpen(true)}
+                  className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-bold whitespace-nowrap"
+                >
+                  <span className="hidden sm:inline">Update Category / Shelf Life</span>
+                  <span className="sm:hidden">Bulk Edit</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="rounded-full text-slate-300 hover:text-white hover:bg-slate-700 px-2"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 
         {/* Floating Category Navigation (same pattern as Record Sale) */}
         {categoryNavItems.length > 1 && (
-          <div className="fixed bottom-20 lg:bottom-6 right-6 z-50">
+          <div className={`fixed right-6 z-50 ${selectedIds.size > 0 ? 'bottom-36 lg:bottom-24' : 'bottom-20 lg:bottom-6'}`}>
             <div className="relative">
               {showCategoryMenu && (
                 <div className="absolute bottom-16 right-0 mb-2 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-80 overflow-y-auto min-w-52">
