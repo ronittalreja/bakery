@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useSaleContext } from "@/contexts/SaleContext";
 import { istToday } from "@/lib/businessDates";
-import { formatTime } from "@/lib/dateUtils";
+import { formatDate, formatTime } from "@/lib/dateUtils";
 import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -284,6 +284,17 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   };
 
   // ---------- Render helpers ----------
+  // Stock history grouped one card per stock_date (entries already sorted desc)
+  const historyByDate = useMemo(() => {
+    const map = new Map<string, StockEntry[]>();
+    for (const h of history) {
+      const d = String(h.stock_date).slice(0, 10);
+      if (!map.has(d)) map.set(d, []);
+      map.get(d)!.push(h);
+    }
+    return [...map.entries()];
+  }, [history]);
+
   const marginPct = parseFloat(form.mrp) > 0 && parseFloat(form.cost) >= 0
     ? ((parseFloat(form.mrp) - parseFloat(form.cost)) / parseFloat(form.mrp)) * 100
     : null;
@@ -633,25 +644,43 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
               {history.length === 0 ? (
                 <Card><CardContent className="py-10 text-center text-slate-500">No stock history yet.</CardContent></Card>
               ) : (
-                <Card>
-                  <CardContent className="p-0 divide-y">
-                    {history.map(h => (
-                      <div key={h.id} className="flex items-center justify-between px-4 py-3">
-                        <div>
-                          <div className="font-medium text-sm">{h.name}</div>
-                          <div className="text-xs text-slate-500">
-                            {String(h.stock_date).slice(0, 10)}{h.created_by ? ` · ${h.created_by}` : ""}
-                            {h.note ? ` · ${h.note}` : ""}
+                <div className="space-y-3">
+                  {historyByDate.map(([date, entries]) => {
+                    const totalCost = entries.reduce((s, h) => s + Number(h.quantity) * Number(h.unit_cost || 0), 0);
+                    const totalRevenue = entries.reduce((s, h) => s + Number(h.quantity) * Number(h.sale_price || 0), 0);
+                    const times = [...new Set(entries.map(h => formatTime(h.created_at)).filter(Boolean))].sort();
+                    return (
+                      <Card key={date}>
+                        <CardContent className="p-0">
+                          <div className="px-4 py-3 border-b bg-slate-50 rounded-t-lg">
+                            <div className="font-bold text-slate-900">{formatDate(date)}</div>
+                            <div className="text-xs text-slate-500">
+                              {times.length > 1 ? `${times[0]} – ${times[times.length - 1]}` : times[0] || ""}
+                            </div>
+                            <div className="flex gap-4 mt-1 text-sm">
+                              <span className="text-slate-600">Cost: <span className="font-semibold text-slate-900">₹{totalCost.toLocaleString()}</span></span>
+                              <span className="text-slate-600">Revenue: <span className="font-semibold text-green-700">₹{totalRevenue.toLocaleString()}</span></span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-bold text-green-700">+{h.quantity}</div>
-                          <div className="text-xs text-slate-500">@ ₹{Number(h.sale_price).toLocaleString()}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
+                          <div className="divide-y">
+                            {entries.map(h => (
+                              <div key={h.id} className="flex items-center justify-between px-4 py-2.5">
+                                <div>
+                                  <div className="font-medium text-sm">{h.name}</div>
+                                  {h.note ? <div className="text-xs text-slate-500">{h.note}</div> : null}
+                                </div>
+                                <div className="text-right">
+                                  <div className="font-bold text-green-700">+{h.quantity}</div>
+                                  <div className="text-xs text-slate-500">@ ₹{Number(h.sale_price).toLocaleString()}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
