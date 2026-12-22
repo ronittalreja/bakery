@@ -188,6 +188,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false, gst_rate: "", clear_gst_rate: false });
   const [listFilter, setListFilter] = usePersistedState<'all' | 'no_shelf_life' | 'uncategorized' | 'no_gst'>('manage_products_list_filter', 'all');
   const rootRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const RENDER_PAGE_SIZE = 60;
+  const [renderLimit, setRenderLimit] = useState(RENDER_PAGE_SIZE);
 
   // Search and filter products
   useEffect(() => {
@@ -214,6 +217,31 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     return [...map.entries()];
   }, [filteredProducts]);
 
+  // Chunked rendering — only mount RENDER_PAGE_SIZE products at a time so the
+  // page stays responsive; auto-loads more as the user scrolls.
+  const visibleGroups = useMemo(() => {
+    let remaining = renderLimit;
+    const out: [string, Product[], number][] = [];
+    for (const [cat, items] of groupedProducts) {
+      if (remaining <= 0) break;
+      const slice = items.slice(0, remaining);
+      out.push([cat, slice, items.length]);
+      remaining -= slice.length;
+    }
+    return out;
+  }, [groupedProducts, renderLimit]);
+
+  const renderedCount = useMemo(
+    () => visibleGroups.reduce((n, [, items]) => n + items.length, 0),
+    [visibleGroups]
+  );
+  const hasMore = renderedCount < filteredProducts.length;
+
+  // Reset chunking whenever the underlying list changes
+  useEffect(() => {
+    setRenderLimit(RENDER_PAGE_SIZE);
+  }, [searchQuery, listFilter, products]);
+
   const categoryNavItems = useMemo(
     () => groupedProducts.map(([cat, items]) => ({
       id: `mp-cat-${cat}`,
@@ -225,9 +253,30 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   );
 
   const scrollToCategory = useCallback((elementId: string) => {
-    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setShowCategoryMenu(false);
-  }, []);
+    const cat = elementId.replace('mp-cat-', '');
+    // If the category's rows aren't rendered yet (chunked list), expand the
+    // render limit to cover it, then scroll once they've mounted.
+    let acc = 0;
+    let needed = renderLimit;
+    for (const [c, items] of groupedProducts) {
+      acc += items.length;
+      if (c === cat) { needed = Math.max(needed, acc); break; }
+    }
+    const doScroll = () => document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (needed !== renderLimit) {
+      setRenderLimit(needed);
+      // Poll briefly — rendering a few hundred rows can take a moment on phones
+      let tries = 0;
+      const poll = () => {
+        if (document.getElementById(elementId) || ++tries > 20) { doScroll(); return; }
+        setTimeout(poll, 100);
+      };
+      setTimeout(poll, 100);
+    } else {
+      doScroll();
+    }
+  }, [groupedProducts, renderLimit]);
 
   // The page scrolls inside PullToRefresh's overflow-y-auto div, not window.
   // Find that ancestor so we can preserve scroll position across refreshes.
@@ -240,6 +289,22 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }
     return null;
   }, []);
+
+  // Auto-load next chunk when the sentinel scrolls into view
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setRenderLimit((l) => l + RENDER_PAGE_SIZE);
+        }
+      },
+      { root: getScrollParent(), rootMargin: '600px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, getScrollParent]);
 
   // Multi-select helpers
   const toggleSelect = useCallback((id: string, checked: boolean) => {
@@ -631,7 +696,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Product Inventory</h2>
                 <p className="text-slate-600 mt-1 text-sm">
-                  Showing {filteredProducts.length} item{filteredProducts.length !== 1 ? "s" : ""}
+                  Showing {hasMore ? `${renderedCount} of ${filteredProducts.length}` : filteredProducts.length} item{filteredProducts.length !== 1 ? "s" : ""}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
@@ -689,7 +754,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {groupedProducts.map(([cat, items]) => {
+                    {visibleGroups.map(([cat, items, total]) => {
                       const style = CATEGORY_STYLE[cat] || DEFAULT_CATEGORY_STYLE;
                       return (
                         <Fragment key={cat}>
@@ -697,7 +762,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                             <TableCell colSpan={12} className="py-2">
                               <span className="text-lg mr-2">{getCategoryLogo(cat)}</span>
                               <span className="font-bold text-slate-800 uppercase tracking-wide text-sm">{getCategoryLabel(cat)}</span>
-                              <span className="ml-2 text-xs font-semibold text-slate-500">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                              <span className="ml-2 text-xs font-semibold text-slate-500">{total} item{total !== 1 ? 's' : ''}</span>
                             </TableCell>
                           </TableRow>
                           {items.map((product) => (
@@ -717,6 +782,32 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     })}
                   </TableBody>
                 </Table>
+                {hasMore && (
+                  <div ref={loadMoreRef} className="flex flex-col items-center gap-2 py-4">
+                    <div className="text-xs text-slate-500">
+                      Showing {renderedCount} of {filteredProducts.length} items
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRenderLimit((l) => l + RENDER_PAGE_SIZE)}
+                        className="border-slate-300 text-slate-700"
+                      >
+                        Load More
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setRenderLimit(filteredProducts.length)}
+                        className="bg-slate-800 hover:bg-slate-700 text-white"
+                      >
+                        Load All
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
