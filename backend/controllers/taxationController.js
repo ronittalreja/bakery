@@ -118,6 +118,40 @@ const computeMrp = (invoicePrice) => {
   return roundUpToNearest5(Math.ceil(Number(invoicePrice) * 1.33));
 };
 
+// GST rate history per item_code (shared catalog — any store's invoice
+// evidence applies). Returns rateAtDate(code, 'YYYY-MM-DD'): the rate in
+// effect on that date — newest change on/before it, or the old rate before
+// the first recorded change. Changes apply from that day forward.
+const buildRateResolver = async () => {
+  const [gstHist] = await db.execute(
+    `SELECT item_code, old_gst_rate, new_gst_rate,
+            DATE_FORMAT(effective_date, '%Y-%m-%d') eff
+     FROM product_gst_history
+     ORDER BY item_code, effective_date, id`
+  );
+  const histByCode = new Map();
+  for (const h of gstHist) {
+    if (!h.item_code) continue;
+    if (!histByCode.has(h.item_code)) histByCode.set(h.item_code, []);
+    histByCode.get(h.item_code).push({
+      eff: h.eff,
+      rate: h.new_gst_rate === null ? null : Number(h.new_gst_rate),
+      old: h.old_gst_rate === null ? null : Number(h.old_gst_rate),
+    });
+  }
+  return (code, dateStr) => {
+    const arr = code ? histByCode.get(code) : undefined;
+    if (!arr || !arr.length || !dateStr) return undefined;
+    let rate;
+    for (const h of arr) {
+      if (h.eff <= dateStr) rate = h.rate;
+      else break;
+    }
+    if (rate !== undefined) return rate;
+    return arr[0].old !== null ? arr[0].old : undefined;
+  };
+};
+
 const computePeriodSoldItems = async (storeId, p) => {
   const { start, end } = periodBounds(p);
   // CN return dates that could attribute back into the period:
@@ -148,40 +182,7 @@ const computePeriodSoldItems = async (storeId, p) => {
     if (pr.item_code) productByCode.set(pr.item_code, info);
   }
   const rateMap = await productRateMap(storeId);
-
-  // GST rate history per item_code (shared catalog — any store's invoice
-  // evidence applies). Lets each sold row use the rate in effect on its
-  // invoice date: changes apply from that day forward, earlier dates keep
-  // the old rate — same model as product_price_changes.
-  const [gstHist] = await db.execute(
-    `SELECT item_code, old_gst_rate, new_gst_rate,
-            DATE_FORMAT(effective_date, '%Y-%m-%d') eff
-     FROM product_gst_history
-     ORDER BY item_code, effective_date, id`
-  );
-  const histByCode = new Map();
-  for (const h of gstHist) {
-    if (!h.item_code) continue;
-    if (!histByCode.has(h.item_code)) histByCode.set(h.item_code, []);
-    histByCode.get(h.item_code).push({
-      eff: h.eff,
-      rate: h.new_gst_rate === null ? null : Number(h.new_gst_rate),
-      old: h.old_gst_rate === null ? null : Number(h.old_gst_rate),
-    });
-  }
-  // Rate in effect on dateStr ('YYYY-MM-DD'): newest change on/before that
-  // date; before the first recorded change → that row's old rate.
-  const rateAtDate = (code, dateStr) => {
-    const arr = code ? histByCode.get(code) : undefined;
-    if (!arr || !arr.length || !dateStr) return undefined;
-    let rate;
-    for (const h of arr) {
-      if (h.eff <= dateStr) rate = h.rate;
-      else break;
-    }
-    if (rate !== undefined) return rate;
-    return arr[0].old !== null ? arr[0].old : undefined;
-  };
+  const rateAtDate = await buildRateResolver();
 
   // Invoices + items in period
   const invCond = p.m ? 'AND MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ?' : 'AND YEAR(i.invoice_date) = ?';
@@ -355,24 +356,40 @@ const getTaxationSummary = async (req, res) => {
     const dateParams = p.m ? [storeId, p.m, p.y] : [storeId, p.y];
 
     // ---- Purchases (all items incl. packing) ----
-    const [purchaseRows] = await db.execute(
-      `SELECT ii.gst_rate,
-              SUM(COALESCE(ii.taxable_value, 0)) taxable,
-              SUM(COALESCE(ii.gst_amount, 0)) gst,
-              SUM(COALESCE(ii.total, 0)) gross,
-              COUNT(*) item_count
+    // Per-item rows so a NULL gst_rate can fall back to the rate in effect on
+    // the invoice date (history → modal), same chain as the sales side.
+    // `total` is GST-inclusive, so taxable/GST are backed out when the row
+    // predates the tax columns but the rate is known.
+    const rateAtDate = await buildRateResolver();
+    const rateMap = await productRateMap(storeId);
+    const [purchaseItemRows] = await db.execute(
+      `SELECT ii.item_code, ii.taxable_value, ii.gst_rate, ii.gst_amount, ii.total,
+              DATE_FORMAT(i.invoice_date, '%Y-%m-%d') inv_date
        FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-       WHERE ii.store_id = ? ${dateCond}
-       GROUP BY ii.gst_rate`,
+       WHERE ii.store_id = ? ${dateCond}`,
       dateParams
     );
+    const purchaseRows = purchaseItemRows.map((r) => {
+      const gross = Number(r.total) || 0;
+      const rate = r.gst_rate === null || r.gst_rate === undefined
+        ? (rateAtDate(r.item_code, r.inv_date) ?? rateMap.get(r.item_code) ?? null)
+        : Number(r.gst_rate);
+      let taxable = r.taxable_value === null || r.taxable_value === undefined ? null : Number(r.taxable_value);
+      let gst = r.gst_amount === null || r.gst_amount === undefined ? null : Number(r.gst_amount);
+      if ((taxable === null || gst === null) && rate !== null) {
+        taxable = rate > 0 ? gross / (1 + rate / 100) : gross;
+        gst = gross - taxable;
+      }
+      return { gst_rate: rate, taxable: taxable ?? 0, gst: gst ?? 0, gross, item_count: 1 };
+    });
     const purchaseBuckets = buildBuckets(purchaseRows, 'gross', 'taxable', 'gst');
 
     // ---- Purchase returns (credit notes) — JSON items, negative ----
     const cnDateCond = p.m ? 'AND MONTH(COALESCE(return_date, date)) = ? AND YEAR(COALESCE(return_date, date)) = ?' : 'AND YEAR(COALESCE(return_date, date)) = ?';
     const cnParams = p.m ? [storeId, p.m, p.y] : [storeId, p.y];
     const [cnRows] = await db.execute(
-      `SELECT items FROM credit_notes WHERE store_id = ? ${cnDateCond}`,
+      `SELECT items, DATE_FORMAT(COALESCE(return_date, date), '%Y-%m-%d') cn_date
+       FROM credit_notes WHERE store_id = ? ${cnDateCond}`,
       cnParams
     );
     const cnMap = new Map();
@@ -383,13 +400,23 @@ const getTaxationSummary = async (req, res) => {
       if (!Array.isArray(items)) continue;
       cnCount++;
       for (const it of items) {
-        const rate = it.taxRate ?? it.gstRate ?? null;
+        const rate = it.taxRate ?? it.gstRate
+          ?? rateAtDate(it.itemCode, row.cn_date)
+          ?? rateMap.get(it.itemCode)
+          ?? null;
         const key = bucketKey(rate);
         if (!cnMap.has(key)) cnMap.set(key, { rate: key, taxable: 0, gst: 0, gross: 0, items: 0 });
         const b = cnMap.get(key);
-        b.taxable += Number(it.taxable) || 0;
-        b.gst += Number(it.amount ?? it.gstAmount) || 0;
-        b.gross += Number(it.total ?? it.amount) || 0;
+        const cGross = Number(it.total ?? it.amount) || 0;
+        let cTaxable = Number(it.taxable);
+        let cGst = Number(it.amount ?? it.gstAmount);
+        if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && rate !== null && cGross) {
+          cTaxable = rate > 0 ? cGross / (1 + rate / 100) : cGross;
+          cGst = cGross - cTaxable;
+        }
+        b.taxable += cTaxable || 0;
+        b.gst += cGst || 0;
+        b.gross += cGross;
         b.items += 1;
       }
     }
@@ -467,6 +494,8 @@ const exportTaxation = async (req, res) => {
 
     // ---- Purchase register (+ credit-note items for purchase/all/purchase-returns) ----
     if (needPurchase || needCnItems) {
+      const rateAtDate = await buildRateResolver();
+      const rateMap = await productRateMap(storeId);
       // Credit-note items in the same period (negative rows)
       const cnDateCond = p.m ? 'AND MONTH(COALESCE(return_date, date)) = ? AND YEAR(COALESCE(return_date, date)) = ?' : 'AND YEAR(COALESCE(return_date, date)) = ?';
       const cnParams = p.m ? [storeId, p.m, p.y] : [storeId, p.y];
@@ -480,16 +509,28 @@ const exportTaxation = async (req, res) => {
         let items = cn.items;
         if (typeof items === 'string') { try { items = JSON.parse(items); } catch { items = []; } }
         if (!Array.isArray(items)) continue;
+        const cnDateStr = istDateString(cn.cn_date);
         for (const it of items) {
+          const cRate = it.taxRate ?? it.gstRate
+            ?? rateAtDate(it.itemCode, cnDateStr)
+            ?? rateMap.get(it.itemCode)
+            ?? null;
+          const cGross = Number(it.total ?? it.amount) || 0;
+          let cTaxable = Number(it.taxable);
+          let cGst = Number(it.amount ?? it.gstAmount);
+          if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && cRate !== null && cGross) {
+            cTaxable = cRate > 0 ? cGross / (1 + cRate / 100) : cGross;
+            cGst = cGross - cTaxable;
+          }
           cnItemRows.push({
             cn: cn.credit_note_number,
             date: cn.cn_date,
             code: it.itemCode || it.code || '',
             name: it.description || it.name || it.item_name || '',
             qty: -(Number(it.quantity) || 0),
-            taxable: -(Number(it.taxable) || 0),
-            rate: it.taxRate ?? it.gstRate ?? null,
-            gst: -(Number(it.amount ?? it.gstAmount) || 0),
+            taxable: -(cTaxable || 0),
+            rate: cRate,
+            gst: -(cGst || 0),
           });
         }
       }
@@ -507,11 +548,21 @@ const exportTaxation = async (req, res) => {
         lines.push('PURCHASE REGISTER (inward supplies)');
         lines.push('Invoice No,Date,Sl,Item Code,Description,HSN,Qty,UOM,Gross,Taxable,GST%,CGST,SGST,Total GST');
         for (const r of purchaseRows) {
-          const gst = Number(r.gst_amount) || 0;
+          const gross = Number(r.total) || 0;
+          const rate = r.gst_rate === null || r.gst_rate === undefined
+            ? (rateAtDate(r.item_code, istDateString(r.invoice_date)) ?? rateMap.get(r.item_code) ?? null)
+            : Number(r.gst_rate);
+          let taxable = r.taxable_value === null || r.taxable_value === undefined ? null : Number(r.taxable_value);
+          let gst = r.gst_amount === null || r.gst_amount === undefined ? null : Number(r.gst_amount);
+          if ((taxable === null || gst === null) && rate !== null) {
+            taxable = rate > 0 ? gross / (1 + rate / 100) : gross;
+            gst = gross - taxable;
+          }
           lines.push([
             esc(r.invoice_number), csvDate(r.invoice_date), r.sl_no, esc(r.item_code), esc(r.item_name),
-            esc(r.hsn_code), r.qty, esc(r.uom), r.total, r.taxable_value, r.gst_rate,
-            (gst / 2).toFixed(2), (gst / 2).toFixed(2), gst.toFixed(2),
+            esc(r.hsn_code), r.qty, esc(r.uom), gross.toFixed(2),
+            taxable === null ? '' : taxable.toFixed(2), rate ?? '',
+            ((gst || 0) / 2).toFixed(2), ((gst || 0) / 2).toFixed(2), (gst || 0).toFixed(2),
           ].join(','));
         }
       }
