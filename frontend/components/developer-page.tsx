@@ -65,7 +65,8 @@ export function StaffDashboard() {
 }
 
 function PTRBridge({ children }: { children: React.ReactNode }) {
-  return <PullToRefresh onRefresh={() => window.location.reload()}>{children}</PullToRefresh>;
+  const { triggerRefresh } = useRefresh();
+  return <PullToRefresh onRefresh={triggerRefresh}>{children}</PullToRefresh>;
 }
 
 function StaffDashboardInner() {
