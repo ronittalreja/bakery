@@ -242,6 +242,13 @@ const bulkUpdateProducts = async (req, res) => {
       const data = {};
       if (u.category !== undefined) data.category = u.category;
       if (u.shelfLifeDays !== undefined) data.shelf_life_days = u.shelfLifeDays;
+      if (u.gstRate !== undefined) {
+        data.gst_rate = u.gstRate === null ? null : Number(u.gstRate);
+        if (data.gst_rate !== null && (isNaN(data.gst_rate) || data.gst_rate < 0 || data.gst_rate > 100)) {
+          results.push({ id: u.id, ok: false, error: 'invalid gstRate' });
+          continue;
+        }
+      }
       if (Object.keys(data).length === 0) { results.push({ id: u.id, ok: true, skipped: true }); continue; }
       try {
         const product = await Product.update(u.id, data);

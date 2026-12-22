@@ -31,6 +31,7 @@ interface Product {
   next_expiry?: string | null;
   category?: string | null;
   shelf_life_days?: number | null;
+  gst_rate?: number | null;
   created_at?: string | null;
 }
 
@@ -184,8 +185,8 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
   const [isBulkSaving, setIsBulkSaving] = useState(false);
-  const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false });
-  const [listFilter, setListFilter] = usePersistedState<'all' | 'no_shelf_life' | 'uncategorized'>('manage_products_list_filter', 'all');
+  const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false, gst_rate: "", clear_gst_rate: false });
+  const [listFilter, setListFilter] = usePersistedState<'all' | 'no_shelf_life' | 'uncategorized' | 'no_gst'>('manage_products_list_filter', 'all');
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Search and filter products
@@ -194,6 +195,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     setFilteredProducts(products.filter(product => {
       if (listFilter === 'no_shelf_life' && product.shelf_life_days != null) return false;
       if (listFilter === 'uncategorized' && product.category) return false;
+      if (listFilter === 'no_gst' && product.gst_rate != null) return false;
       if (!query) return true;
       return (product.name?.toLowerCase() || '').includes(query) ||
         (product.item_code?.toLowerCase() || '').includes(query) ||
@@ -509,11 +511,13 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       else if (bulkForm.category !== '__none') u.category = bulkForm.category;
       if (bulkForm.clear_shelf_life) u.shelfLifeDays = null;
       else if (bulkForm.shelf_life_days !== '') u.shelfLifeDays = Number(bulkForm.shelf_life_days);
+      if (bulkForm.clear_gst_rate) u.gstRate = null;
+      else if (bulkForm.gst_rate !== '') u.gstRate = Number(bulkForm.gst_rate);
       return u;
-    }).filter(u => u.category !== undefined || u.shelfLifeDays !== undefined);
+    }).filter(u => u.category !== undefined || u.shelfLifeDays !== undefined || u.gstRate !== undefined);
 
     if (updates.length === 0) {
-      setError("Select a category or enter a shelf life to apply");
+      setError("Select a category, shelf life, or GST rate to apply");
       setTimeout(() => setError(""), 4000);
       return;
     }
@@ -534,7 +538,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       await refreshPreservingScroll();
       setSelectedIds(new Set());
       setIsBulkDialogOpen(false);
-      setBulkForm({ category: "__none", shelf_life_days: "", clear_shelf_life: false });
+      setBulkForm({ category: "__none", shelf_life_days: "", clear_shelf_life: false, gst_rate: "", clear_gst_rate: false });
       setSuccessMessage(`Updated ${data.updated ?? updates.length} product(s)${data.failed ? `, ${data.failed} failed` : ''}`);
       setTimeout(() => setSuccessMessage(""), 4000);
     } catch (err: any) {
@@ -638,6 +642,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     <SelectItem value="all">All Products</SelectItem>
                     <SelectItem value="no_shelf_life">No Shelf Life</SelectItem>
                     <SelectItem value="uncategorized">Uncategorized</SelectItem>
+                    <SelectItem value="no_gst">No Tax Rate</SelectItem>
                   </SelectContent>
                 </Select>
                 <Input
@@ -890,7 +895,7 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
             <DialogHeader className="pb-6">
               <DialogTitle className="text-xl font-bold text-slate-900">Update {selectedIds.size} Product(s)</DialogTitle>
               <DialogDescription className="text-slate-600">
-                Set category and/or shelf life for all selected products. Leave fields unchanged to keep current values.
+                Set category, shelf life, and/or GST rate for all selected products. Leave fields empty to keep current values.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleBulkSubmit} className="space-y-4">
@@ -937,6 +942,29 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                     disabled={isBulkSaving}
                   />
                   Clear shelf life for all selected
+                </label>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bulk_gst_rate" className="text-sm font-medium text-slate-700">GST Rate (%)</Label>
+                <Input
+                  id="bulk_gst_rate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={bulkForm.gst_rate}
+                  onChange={(e) => setBulkForm({ ...bulkForm, gst_rate: e.target.value, clear_gst_rate: false })}
+                  placeholder="e.g. 5 — leave empty for no change"
+                  disabled={isBulkSaving || bulkForm.clear_gst_rate}
+                  className="bg-white border-slate-300 focus:border-slate-500"
+                />
+                <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                  <Checkbox
+                    checked={bulkForm.clear_gst_rate}
+                    onCheckedChange={(c) => setBulkForm({ ...bulkForm, clear_gst_rate: c === true, gst_rate: c === true ? "" : bulkForm.gst_rate })}
+                    disabled={isBulkSaving}
+                  />
+                  Clear GST rate for all selected
                 </label>
               </div>
               <div className="flex gap-2 pt-4">

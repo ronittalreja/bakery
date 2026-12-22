@@ -73,7 +73,8 @@ class Product {
         grm_value: data.grm_value,
         image_url: processImageUrl(data.image_url),
         is_active: data.is_active,
-        shelf_life_days: data.shelf_life_days
+        shelf_life_days: data.shelf_life_days,
+        gst_rate: data.gst_rate
       };
 
       if (normalized.invoice_price && !normalized.sale_price) {
