@@ -937,16 +937,17 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           </DialogContent>
         </Dialog>
 
-        {/* Floating bulk-action bar */}
+        {/* Floating bulk-action bar — sits above the category FAB so they never overlap */}
         {selectedIds.size > 0 && (
-          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-slate-900 text-white pl-4 pr-2 py-2 shadow-2xl">
+          <div className="fixed bottom-36 lg:bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-slate-900 text-white pl-4 pr-2 py-2 shadow-2xl max-w-[92vw]">
             <span className="text-sm font-bold whitespace-nowrap">{selectedIds.size} selected</span>
             <Button
               size="sm"
               onClick={() => setIsBulkDialogOpen(true)}
-              className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-bold"
+              className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-bold whitespace-nowrap"
             >
-              Update Category / Shelf Life
+              <span className="hidden sm:inline">Update Category / Shelf Life</span>
+              <span className="sm:hidden">Bulk Edit</span>
             </Button>
             <Button
               size="sm"
