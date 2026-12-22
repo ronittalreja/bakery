@@ -84,16 +84,16 @@ const productRateMap = async (storeId) => {
     [storeId]
   );
   for (const r of prods) map.set(r.item_code, Number(r.gst_rate));
-  if (map.size === 0) {
-    const [rows] = await db.execute(
-      `SELECT item_code, gst_rate, COUNT(*) c FROM invoice_items
-       WHERE store_id = ? AND gst_rate IS NOT NULL AND item_code IS NOT NULL
-       GROUP BY item_code, gst_rate ORDER BY item_code, c DESC`,
-      [storeId]
-    );
-    for (const r of rows) {
-      if (!map.has(r.item_code)) map.set(r.item_code, Number(r.gst_rate));
-    }
+  // Merge modal invoice_items.gst_rate for item_codes the products table
+  // doesn't cover — products.gst_rate still wins where present.
+  const [rows] = await db.execute(
+    `SELECT item_code, gst_rate, COUNT(*) c FROM invoice_items
+     WHERE store_id = ? AND gst_rate IS NOT NULL AND item_code IS NOT NULL
+     GROUP BY item_code, gst_rate ORDER BY item_code, c DESC`,
+    [storeId]
+  );
+  for (const r of rows) {
+    if (!map.has(r.item_code)) map.set(r.item_code, Number(r.gst_rate));
   }
   return map;
 };
