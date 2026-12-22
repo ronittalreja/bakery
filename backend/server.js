@@ -241,11 +241,11 @@ app.post('/api/migrate', authMiddleware(['super_admin']), async (req, res) => {
     `);
     console.log('✅ Created stores table');
 
-    // Insert initial store
+    // Insert initial store (never overwrite an existing store_name)
     await connection.execute(`
       INSERT INTO stores (store_code, store_name, city, status)
       VALUES ('R3309', 'R3309 Bakery', 'Mumbai', 'active')
-      ON DUPLICATE KEY UPDATE store_name = 'R3309 Bakery'
+      ON DUPLICATE KEY UPDATE id = id
     `);
     console.log('✅ Inserted initial store');
 
@@ -745,12 +745,12 @@ async function ensureColumn(table, column, type) {
     }
   }
 
-  // Insert initial store
+  // Insert initial store (never overwrite an existing store_name)
   try {
     await db.execute(`
       INSERT INTO stores (store_code, store_name, city, status)
       VALUES ('R3309', 'R3309 Bakery', 'Mumbai', 'active')
-      ON DUPLICATE KEY UPDATE store_name = 'R3309 Bakery'
+      ON DUPLICATE KEY UPDATE id = id
     `);
     console.log('Initial store ensured');
   } catch (e) {

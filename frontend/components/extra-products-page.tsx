@@ -671,7 +671,7 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
                                 </div>
                                 <div className="text-right">
                                   <div className="font-bold text-green-700">+{h.quantity}</div>
-                                  <div className="text-xs text-slate-500">@ ₹{Number(h.sale_price).toLocaleString()}</div>
+                                  <div className="text-xs text-slate-500">@ ₹{Number(h.unit_cost ?? 0).toLocaleString()}</div>
                                 </div>
                               </div>
                             ))}

@@ -34,7 +34,7 @@ async function runMigration() {
     await db.execute(
       `INSERT INTO stores (store_code, store_name, city, status) 
        VALUES ('R3309', 'R3309 Bakery', 'Mumbai', 'active') 
-       ON DUPLICATE KEY UPDATE store_name = 'R3309 Bakery'`
+       ON DUPLICATE KEY UPDATE id = id`
     );
     console.log('Initial store inserted');
     

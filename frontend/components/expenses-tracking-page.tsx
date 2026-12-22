@@ -35,12 +35,15 @@ interface ExpensesTrackingPageProps {
 export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const istNow = istToday();
+  const istYear = parseInt(istNow.slice(0, 4), 10);
+  const istMonthNum = parseInt(istNow.slice(5, 7), 10);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [categoryFilter, setCategoryFilter] = usePersistedState('expenses_category_filter', "all");
-  const [selectedMonth, setSelectedMonth] = usePersistedState('expenses_month', new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = usePersistedState('expenses_year', new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = usePersistedState('expenses_month', istMonthNum);
+  const [selectedYear, setSelectedYear] = usePersistedState('expenses_year', istYear);
   const [formData, setFormData] = useState({
     date: "",
     category: "",
@@ -373,9 +376,8 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
   };
 
   const getAvailableMonths = (year: number) => {
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
+    const currentYear = istYear;
+    const currentMonth = istMonthNum;
     
     const months = [
       { value: '0', label: 'Full Year' },
@@ -394,7 +396,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
     ];
     
     // If current year, only show months up to current month
-    if (year === currentYear) {
+    if (year >= currentYear) {
       return months.filter(m => m.value === '0' || parseInt(m.value) <= currentMonth);
     }
     
@@ -403,7 +405,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
   };
 
   const getAvailableYears = () => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = istYear;
     const years = [];
     for (let year = currentYear; year >= 2023; year--) {
       years.push({ value: year, label: year.toString() });

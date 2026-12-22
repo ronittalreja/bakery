@@ -15,6 +15,7 @@ import { TaxationPage } from "@/components/taxation-page";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
+import { istToday } from "@/lib/businessDates";
 import { useRefresh } from "@/hooks/use-refresh";
 
 interface Invoice {
@@ -102,21 +103,23 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   const [rosReceipts, setRosReceipts] = useState<RosReceipt[]>([]);
   const [invoicesFromRos, setInvoicesFromRos] = useState<Invoice[]>([]);
   const [creditNotesFromRos, setCreditNotesFromRos] = useState<CreditNote[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const istNow = istToday();
+  const istYear = parseInt(istNow.slice(0, 4), 10);
+  const istMonthNum = parseInt(istNow.slice(5, 7), 10);
+  const [selectedMonth, setSelectedMonth] = useState(istMonthNum);
+  const [selectedYear, setSelectedYear] = useState(istYear);
   const [isLoading, setIsLoading] = useState(false);
   const { refreshKey, setIsRefreshing } = useRefresh();
   const [error, setError] = useState("");
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
-  // Get current month and year for dropdown options
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
+  // Get current month and year for dropdown options (IST)
+  const currentMonth = istMonthNum;
+  const currentYear = istYear;
 
   const getAvailableMonths = (year: number) => {
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
+    const currentYear = istYear;
+    const currentMonth = istMonthNum;
     
     const months = [
       { value: 0, label: 'Full Year' },
@@ -135,7 +138,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
     ];
     
     // If current year, only show months up to current month
-    if (year === currentYear) {
+    if (year >= currentYear) {
       return months.filter(m => m.value === 0 || m.value <= currentMonth);
     }
     
@@ -144,7 +147,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
   };
 
   const getAvailableYears = () => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = istYear;
     const years = [];
     for (let year = currentYear; year >= 2023; year--) {
       years.push({ value: year, label: year.toString() });

@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ArrowLeft, Check, X, RefreshCw, Calendar, Edit, Trash2, Plus } from "lucide-react";
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { istToday } from "@/lib/businessDates";
 
 interface Event {
   id: number;
@@ -30,7 +31,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [filter, setFilter] = usePersistedState<'all' | 'approved' | 'rejected'>('manage_events_filter', 'all');
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number>(parseInt(istToday().slice(0, 4), 10));
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [showAddEvent, setShowAddEvent] = useState(false);
@@ -42,7 +43,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
   const [showCalendar, setShowCalendar] = useState<Record<number, boolean>>({});
 
   // Generate years from 2023 to current year + 2
-  const currentYear = new Date().getFullYear();
+  const currentYear = parseInt(istToday().slice(0, 4), 10);
   const years = Array.from({ length: currentYear - 2023 + 3 }, (_, i) => 2023 + i);
 
   useEffect(() => {

@@ -138,9 +138,14 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
   const [analytics, setAnalytics] = useState<SalesAnalytics | null>(null);
   const [ytdMtdData, setYtdMtdData] = useState<YTDMTDData | null>(null);
   const [error, setError] = useState("");
-  const [selectedYear, setSelectedYear] = usePersistedState('admin_sales_year', new Date().getFullYear());
-  const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('admin_sales_month', new Date().getMonth() + 1);
-  const [comparisonYear, setComparisonYear] = useState(new Date().getFullYear() - 1); // Previous year
+  // IST "now" — month/year selection must never offer future periods
+  const istNow = istToday(); // 'YYYY-MM-DD'
+  const istYear = parseInt(istNow.slice(0, 4), 10);
+  const istMonthNum = parseInt(istNow.slice(5, 7), 10);
+  const istDayNum = parseInt(istNow.slice(8, 10), 10);
+  const [selectedYear, setSelectedYear] = usePersistedState('admin_sales_year', istYear);
+  const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('admin_sales_month', istMonthNum);
+  const [comparisonYear, setComparisonYear] = useState(istYear - 1); // Previous year
   const [summaryAccurate, setSummaryAccurate] = useState<{ totalTransactions: number, totalSales: number } | null>(null);
   const [rangeMostSold, setRangeMostSold] = useState<any[]>([]);
   
@@ -252,7 +257,7 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
         // Skip YTD/MTD for date range mode
         if (useDateRange) return;
         
-        const currentYear = new Date().getFullYear();
+        const currentYear = istYear;
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/year-comparison/${currentYear}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -341,18 +346,14 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
   };
 
   const getAvailableYears = () => {
-    const currentYear = new Date().getFullYear();
     const years = [];
-    for (let year = currentYear; year >= 2023; year--) {
+    for (let year = istYear; year >= 2023; year--) {
       years.push({ value: year, label: year.toString() });
     }
     return years;
   };
 
   const getAvailableMonths = (year: number) => {
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
     
     const months = [
       { value: 0, label: 'Full Year' },
@@ -370,9 +371,9 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
       { value: 12, label: 'December' }
     ];
     
-    // If current year, only show months up to current month
-    if (year === currentYear) {
-      return months.filter(m => m.value === 0 || m.value <= currentMonth);
+    // Current or future year → only months up to the IST current month
+    if (year >= istYear) {
+      return months.filter(m => m.value === 0 || m.value <= istMonthNum);
     }
     
     // For past years, show all months
@@ -388,15 +389,12 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
   
   // Calculate average daily revenue
   const calculateAvgDailyRevenue = (revenue: number, monthStr: string) => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-
-    // Full year view — days till date for current year, full year length for past years
+    // Full year view — days till date (IST) for current year, full length for past years
     if (monthStr.endsWith('-all')) {
       const year = parseInt(monthStr.split('-')[0], 10);
       let days: number;
-      if (year === currentYear) {
-        days = Math.floor((now.getTime() - new Date(year, 0, 1).getTime()) / 86400000) + 1;
+      if (year === istYear) {
+        days = Math.floor((Date.UTC(istYear, istMonthNum - 1, istDayNum) - Date.UTC(istYear, 0, 1)) / 86400000) + 1;
       } else {
         days = (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 366 : 365;
       }
@@ -404,17 +402,10 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
     }
 
     const [year, month] = monthStr.split('-').map(Number);
-    const currentMonth = now.getMonth() + 1;
-    
-    let daysInMonth;
-    if (currentYear === year && currentMonth === month) {
-      // Ongoing month - use days till date
-      daysInMonth = now.getDate();
-    } else {
-      // Completed month - use total days in month
-      daysInMonth = new Date(year, month, 0).getDate();
-    }
-    
+    const daysInMonth = (year === istYear && month === istMonthNum)
+      ? istDayNum // ongoing month — days till date (IST)
+      : new Date(year, month, 0).getDate(); // completed month — total days
+
     return daysInMonth > 0 ? revenue / daysInMonth : 0;
   };
   

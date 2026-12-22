@@ -155,7 +155,7 @@ FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE SET NULL;
 
 INSERT INTO stores (store_code, store_name, city, status)
 VALUES ('R3309', 'R3309 Bakery', 'Mumbai', 'active')
-ON DUPLICATE KEY UPDATE store_name = 'R3309 Bakery';
+ON DUPLICATE KEY UPDATE id = id;
 
 -- ============================================
 -- STEP 11: Update existing data with store_id = 1

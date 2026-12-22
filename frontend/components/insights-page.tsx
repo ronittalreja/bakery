@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
 import { DateRange } from "react-day-picker";
-import { istMonth, localDateStr } from "@/lib/businessDates";
+import { istMonth, istToday, localDateStr } from "@/lib/businessDates";
 
 interface InsightsData {
   month: string;
@@ -53,9 +53,12 @@ interface InsightsPageProps {
 }
 
 export function InsightsPage({ onBack }: InsightsPageProps) {
+  const istNow = istToday();
+  const istYear = parseInt(istNow.slice(0, 4), 10);
+  const istMonthNum = parseInt(istNow.slice(5, 7), 10);
   const [selectedMonth, setSelectedMonth] = usePersistedState('insights_month', istMonth()); // YYYY-MM format
-  const [selectedYear, setSelectedYear] = usePersistedState('insights_year', new Date().getFullYear());
-  const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('insights_month_only', new Date().getMonth() + 1);
+  const [selectedYear, setSelectedYear] = usePersistedState('insights_year', istYear);
+  const [selectedMonthOnly, setSelectedMonthOnly] = usePersistedState('insights_month_only', istMonthNum);
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [loading, setLoading] = useState(false);
   const { refreshKey, setIsRefreshing } = useRefresh();
@@ -66,7 +69,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
   const getAvailableYears = () => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = istYear;
     const years = [];
     for (let year = currentYear; year >= 2023; year--) {
       years.push({ value: year, label: year.toString() });
@@ -75,9 +78,8 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
   };
 
   const getAvailableMonths = (year: number) => {
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
+    const currentYear = istYear;
+    const currentMonth = istMonthNum;
     
     const months = [
       { value: 0, label: 'Full Year' },
@@ -96,7 +98,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
     ];
     
     // If current year, only show months up to current month
-    if (year === currentYear) {
+    if (year >= currentYear) {
       return months.filter(m => m.value === 0 || m.value <= currentMonth);
     }
     
