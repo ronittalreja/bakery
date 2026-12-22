@@ -125,26 +125,44 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         
         dlog(`Product found: ID ${productId}, current invoice_price: ${currentInvoicePrice}, new invoice_price: ${item.rate}`);
         
-        // GST rate: track changes in product_gst_history (effective from this
-        // invoice's date) and keep products.gst_rate at the latest rate.
-        // History is recorded for every invoice — current prices only move
-        // for non-historical uploads, same rule as invoice_price/sale_price.
+        // GST rate: record every change in product_gst_history effective from
+        // this invoice's date — old rate = rate in effect BEFORE this invoice
+        // (from history, not the current product rate, so backdated uploads
+        // stay correct). products.gst_rate always reflects the NEWEST-dated
+        // invoice's rate; older uploads never overwrite it.
         if (item.gstRate !== null && item.gstRate !== undefined) {
-          const currentGst = product[0].gst_rate;
-          if (currentGst === null || Number(currentGst) !== Number(item.gstRate)) {
-            try {
+          const gstEffectiveDate = istDateString(parsedData.invoiceDate) || istToday();
+          const newRate = Number(item.gstRate);
+          try {
+            const [prevRows] = await connection.execute(
+              `SELECT new_gst_rate FROM product_gst_history
+               WHERE store_id = ? AND item_code = ? AND effective_date < ?
+               ORDER BY effective_date DESC, id DESC LIMIT 1`,
+              [storeId, item.itemCode, gstEffectiveDate]
+            );
+            const oldRate = prevRows.length
+              ? (prevRows[0].new_gst_rate === null ? null : Number(prevRows[0].new_gst_rate))
+              : (product[0].gst_rate === null || product[0].gst_rate === undefined ? null : Number(product[0].gst_rate));
+            if (oldRate !== newRate) {
               await connection.execute(
                 `INSERT INTO product_gst_history
                  (store_id, product_id, item_code, item_name, old_gst_rate, new_gst_rate, effective_date, invoice_id, invoice_number)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [storeId, productId, item.itemCode, item.itemName,
-                 currentGst, item.gstRate, istDateString(parsedData.invoiceDate), invoiceId, parsedData.invoiceNo]
+                 oldRate, newRate, gstEffectiveDate, invoiceId, parsedData.invoiceNo]
               );
-            } catch (e) { console.warn('product_gst_history insert failed:', e.message); }
-          }
-          if (!isHistorical && (currentGst === null || Number(currentGst) !== Number(item.gstRate))) {
-            await connection.execute('UPDATE products SET gst_rate = ?, updated_at = NOW() WHERE id = ?', [item.gstRate, productId]);
-          }
+            }
+            const [maxRows] = await connection.execute(
+              `SELECT DATE_FORMAT(MAX(effective_date), '%Y-%m-%d') md
+               FROM product_gst_history WHERE store_id = ? AND item_code = ?`,
+              [storeId, item.itemCode]
+            );
+            const newestDate = maxRows[0]?.md || null;
+            if (newestDate && gstEffectiveDate >= newestDate &&
+                (product[0].gst_rate === null || Number(product[0].gst_rate) !== newRate)) {
+              await connection.execute('UPDATE products SET gst_rate = ?, updated_at = NOW() WHERE id = ?', [newRate, productId]);
+            }
+          } catch (e) { console.warn('product_gst_history update failed:', e.message); }
         }
 
         // For historical invoices, don't update product prices - preserve current prices
@@ -194,6 +212,17 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
             [item.itemName, item.itemCode, item.hsnCode, item.rate, newMrp, newGrmValue, item.gstRate ?? null, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
           );
           productId = result.insertId;
+          if (item.gstRate !== null && item.gstRate !== undefined) {
+            try {
+              await connection.execute(
+                `INSERT INTO product_gst_history
+                 (store_id, product_id, item_code, item_name, old_gst_rate, new_gst_rate, effective_date, invoice_id, invoice_number)
+                 VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+                [storeId, productId, item.itemCode, item.itemName,
+                 Number(item.gstRate), istDateString(parsedData.invoiceDate) || istToday(), invoiceId, parsedData.invoiceNo]
+              );
+            } catch (e) { console.warn('product_gst_history insert failed:', e.message); }
+          }
           dlog(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
         } catch (insertError) {
           console.error(`✗ Failed to create product ${item.itemCode}:`, insertError);

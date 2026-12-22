@@ -85,12 +85,12 @@ const productRateMap = async (storeId) => {
   );
   for (const r of prods) map.set(r.item_code, Number(r.gst_rate));
   // Merge modal invoice_items.gst_rate for item_codes the products table
-  // doesn't cover — products.gst_rate still wins where present.
+  // doesn't cover — products.gst_rate still wins where present. Item codes
+  // are a shared catalog, so purchase evidence from ANY store counts.
   const [rows] = await db.execute(
     `SELECT item_code, gst_rate, COUNT(*) c FROM invoice_items
-     WHERE store_id = ? AND gst_rate IS NOT NULL AND item_code IS NOT NULL
-     GROUP BY item_code, gst_rate ORDER BY item_code, c DESC`,
-    [storeId]
+     WHERE gst_rate IS NOT NULL AND item_code IS NOT NULL
+     GROUP BY item_code, gst_rate ORDER BY item_code, c DESC`
   );
   for (const r of rows) {
     if (!map.has(r.item_code)) map.set(r.item_code, Number(r.gst_rate));
@@ -148,6 +148,40 @@ const computePeriodSoldItems = async (storeId, p) => {
     if (pr.item_code) productByCode.set(pr.item_code, info);
   }
   const rateMap = await productRateMap(storeId);
+
+  // GST rate history per item_code (shared catalog — any store's invoice
+  // evidence applies). Lets each sold row use the rate in effect on its
+  // invoice date: changes apply from that day forward, earlier dates keep
+  // the old rate — same model as product_price_changes.
+  const [gstHist] = await db.execute(
+    `SELECT item_code, old_gst_rate, new_gst_rate,
+            DATE_FORMAT(effective_date, '%Y-%m-%d') eff
+     FROM product_gst_history
+     ORDER BY item_code, effective_date, id`
+  );
+  const histByCode = new Map();
+  for (const h of gstHist) {
+    if (!h.item_code) continue;
+    if (!histByCode.has(h.item_code)) histByCode.set(h.item_code, []);
+    histByCode.get(h.item_code).push({
+      eff: h.eff,
+      rate: h.new_gst_rate === null ? null : Number(h.new_gst_rate),
+      old: h.old_gst_rate === null ? null : Number(h.old_gst_rate),
+    });
+  }
+  // Rate in effect on dateStr ('YYYY-MM-DD'): newest change on/before that
+  // date; before the first recorded change → that row's old rate.
+  const rateAtDate = (code, dateStr) => {
+    const arr = code ? histByCode.get(code) : undefined;
+    if (!arr || !arr.length || !dateStr) return undefined;
+    let rate;
+    for (const h of arr) {
+      if (h.eff <= dateStr) rate = h.rate;
+      else break;
+    }
+    if (rate !== undefined) return rate;
+    return arr[0].old !== null ? arr[0].old : undefined;
+  };
 
   // Invoices + items in period
   const invCond = p.m ? 'AND MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ?' : 'AND YEAR(i.invoice_date) = ?';
@@ -248,7 +282,9 @@ const computePeriodSoldItems = async (storeId, p) => {
 
       const mrp = computeMrp(item.rate);
       const gross = mrp * soldQty;
-      const rate = productInfo.gst_rate ?? (productInfo.item_code ? rateMap.get(productInfo.item_code) ?? null : null);
+      const rate = rateAtDate(productInfo.item_code, invDate)
+        ?? productInfo.gst_rate
+        ?? (productInfo.item_code ? rateMap.get(productInfo.item_code) ?? null : null);
 
       rows.push({
         invoice_number: inv.invoice_number,
@@ -276,7 +312,7 @@ const computePeriodSoldItems = async (storeId, p) => {
       item_code: null,
       qty: -e.quantity,
       gross: -unitValue * e.quantity,
-      rate: e.taxRate ?? productInfo?.gst_rate ?? null,
+      rate: e.taxRate ?? rateAtDate(productInfo?.item_code, e.originalDate) ?? productInfo?.gst_rate ?? null,
     });
   }
 
