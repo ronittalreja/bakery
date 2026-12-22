@@ -94,7 +94,13 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       </div>
       <div
         className="flex min-h-full flex-col"
-        style={{ transform: `translateY(${refreshing ? 48 : pull}px)`, transition: pulling.current ? "none" : "transform 200ms ease-out" }}
+        // Only apply transform while actually pulling — a transform (even
+        // translateY(0)) makes this div the containing block for position:fixed
+        // descendants, which breaks floating buttons on every page
+        style={{
+          transform: (refreshing || pull > 0) ? `translateY(${refreshing ? 48 : pull}px)` : 'none',
+          transition: pulling.current ? 'none' : 'transform 200ms ease-out',
+        }}
       >
         {children}
       </div>
