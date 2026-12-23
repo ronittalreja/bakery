@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Receipt, Plus, Edit, Trash2, Check, Filter, Calendar, TrendingDown, DollarSign, ChevronDown } from "lucide-react";
 import { formatDate } from "@/lib/dateUtils";
 import { istToday, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
-import { PeriodArrows } from "@/components/ui/period-arrows";
+import { PeriodNav } from "@/components/ui/period-nav";
 
 interface Expense {
   id: string;
@@ -449,12 +449,12 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
               <Calendar className="h-4 w-4 shrink-0 text-slate-500" />
-              <PeriodArrows
+              <PeriodNav
                 onPrev={() => { const p = shiftPeriod(selectedMonth, selectedYear, -1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
                 onNext={() => { const p = shiftPeriod(selectedMonth, selectedYear, 1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
                 canNext={canShiftPeriodNext(selectedMonth, selectedYear)}
-              />
-              <Select 
+              >
+              <Select
                 value={selectedMonth.toString()} 
                 onValueChange={(value) => setSelectedMonth(parseInt(value))}
                 disabled={isLoading}
@@ -486,6 +486,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                   ))}
                 </SelectContent>
               </Select>
+              </PeriodNav>
               <Button onClick={openAddDialog} className="flex shrink-0 items-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3">
                 <Plus className="h-4 w-4" />
                 Add Expense

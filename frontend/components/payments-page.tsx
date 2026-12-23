@@ -16,7 +16,7 @@ import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
 import { istToday, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
-import { PeriodArrows } from "@/components/ui/period-arrows";
+import { PeriodNav } from "@/components/ui/period-nav";
 import { useRefresh } from "@/hooks/use-refresh";
 import { PdfSourceButton } from "@/components/pdf-source-button";
 
@@ -533,11 +533,11 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
             </div>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <PeriodArrows
+            <PeriodNav
               onPrev={() => { const p = shiftPeriod(selectedMonth, selectedYear, -1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
               onNext={() => { const p = shiftPeriod(selectedMonth, selectedYear, 1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
               canNext={canShiftPeriodNext(selectedMonth, selectedYear)}
-            />
+            >
             <Select value={selectedMonth.toString()} onValueChange={(value) => setSelectedMonth(parseInt(value))}>
               <SelectTrigger className="w-40 bg-white border-slate-300 focus:border-slate-500">
                 <SelectValue />
@@ -562,6 +562,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                 ))}
               </SelectContent>
             </Select>
+            </PeriodNav>
           </div>
         </div>
       </div>
@@ -585,7 +586,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
         />
 
         {section === 'taxation' ? (
-          <TaxationPage />
+          <TaxationPage month={selectedMonth} year={selectedYear} />
         ) : (
         <>
         {/* Payments tabs — unchanged */}

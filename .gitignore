@@ -131,3 +131,4 @@ backups/
 invoice/credentials.json
 invoice/token.json
 invoice/token*.json
+backend/*_tmp.*

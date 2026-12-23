@@ -29,6 +29,15 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
   const isFuture = (y: number, m: number) => `${y}-${String(m + 1).padStart(2, "0")}` > current
   const canGoNext = Number(viewYear) < Number(current.slice(0, 4))
 
+  // Steppers shift one month; when empty they step from the current month.
+  const shiftMonth = (delta: number) => {
+    const [y, m] = (value || current).split("-").map(Number)
+    const d = new Date(y, m - 1 + delta, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+  }
+  const nextYm = shiftMonth(1)
+  const canStepNext = nextYm <= current
+
   const label = value
     ? `${MONTHS[Number(value.slice(5, 7)) - 1]} ${value.slice(0, 4)}`
     : nullable
@@ -36,12 +45,24 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
       : "Pick month"
 
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o && value) setViewYear(value.slice(0, 4)); }}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" disabled={disabled} className={cn("h-9 justify-start font-normal bg-white", !value && "text-muted-foreground", className)}>
-          {label}
-        </Button>
-      </PopoverTrigger>
+    <div className={cn("flex items-center", className)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        disabled={disabled}
+        className="h-9 w-9 shrink-0 rounded-r-none border-r-0"
+        onClick={() => onChange(shiftMonth(-1))}
+        aria-label="Previous month"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o && value) setViewYear(value.slice(0, 4)); }}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" disabled={disabled} className={cn("h-9 flex-1 justify-start font-normal bg-white rounded-none", !value && "text-muted-foreground")}>
+            {label}
+          </Button>
+        </PopoverTrigger>
       <PopoverContent className="w-[260px] p-3" align="start">
         <div className="flex items-center justify-between mb-2">
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setViewYear((y) => String(Number(y) - 1))}>
@@ -95,7 +116,19 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
             )
           })}
         </div>
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        disabled={disabled || !canStepNext}
+        className="h-9 w-9 shrink-0 rounded-l-none border-l-0"
+        onClick={() => onChange(nextYm)}
+        aria-label="Next month"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
   )
 }

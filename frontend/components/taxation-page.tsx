@@ -89,16 +89,26 @@ function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: st
   );
 }
 
-export function TaxationPage() {
+interface TaxationPageProps {
+  month?: number; // 1-12, 0/undefined = derive from global date
+  year?: number;
+}
+
+export function TaxationPage({ month, year }: TaxationPageProps = {}) {
   const { adminMainDate } = useDateContext();
-  // Taxation is monthly — derive YYYY-MM from the global date selector
-  const monthParam = useMemo(() => (adminMainDate || "").slice(0, 7), [adminMainDate]);
+  // Prefer the payments-page selector when embedded there; else the global date
+  const monthParam = useMemo(() => {
+    if (month && year) {
+      return month === 0 ? `${year}-all` : `${year}-${String(month).padStart(2, "0")}`;
+    }
+    return (adminMainDate || "").slice(0, 7);
+  }, [month, year, adminMainDate]);
   const [data, setData] = useState<TaxationData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!/^\d{4}-\d{2}$/.test(monthParam)) return;
+    if (!/^\d{4}-(\d{2}|all)$/.test(monthParam)) return;
     const fetchData = async () => {
       setLoading(true);
       setError("");
@@ -131,12 +141,15 @@ export function TaxationPage() {
     URL.revokeObjectURL(a.href);
   };
 
-  // Tax position: TCS = GST collected on sales (output), TDS = GST paid on
-  // purchases net of credit-note reversals (input). Net = TCS − TDS.
+  // Tax position:
+  //  TDS paid in invoice      = purchase totals GST
+  //  TDS back via credit note = purchase CN GST reversal
+  //  TCS collected            = sales totals GST
+  //  Net payable to govt      = TCS − (TDS paid − TDS back)
+  const tdsPaid = data?.purchase.totals.gst ?? 0;
+  const tdsBack = tdsPaid - (data?.purchase.net.gst ?? 0);
   const tcs = data?.sales.totals.gst ?? 0;
-  const tds = data?.purchase.net.gst ?? 0;
-  const net = tcs - tds;
-  const netPayable = net;
+  const netPayable = tcs - (tdsPaid - tdsBack);
 
   return (
     <div className="space-y-4">
@@ -151,35 +164,39 @@ export function TaxationPage() {
 
       {data && !loading && (
         <>
-          {/* Tax position — one line, mobile-safe */}
-          <Card>
-            <CardContent className="py-3 overflow-x-auto">
-              <div className="flex items-stretch divide-x divide-slate-200 min-w-[560px]">
-                <div className="flex-1 px-4 first:pl-0">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">TCS · Collected</div>
-                  <div className="text-lg font-bold text-slate-900 whitespace-nowrap">{fmt(tcs)}</div>
-                  <div className="text-[11px] text-muted-foreground">GST on sales</div>
+          {/* Tax position — two lines */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Card>
+              <CardContent className="pt-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
+                <div className="text-sm text-muted-foreground">GST paid in invoice</div>
+                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tdsPaid)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
+                <div className="text-sm text-muted-foreground">Received back in credit note</div>
+                <div className="text-xl font-bold text-emerald-700 overflow-x-auto whitespace-nowrap">{fmt(tdsBack)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TCS</div>
+                <div className="text-sm text-muted-foreground">Collected from customers</div>
+                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tcs)}</div>
+              </CardContent>
+            </Card>
+            <Card className={netPayable > 0 ? "border-amber-300 bg-amber-50/50" : "border-emerald-200 bg-emerald-50/40"}>
+              <CardContent className="pt-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Net Payable</div>
+                <div className="text-sm text-muted-foreground">to Govt.</div>
+                <div className={`text-xl font-bold overflow-x-auto whitespace-nowrap ${netPayable > 0 ? "text-amber-600" : "text-emerald-700"}`}>
+                  {netPayable > 0 ? fmt(netPayable) : "₹0"}
                 </div>
-                <div className="flex-1 px-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Net · TCS−TDS</div>
-                  <div className={`text-lg font-bold whitespace-nowrap ${net >= 0 ? "text-emerald-700" : "text-red-600"}`}>{fmt(net)}</div>
-                  <div className="text-[11px] text-muted-foreground">after credit notes</div>
-                </div>
-                <div className="flex-1 px-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">TDS · Paid</div>
-                  <div className="text-lg font-bold text-slate-900 whitespace-nowrap">{fmt(tds)}</div>
-                  <div className="text-[11px] text-muted-foreground">GST on purchases, net</div>
-                </div>
-                <div className="flex-1 px-4 last:pr-0">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Net Payable</div>
-                  <div className={`text-lg font-bold whitespace-nowrap ${netPayable > 0 ? "text-amber-600" : "text-emerald-700"}`}>
-                    {netPayable > 0 ? fmt(netPayable) : "₹0"}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">{netPayable > 0 ? "payable to govt" : "credit / nil"}</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </div>
 
           <BucketTable
             title="Purchases"

@@ -423,7 +423,9 @@ const getTaxationSummary = async (req, res) => {
         }
         b.taxable += cTaxable || 0;
         b.gst += cGst || 0;
-        b.gross += cGross;
+        // CN item `total` is unreliable (MRP vs credited value mismatch) —
+        // Total column must always equal Taxable + GST.
+        b.gross += Number.isFinite(cTaxable) && Number.isFinite(cGst) ? cTaxable + cGst : cGross;
         b.items += 1;
       }
     }
