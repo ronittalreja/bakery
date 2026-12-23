@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('ensureTaxSchema');
 // Idempotent schema ensures for the taxation feature.
 // Additive only (new columns/tables) — safe on any environment.
 // Runs once at startup; failures are logged, never fatal.
@@ -7,7 +8,7 @@ const db = require('../config/database');
 const safe = async (sql) => {
   try { await db.execute(sql); } catch (e) {
     if (!['ER_DUP_FIELDNAME', 'ER_DUP_KEYNAME', 'ER_TABLE_EXISTS_ERROR'].includes(e.code)) {
-      console.warn('[ensureTaxSchema]', e.code || '', e.message);
+      logger.warn('[ensureTaxSchema]', e.code || '', e.message);
     }
   }
 };
@@ -33,7 +34,7 @@ const ensureTaxSchema = async () => {
     invoice_number VARCHAR(100) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
-  console.log('[ensureTaxSchema] taxation columns/tables ready');
+  logger.debug('[ensureTaxSchema] taxation columns/tables ready');
 };
 
 module.exports = { ensureTaxSchema };

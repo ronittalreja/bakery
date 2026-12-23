@@ -1,6 +1,6 @@
 // File: backend/models/User.js
 const db = require('../config/database');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 
 class User {
   static async findByUsername(username, connection = db) {

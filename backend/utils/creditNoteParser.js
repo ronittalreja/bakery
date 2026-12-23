@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('creditNoteParser');
 // File: backend/utils/creditNoteParser.js
 //
 // Credit note parser - reason-line based GRM/GVN/EXTRA classification.
@@ -113,7 +114,7 @@ class CreditNoteParser {
         totalCreditNotes: creditNotes.length,
       };
     } catch (error) {
-      console.error('credit note parse error:', error);
+      logger.error('credit note parse error:', error);
       return { success: false, error: error.message };
     }
   }
@@ -225,7 +226,7 @@ class CreditNoteParser {
     });
 
     if (!entries.length) {
-      console.log(`credit note ${creditNoteNumber} produced no items`);
+      logger.debug(`credit note ${creditNoteNumber} produced no items`);
     }
     return entries;
   }
@@ -584,7 +585,7 @@ class CreditNoteParser {
         try {
           text = await this.extractPdfText(new Uint8Array(fileBuffer));
         } catch (e) {
-          console.warn('pdfjs extraction failed, falling back to pdf-parse:', e.message);
+          logger.warn('pdfjs extraction failed, falling back to pdf-parse:', e.message);
           const pdf = require('pdf-parse');
           const pdfData = await pdf(fileBuffer);
           text = pdfData.text;
@@ -609,7 +610,7 @@ class CreditNoteParser {
         try {
           text = await this.extractPdfText(filePath);
         } catch (e) {
-          console.warn('pdfjs extraction failed, falling back to pdf-parse:', e.message);
+          logger.warn('pdfjs extraction failed, falling back to pdf-parse:', e.message);
           const pdf = require('pdf-parse');
           const pdfData = await pdf(fs.readFileSync(filePath));
           text = pdfData.text;

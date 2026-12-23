@@ -14,6 +14,7 @@ import { usePersistedState } from "@/hooks/use-persisted-state";
 import { istMonth } from "@/lib/businessDates";
 import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { useRefresh } from "@/hooks/use-refresh";
+import { PdfSourceButton } from "@/components/pdf-source-button";
 
 interface CreditNoteItem {
   itemCode: string;
@@ -460,6 +461,7 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                       <TableHead>Total</TableHead>
                       <TableHead>Loss</TableHead>
                       <TableHead>Receivable</TableHead>
+                      <TableHead className="w-10">PDF</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -485,6 +487,9 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
                           <TableCell className="whitespace-nowrap font-medium">{formatCurrency(total)}</TableCell>
                           <TableCell className="whitespace-nowrap font-medium text-red-600">{formatCurrency(loss)}</TableCell>
                           <TableCell className="whitespace-nowrap font-medium text-green-600">{formatCurrency(receivable)}</TableCell>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <PdfSourceButton type="credit-notes" id={creditNote.id} title={creditNote.creditNoteNumber} />
+                          </TableCell>
                         </TableRow>
                       );
                     })}

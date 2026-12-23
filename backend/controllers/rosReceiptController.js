@@ -1,7 +1,9 @@
 const db = require('../config/database');
+const logger = require('../utils/logger').createLogger('ros-receipts');
 const { resolveStoreId } = require('../utils/storeScope');
-const { parseRosReceiptPDF, parseRosReceiptPDFFromBuffer } = require('../utils/rosReceiptParser');
+const { parsePdf } = require('../utils/parsePool');
 const { istMonth } = require('../utils/businessDates');
+const salesCache = require('../utils/salesCache');
 
 // Get all ROS receipts with optional month filter
 const getAllRosReceipts = async (req, res) => {
@@ -51,7 +53,7 @@ const getAllRosReceipts = async (req, res) => {
     
     const [rows] = await db.execute(query, params);
     
-    console.log('ROS receipts raw data:', rows);
+    logger.debug('ROS receipts raw data:', rows);
     
     const rosReceipts = rows.map(row => {
       let totalAmount = parseFloat(row.total_amount) || 0;
@@ -64,7 +66,7 @@ const getAllRosReceipts = async (req, res) => {
             totalAmount = bills.reduce((sum, bill) => sum + (parseFloat(bill.amount) || 0), 0);
           }
         } catch (e) {
-          console.warn('Error parsing bills for total amount calculation:', e);
+          logger.warn('Error parsing bills for total amount calculation:', e);
         }
       }
       
@@ -87,7 +89,7 @@ const getAllRosReceipts = async (req, res) => {
       rosReceipts
     });
   } catch (error) {
-    console.error('Error fetching ROS receipts:', error);
+    logger.error('Error fetching ROS receipts:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -142,7 +144,7 @@ const getRosReceiptById = async (req, res) => {
       rosReceipt
     });
   } catch (error) {
-    console.error('Error fetching ROS receipt:', error);
+    logger.error('Error fetching ROS receipt:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -160,27 +162,33 @@ const uploadRosReceipt = async (req, res) => {
     const originalName = cloudinaryFile.originalname;
     const cloudinaryUrl = cloudinaryFile.path; // Cloudinary URL
     const publicId = cloudinaryFile.public_id; // Cloudinary public ID
+    const actualPublicId = publicId || fileName;
 
-    console.log('ROS Receipt uploaded to Cloudinary:', {
+    logger.debug('ROS Receipt uploaded to Cloudinary:', {
       fileName,
       originalName,
       cloudinaryUrl,
       publicId
     });
     
-    // Download file from Cloudinary for parsing
-    const { downloadFileFromCloudinary } = require('../utils/cloudinary');
-    const actualPublicId = publicId || fileName;
-    console.log('Using public_id for download:', actualPublicId);
-    const fileBuffer = await downloadFileFromCloudinary(actualPublicId);
-    
-    // Parse the ROS receipt PDF using buffer
-    const parsedData = await parseRosReceiptPDFFromBuffer(fileBuffer);
-    
+    // Prefer the in-memory buffer — skips the Cloudinary download round-trip
+    let fileBuffer = req.file.buffer
+      ? (Buffer.isBuffer(req.file.buffer) ? req.file.buffer : Buffer.from(req.file.buffer))
+      : null;
+    if (!fileBuffer) {
+      // Download file from Cloudinary for parsing
+      const { downloadFileFromCloudinary } = require('../utils/cloudinary');
+      logger.debug('Using public_id for download:', actualPublicId);
+      fileBuffer = await downloadFileFromCloudinary(actualPublicId);
+    }
+
+    // Parse the ROS receipt PDF using buffer (on a worker thread)
+    const parsedData = await parsePdf({ kind: 'rosReceipt', buffer: fileBuffer });
+
     if (!parsedData.success) {
       return res.status(400).json({ success: false, error: parsedData.error });
     }
-    
+
     // Check if receipt already exists (scoped to this store)
     const storeId = resolveStoreId(req, req.body?.store_id) || req.user?.store_id;
     if (!storeId) {
@@ -199,9 +207,10 @@ const uploadRosReceipt = async (req, res) => {
     // Insert ROS receipt
     const insertQuery = `
       INSERT INTO ros_receipts (
-        receipt_number, receipt_date, received_from, total_amount, 
-        payment_method, bills, file_name, original_name, cloudinary_url, cloudinary_public_id, store_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        receipt_number, receipt_date, received_from, total_amount,
+        payment_method, bills, file_name, original_name, cloudinary_url, cloudinary_public_id, store_id,
+        source, imap_uid, imap_message_id, imap_filename
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     
     const [result] = await db.execute(insertQuery, [
@@ -215,7 +224,11 @@ const uploadRosReceipt = async (req, res) => {
       originalName,
       cloudinaryUrl,
       actualPublicId,
-      storeId
+      storeId,
+      req.body?.source || null,
+      req.body?.imap_uid || null,
+      req.body?.imap_message_id || null,
+      req.body?.imap_filename || null
     ]);
     
     const rosReceiptId = result.insertId;
@@ -227,9 +240,12 @@ const uploadRosReceipt = async (req, res) => {
     // this store's ROS receipts (covers bills uploaded before the invoice/CN)
     const reconciled = await reconcileClearedStatuses(storeId);
     if (reconciled.invoices || reconciled.creditNotes) {
-      console.log(`Status reconciliation for store ${storeId}: ${reconciled.invoices} invoices, ${reconciled.creditNotes} credit notes cleared`);
+      logger.debug(`Status reconciliation for store ${storeId}: ${reconciled.invoices} invoices, ${reconciled.creditNotes} credit notes cleared`);
     }
-    
+
+    // ROS processing can auto-create invoice/CN rows — drop memoized sales
+    salesCache.invalidateStore(storeId);
+
     res.json({
       success: true,
       message: 'ROS receipt uploaded and processed successfully',
@@ -238,7 +254,7 @@ const uploadRosReceipt = async (req, res) => {
     });
     
   } catch (error) {
-    console.error('Error uploading ROS receipt:', error);
+    logger.error('Error uploading ROS receipt:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -338,7 +354,7 @@ const fuzzyClearOrCreateBillDoc = async ({
         [rosReceiptId, itemType, doc.ids[0], doc.num, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
       );
       await conn.commit();
-      console.log(`Fuzzy-matched bill ${billNo} -> existing ${doc.num} (id ${doc.ids[0]}) instead of auto-creating`);
+      logger.debug(`Fuzzy-matched bill ${billNo} -> existing ${doc.num} (id ${doc.ids[0]}) instead of auto-creating`);
       return { matched: true, id: doc.ids[0] };
     }
 
@@ -362,7 +378,7 @@ const fuzzyClearOrCreateBillDoc = async ({
           [rosReceiptId, itemType, newId, billNo, Number.isFinite(ba) && ba > 0 ? ba : 0, storeId]
         );
       } catch (e) {
-        console.warn(`cleared_items insert for ${itemType} ${billNo}: ${e.message}`);
+        logger.warn(`cleared_items insert for ${itemType} ${billNo}: ${e.message}`);
       }
     }
     await conn.commit();
@@ -377,7 +393,7 @@ const fuzzyClearOrCreateBillDoc = async ({
 
 const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
   try {
-    console.log(`Processing ${bills.length} bills for ROS receipt ${rosReceiptId}`);
+    logger.debug(`Processing ${bills.length} bills for ROS receipt ${rosReceiptId}`);
 
     // Scope all clearing updates to the receipt's own store
     const [receiptRows] = await db.execute('SELECT store_id, receipt_number, receipt_date, received_from FROM ros_receipts WHERE id = ?', [rosReceiptId]);
@@ -398,16 +414,16 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
       const amount = Number.isFinite(rawAmount) && rawAmount > 0 && rawAmount < 10000000 ? rawAmount : null;
 
       if (!billNo || billNo.length > 50 || !/\d{3,}/.test(billNo)) {
-        console.warn(`Skipping malformed bill entry: ${JSON.stringify(bill)}`);
+        logger.warn(`Skipping malformed bill entry: ${JSON.stringify(bill)}`);
         continue;
       }
       if (amount === null) {
-        console.warn(`Bill ${billNo} has missing/invalid amount (${bill?.amount}), matching by number only`);
+        logger.warn(`Bill ${billNo} has missing/invalid amount (${bill?.amount}), matching by number only`);
       }
 
       const { doc_type, bill_date } = bill;
       const billDate = bill_date || receiptDate;
-      console.log(`Processing bill: ${doc_type} - ${billNo} - ${amount}`);
+      logger.debug(`Processing bill: ${doc_type} - ${billNo} - ${amount}`);
 
       if (doc_type === 'SR') {
         // Update invoice status - try multiple matching strategies
@@ -444,7 +460,7 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           }
         }
         
-        console.log(`Invoice update result: ${invoiceResult.affectedRows} rows affected`);
+        logger.debug(`Invoice update result: ${invoiceResult.affectedRows} rows affected`);
         
         if (invoiceResult.affectedRows > 0) {
           // Get the actual invoice ID that was updated (same match cascade)
@@ -468,7 +484,7 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
               VALUES (?, 'invoice', ?, ?, ?, ?)
             `;
             await db.execute(clearQuery, [rosReceiptId, invoiceIdResult[0].id, billNo, amount !== null ? amount : 0, storeId]);
-            console.log(`Recorded clearing for invoice: ${billNo}`);
+            logger.debug(`Recorded clearing for invoice: ${billNo}`);
           }
         } else {
           // No matching invoice - fuzzy-check for a wrapped-serial near-match
@@ -481,8 +497,8 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
                VALUES (?, ?, ?, ?, ?, 'cleared', ?, ?, NOW())`,
             insertParams: [billNo, billDate, receivedFrom, receivedFrom, amount !== null ? amount : 0, receiptNumber, storeId],
           });
-          if (res.created) console.log(`Auto-created invoice ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
-          else if (!res.matched) console.warn(`Auto-create invoice ${billNo} failed`);
+          if (res.created) logger.debug(`Auto-created invoice ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
+          else if (!res.matched) logger.warn(`Auto-create invoice ${billNo} failed`);
         }
       } else if (doc_type === 'CN') {
         // Update credit note status - try multiple matching strategies
@@ -507,7 +523,7 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
           }
         }
         
-        console.log(`Credit note update result: ${creditNoteResult.affectedRows} rows affected`);
+        logger.debug(`Credit note update result: ${creditNoteResult.affectedRows} rows affected`);
         
         if (creditNoteResult.affectedRows > 0) {
           // Get the actual credit note ID that was updated
@@ -531,7 +547,7 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
               VALUES (?, 'credit_note', ?, ?, ?, ?)
             `;
             await db.execute(clearQuery, [rosReceiptId, creditNoteIdResult[0].id, billNo, amount !== null ? amount : 0, storeId]);
-            console.log(`Recorded clearing for credit note: ${billNo}`);
+            logger.debug(`Recorded clearing for credit note: ${billNo}`);
           }
         } else {
           // No matching credit note - fuzzy-check for a wrapped-serial
@@ -546,17 +562,17 @@ const processBillsAndUpdateStatuses = async (rosReceiptId, bills) => {
                VALUES (?, ?, ?, ?, NULL, 'ROS RECEIPT', 0, ?, ?, ?, ?, '[]', 'cleared', ?, NOW())`,
             insertParams: [billNo, billDate, billDate, receivedFrom, amount !== null ? amount : 0, amount !== null ? amount : 0, receiptNumber, receiptNumber, storeId],
           });
-          if (res.created) console.log(`Auto-created credit note ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
-          else if (!res.matched) console.warn(`Auto-create credit note ${billNo} failed`);
+          if (res.created) logger.debug(`Auto-created credit note ${billNo} (id ${res.id}) from ROS receipt ${receiptNumber}`);
+          else if (!res.matched) logger.warn(`Auto-create credit note ${billNo} failed`);
         }
       } else {
-        console.warn(`Skipping bill ${billNo}: unrecognized doc_type '${doc_type}' (expected SR or CN)`);
+        logger.warn(`Skipping bill ${billNo}: unrecognized doc_type '${doc_type}' (expected SR or CN)`);
       }
     }
     
-    console.log(`Completed processing bills for ROS receipt ${rosReceiptId}`);
+    logger.debug(`Completed processing bills for ROS receipt ${rosReceiptId}`);
   } catch (error) {
-    console.error('Error processing bills:', error);
+    logger.error('Error processing bills:', error);
     throw error;
   }
 };
@@ -630,7 +646,7 @@ const reconcileClearedStatuses = async (storeId) => {
             [info.receiptId, type === 'SR' ? 'invoice' : 'credit_note', row.id, row.num, info.amount, storeId]
           );
         } catch (e) {
-          console.warn(`reconcile cleared_items insert failed for ${table} ${row.num}: ${e.message}`);
+          logger.warn(`reconcile cleared_items insert failed for ${table} ${row.num}: ${e.message}`);
         }
         cleared++;
       }
@@ -640,7 +656,7 @@ const reconcileClearedStatuses = async (storeId) => {
     result.invoices = await clearPending('invoices', 'invoice_number', 'SR');
     result.creditNotes = await clearPending('credit_notes', 'credit_note_number', 'CN');
   } catch (error) {
-    console.error('Error reconciling cleared statuses:', error);
+    logger.error('Error reconciling cleared statuses:', error);
   }
   return result;
 };
@@ -652,7 +668,7 @@ const previewRosReceipt = async (req, res) => {
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
     
-    console.log('ROS Receipt preview - req.file:', {
+    logger.debug('ROS Receipt preview - req.file:', {
       filename: req.file.filename,
       originalname: req.file.originalname,
       path: req.file.path,
@@ -660,15 +676,20 @@ const previewRosReceipt = async (req, res) => {
       url: req.file.url
     });
     
-    // Download file from Cloudinary for parsing
-    const { downloadFileFromCloudinary } = require('../utils/cloudinary');
-    const publicId = req.file.public_id || req.file.filename;
-    console.log('Using public_id:', publicId);
-    
-    const fileBuffer = await downloadFileFromCloudinary(publicId);
-    
-    // Parse the ROS receipt PDF using buffer
-    const parsedData = await parseRosReceiptPDFFromBuffer(fileBuffer);
+    // Prefer the in-memory buffer — skips the Cloudinary download round-trip
+    let fileBuffer = req.file.buffer
+      ? (Buffer.isBuffer(req.file.buffer) ? req.file.buffer : Buffer.from(req.file.buffer))
+      : null;
+    if (!fileBuffer) {
+      // Download file from Cloudinary for parsing
+      const { downloadFileFromCloudinary } = require('../utils/cloudinary');
+      const publicId = req.file.public_id || req.file.filename;
+      logger.debug('Using public_id:', publicId);
+      fileBuffer = await downloadFileFromCloudinary(publicId);
+    }
+
+    // Parse the ROS receipt PDF using buffer (on a worker thread)
+    const parsedData = await parsePdf({ kind: 'rosReceipt', buffer: fileBuffer });
     
     if (!parsedData.success) {
       return res.status(400).json({ success: false, error: parsedData.error });
@@ -680,7 +701,7 @@ const previewRosReceipt = async (req, res) => {
     });
     
   } catch (error) {
-    console.error('Error previewing ROS receipt:', error);
+    logger.error('Error previewing ROS receipt:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };

@@ -45,6 +45,7 @@ import { apiClient } from "@/lib/apiClient"
 import { PageLoaderProvider, bumpFetchEpoch } from "@/components/page-loader"
 import { PullToRefresh } from "@/components/pull-to-refresh"
 import { RefreshProvider, useRefresh } from "@/hooks/use-refresh"
+import { LiveNowCard } from "@/components/live-now-card"
 
 type StaffPage = "dashboard" | "upload-invoice" | "record-sale" | "stock" | "sales-summary" | "returns" | "manage-products" | "manage-decorations" | "manage-stock" | "edit-sales" | "ml-groups" | "manage-events" | "manage-stores" | "manage-developers" | "store-credentials" | "store-setup" | "overall-analytics" | "master-products" | "store-view"
 
@@ -333,6 +334,7 @@ function StaffDashboardInner() {
         return (
           <main className="container mx-auto px-4 py-8">
             <div className="space-y-8">
+              {user?.role === "super_admin" && <LiveNowCard />}
               {/* 5 Main Cards */}
               <div>
                 <div className="grid grid-cols-2 gap-4 sm:gap-6 max-w-6xl mx-auto p-4 sm:p-6">

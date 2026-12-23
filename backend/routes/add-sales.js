@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('add-sales');
 // File: backend/routes/add-sales.js
 const express = require('express');
 const router = express.Router();
@@ -66,7 +67,7 @@ router.get('/available-stock', async (req, res) => {
       // Add GRM quantity back if items were processed
       const availableQty = remainingQty + grmQty;
       
-      console.log(`🔍 Processing stock ${stock.name}: stock=${stock.quantity}, sold=${soldQty}, grm=${grmQty}, available=${availableQty}`);
+      logger.debug(`🔍 Processing stock ${stock.name}: stock=${stock.quantity}, sold=${soldQty}, grm=${grmQty}, available=${availableQty}`);
       
       if (availableQty > 0) {
         processedStock.push({
@@ -85,7 +86,7 @@ router.get('/available-stock', async (req, res) => {
       data: processedStock
     });
   } catch (error) {
-    console.error('Error in get available stock for add sales:', error);
+    logger.error('Error in get available stock for add sales:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -109,7 +110,7 @@ router.post('/record', async (req, res) => {
 
     // Convert to MySQL DATETIME in IST (handles ISO-with-Z and naive local input)
     const mysqlDateTime = istDateTimeString(saleDate);
-    console.log(`add-sales sale_date: ${saleDate} -> ${mysqlDateTime}`);
+    logger.debug(`add-sales sale_date: ${saleDate} -> ${mysqlDateTime}`);
     
     // Create sale record
     const saleResult = await Sale.create({
@@ -286,7 +287,7 @@ router.post('/record', async (req, res) => {
     });
   } catch (error) {
     await connection.rollback();
-    console.error('Error in add sales record:', error);
+    logger.error('Error in add sales record:', error);
     res.status(500).json({ success: false, error: error.message });
   } finally {
     connection.release();

@@ -6,6 +6,8 @@ const { updateDecorationStock, getDecorationForSale } = require('./decorationsCo
 const db = require('../config/database');
 const { istDateString, istDateTimeString, istMonth, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
+const salesCache = require('../utils/salesCache');
+const logger = require('../utils/logger').createLogger('sales');
 
 // Record a Sale (supports FEFO allocation when batchId not provided)
 const recordSale = async (req, res) => {
@@ -303,10 +305,10 @@ const recordSale = async (req, res) => {
       ]
     );
     
-    console.log('Sale result:', saleResult);
-    console.log('Sale result insertId:', saleResult.insertId);
+    logger.debug('Sale result:', saleResult);
+    logger.debug('Sale result insertId:', saleResult.insertId);
     saleId = saleResult.insertId;
-    console.log('Assigned saleId:', saleId);
+    logger.debug('Assigned saleId:', saleId);
     
     if (!saleId) {
       await connection.rollback();
@@ -392,8 +394,8 @@ const recordSale = async (req, res) => {
     await connection.commit();
     res.json({ success: true });
   } catch (error) {
-    console.log('Error occurred, saleId value:', saleId);
-    console.log('Error details:', error);
+    logger.debug('Error occurred, saleId value:', saleId);
+    logger.debug('Error details:', error);
     await connection.rollback();
     res.status(500).json({ success: false, error: error.message || 'Failed to record sale' });
   } finally {
@@ -446,7 +448,7 @@ const getSalesSummary = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error in getSalesSummary:', error);
+    logger.error('Error in getSalesSummary:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch summary' });
   }
 };
@@ -455,11 +457,11 @@ const getSalesSummary = async (req, res) => {
 // (CNs attributed to original invoice date via return_date - shelf_life_days).
 // Used by BOTH getSalesByDate (transaction list) and getSalesSummary (stats
 // card) so the numbers on the Sales Timeline page always agree.
-const computeSalesForDate = async (date, storeId) => {
+const computeSalesForDateUncached = async (date, storeId) => {
   try {
     // Fetch invoices for the date - filter by store_id
     const [invoices] = await db.execute(
-      `SELECT id, invoice_number, invoice_date, total_amount FROM invoices 
+      `SELECT id, invoice_number, invoice_date, total_amount FROM invoices
        WHERE DATE(invoice_date) = ? AND store_id = ?`,
       [date, storeId]
     );
@@ -556,7 +558,7 @@ const computeSalesForDate = async (date, storeId) => {
 
     // Only entries whose original invoice date is THIS date affect this date's sales
     const relevantEntries = creditNoteEntries.filter(e => e.originalDate === date);
-    console.log(`Credit note entries for original date ${date}: ${relevantEntries.length} (of ${creditNoteEntries.length} total)`);
+    logger.debug(`Credit note entries for original date ${date}: ${relevantEntries.length} (of ${creditNoteEntries.length} total)`);
 
     // Check if we have invoices
     if (invoices.length === 0) {
@@ -584,14 +586,25 @@ const computeSalesForDate = async (date, storeId) => {
       extraItems: []
     };
 
+    // Batch-fetch ALL invoice items for this date in one IN (...) query
+    // instead of one round-trip per invoice.
+    const invoiceIds = invoices.map((i) => i.id);
+    const itemsByInvoice = new Map();
+    if (invoiceIds.length > 0) {
+      const [allItems] = await db.execute(
+        `SELECT invoice_id, item_name, qty, rate, total FROM invoice_items
+         WHERE invoice_id IN (${invoiceIds.map(() => '?').join(',')})`,
+        invoiceIds
+      );
+      allItems.forEach((it) => {
+        if (!itemsByInvoice.has(it.invoice_id)) itemsByInvoice.set(it.invoice_id, []);
+        itemsByInvoice.get(it.invoice_id).push(it);
+      });
+    }
+
     // Process each invoice
     for (const invoice of invoices) {
-      // Fetch invoice items
-      const [invoiceItems] = await db.execute(
-        `SELECT item_name, qty, rate, total FROM invoice_items 
-         WHERE invoice_id = ?`,
-        [invoice.id]
-      );
+      const invoiceItems = itemsByInvoice.get(invoice.id) || [];
 
       const saleItems = [];
       let invoiceTotal = 0;
@@ -601,16 +614,16 @@ const computeSalesForDate = async (date, storeId) => {
         const key = item.item_name;
         const productInfo = productMap.get(key);
         
-        console.log(`Invoice item: ${key}, qty: ${item.qty}`);
+        logger.debug(`Invoice item: ${key}, qty: ${item.qty}`);
         
         // Skip items that don't exist in products or are in excluded categories
         if (!productInfo) {
-          console.log(`Skipping item ${key}: not found in products`);
+          logger.debug(`Skipping item ${key}: not found in products`);
           return;
         }
         
         if (productInfo.category === 'packing_material') {
-          console.log(`Skipping item ${key}: category is ${productInfo.category}`);
+          logger.debug(`Skipping item ${key}: category is ${productInfo.category}`);
           return;
         }
         
@@ -619,12 +632,12 @@ const computeSalesForDate = async (date, storeId) => {
         let matchingEntries = relevantEntries.filter(e => e.key === key);
         if (matchingEntries.length === 0 && productInfo.item_code) {
           matchingEntries = relevantEntries.filter(e => e.key === productInfo.item_code);
-          console.log(`Trying item_code match for ${key}: ${productInfo.item_code}`);
+          logger.debug(`Trying item_code match for ${key}: ${productInfo.item_code}`);
         }
 
         const creditNoteQty = matchingEntries.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
         const creditedQty = Math.min(creditNoteQty, Number(item.qty) || 0);
-        console.log(`Credit note match for ${key}:`, matchingEntries.length ? `qty ${creditNoteQty}` : 'none');
+        logger.debug(`Credit note match for ${key}:`, matchingEntries.length ? `qty ${creditNoteQty}` : 'none');
 
         // Mark these credit note entries as matched
         if (creditNoteQty > 0) {
@@ -632,7 +645,7 @@ const computeSalesForDate = async (date, storeId) => {
         }
         
         const soldQty = Math.max(0, item.qty - creditNoteQty);
-        console.log(`Sold qty for ${key}: ${item.qty} - ${creditNoteQty} = ${soldQty}`);
+        logger.debug(`Sold qty for ${key}: ${item.qty} - ${creditNoteQty} = ${soldQty}`);
         
         // Emit the item when it has sales OR a credit adjustment - fully-returned
         // items (soldQty = 0) must still show so the credit is visible
@@ -652,7 +665,7 @@ const computeSalesForDate = async (date, storeId) => {
 
           const mrp = computeMrp(item.rate);
           const soldTotal = mrp * soldQty;
-          console.log(`Using MRP: ${mrp} (product MRP: ${productInfo.mrp}, invoice rate: ${item.rate})`);
+          logger.debug(`Using MRP: ${mrp} (product MRP: ${productInfo.mrp}, invoice rate: ${item.rate})`);
 
           saleItems.push({
             id: item.item_name,
@@ -731,9 +744,25 @@ const computeSalesForDate = async (date, storeId) => {
       netSales
     };
   } catch (error) {
-    console.error('Error in computeSalesForDate:', error);
+    logger.error('Error in computeSalesForDate:', error);
     throw error;
   }
+};
+
+// 30s memo wrapper — the same date is requested by /sales/:date,
+// /sales/summary/:date, analytics etc. within seconds of each other, and
+// each call re-runs the full invoice+credit-note computation. Writers
+// invalidate via utils/salesCache on commit.
+const computeSalesForDate = async (date, storeId) => {
+  const key = `${storeId}:${date}`;
+  const hit = salesCache.get(key);
+  if (hit) {
+    logger.debug(`[salesCache] hit ${key}`);
+    return hit;
+  }
+  const result = await computeSalesForDateUncached(date, storeId);
+  salesCache.set(key, result);
+  return result;
 };
 
 // Get Sales by Date with detailed breakdown - calculated from invoices and credit notes
@@ -791,7 +820,7 @@ const getSalesByDate = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error in getSalesByDate:', error);
+    logger.error('Error in getSalesByDate:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch sales' });
   }
 };
@@ -814,7 +843,7 @@ const getSalesByRange = async (req, res) => {
     // Return demo data if demo user
     
 
-    console.log(`[getSalesByRange] startDate: ${startDate}, endDate: ${endDate}, storeId: ${storeId}`);
+    logger.debug(`[getSalesByRange] startDate: ${startDate}, endDate: ${endDate}, storeId: ${storeId}`);
     
     // Fetch invoices for the date range - filter by store_id
     const [invoices] = await db.execute(
@@ -822,7 +851,7 @@ const getSalesByRange = async (req, res) => {
          WHERE invoice_date BETWEEN ? AND ? AND store_id = ?`,
       [startDate, endDate, storeId]
     );
-    console.log(`[getSalesByRange] Found ${invoices.length} invoices`);
+    logger.debug(`[getSalesByRange] Found ${invoices.length} invoices`);
 
     // Fetch credit notes with return date in the range - filter by store_id
     const [creditNotes] = await db.execute(
@@ -830,7 +859,7 @@ const getSalesByRange = async (req, res) => {
          WHERE (return_date BETWEEN ? AND ? OR date BETWEEN ? AND ?) AND store_id = ?`,
       [startDate, endDate, startDate, endDate, storeId]
     );
-    console.log(`[getSalesByRange] Found ${creditNotes.length} credit notes`);
+    logger.debug(`[getSalesByRange] Found ${creditNotes.length} credit notes`);
 
     // Fetch all products to get categories and MRP (sale_price) - filter by store_id
     const [products] = await db.execute(
@@ -989,7 +1018,7 @@ const getSalesByRange = async (req, res) => {
       .sort((a, b) => b.totalQuantity - a.totalQuantity)
       .slice(0, 10);
 
-    console.log(`[getSalesByRange] Returning ${salesData.length} sales records, totalQuantity: ${totalQuantity}, totalValue: ${totalValue}`);
+    logger.debug(`[getSalesByRange] Returning ${salesData.length} sales records, totalQuantity: ${totalQuantity}, totalValue: ${totalValue}`);
 
     return res.json({ 
       success: true, 
@@ -1003,7 +1032,7 @@ const getSalesByRange = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching sales by range:', error);
+    logger.error('Error fetching sales by range:', error);
     return res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1073,7 +1102,7 @@ const getSalesSummaryAccurateByRange = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching sales summary accurate by range:', error);
+    logger.error('Error fetching sales summary accurate by range:', error);
     return res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1173,7 +1202,7 @@ const getMonthlySales = async (req, res) => {
             });
           }
         } catch (e) {
-          console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
+          logger.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
         }
       });
 
@@ -1202,7 +1231,7 @@ const getMonthlySales = async (req, res) => {
             
             // Skip items that don't exist in products or are in excluded categories
             if (!productInfo) {
-              console.log(`Skipping item ${key}: not found in products`);
+              logger.debug(`Skipping item ${key}: not found in products`);
               return;
             }
 
@@ -1239,7 +1268,7 @@ const getMonthlySales = async (req, res) => {
             totalValue += invoiceTotal;
           }
         } catch (e) {
-          console.error(`Error processing invoice ${invoice.id}:`, e);
+          logger.error(`Error processing invoice ${invoice.id}:`, e);
         }
       }
 
@@ -1325,7 +1354,7 @@ const getMonthlySales = async (req, res) => {
           });
         }
       } catch (e) {
-        console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
+        logger.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
       }
     });
 
@@ -1354,12 +1383,12 @@ const getMonthlySales = async (req, res) => {
           
           // Skip items that don't exist in products or are in excluded categories
           if (!productInfo) {
-            console.log(`Skipping item ${key}: not found in products`);
+            logger.debug(`Skipping item ${key}: not found in products`);
             return;
           }
           
           if (productInfo.category === 'packing_material') {
-            console.log(`Skipping item ${key}: category is ${productInfo.category}`);
+            logger.debug(`Skipping item ${key}: category is ${productInfo.category}`);
             return;
           }
           
@@ -1418,7 +1447,7 @@ const getMonthlySales = async (req, res) => {
           totalValue += invoiceTotal;
         }
       } catch (error) {
-        console.error(`Error processing invoice ${invoice.id}:`, error);
+        logger.error(`Error processing invoice ${invoice.id}:`, error);
         // Continue with next invoice even if this one fails
       }
     }
@@ -2437,7 +2466,7 @@ const getSalesYearComparison = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching sales year comparison:', error);
+    logger.error('Error fetching sales year comparison:', error);
     return res.status(500).json({ success: false, error: error.message });
   }
 };

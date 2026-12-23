@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('stock');
 // File: backend/routes/stock.js
 const express = require('express');
 const router = express.Router();
@@ -18,7 +19,7 @@ router.get('/', async (req, res) => {
     // Admins may view another store's stock via ?store_id=
     const storeId = resolveStoreId(req, queryStoreId);
 
-    console.log("Received /api/stock request with date:", date, "productId:", productId, "expired:", expired, "group:", group);
+    logger.debug("Received /api/stock request with date:", date, "productId:", productId, "expired:", expired, "group:", group);
 
     // Return demo data if demo user
     
@@ -31,10 +32,10 @@ router.get('/', async (req, res) => {
     }
 
     const stock = await StockBatch.getAvailableStock({ date, productId, expired: String(expired).toLowerCase() === 'true', storeId });
-    console.log("Stock query result:", JSON.stringify(stock, null, 2));
+    logger.debug("Stock query result:", JSON.stringify(stock, null, 2));
 
     if (!stock.length) {
-      console.warn("No stock found for date:", date, "productId:", productId, "expired:", expired);
+      logger.warn("No stock found for date:", date, "productId:", productId, "expired:", expired);
       return res.json({ success: true, data: [], totalQuantity: 0, totalValue: 0 });
     }
 
@@ -48,7 +49,7 @@ router.get('/', async (req, res) => {
       totalValue 
     });
   } catch (error) {
-    console.error('Error in GET /api/stock:', error.message, error.stack);
+    logger.error('Error in GET /api/stock:', error.message, error.stack);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch stock' });
   }
 });
@@ -76,7 +77,7 @@ router.get('/aggregated', async (req, res) => {
 
     res.json({ success: true, data: rows, totalQuantity, totalValue });
   } catch (error) {
-    console.error('Error in GET /api/stock/aggregated:', error.message);
+    logger.error('Error in GET /api/stock/aggregated:', error.message);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch aggregated stock' });
   }
 });
@@ -113,7 +114,7 @@ router.post('/add-cake', async (req, res) => {
     const batchId = await StockBatch.create(batchData);
     res.status(201).json({ success: true, product_id: product.id, batch_id: batchId });
   } catch (error) {
-    console.error('Error in add-cake route:', error);
+    logger.error('Error in add-cake route:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -126,7 +127,7 @@ router.get('/items', async (req, res) => {
     }
     const storeId = resolveStoreId(req, queryStoreId);
 
-    console.log("Received /api/invoices/items request with date:", date);
+    logger.debug("Received /api/invoices/items request with date:", date);
 
     let query = `
       SELECT ii.id, ii.invoice_id, ii.product_id, ii.item_code, ii.item_name, ii.hsn_code, ii.qty, ii.rate, ii.total, ii.uom
@@ -145,12 +146,12 @@ router.get('/items', async (req, res) => {
       params.push(date);
     }
 
-    console.log("Executing invoice items query:", query, "with params:", params);
+    logger.debug("Executing invoice items query:", query, "with params:", params);
     const [rows] = await db.query(query, params);
-    console.log("Invoice items query result:", JSON.stringify(rows, null, 2));
+    logger.debug("Invoice items query result:", JSON.stringify(rows, null, 2));
 
     if (!rows.length) {
-      console.warn("No invoice items found for date:", date);
+      logger.warn("No invoice items found for date:", date);
       return res.json({ success: true, data: [], totalQuantity: 0, totalValue: 0 });
     }
 
@@ -164,7 +165,7 @@ router.get('/items', async (req, res) => {
       totalValue 
     });
   } catch (error) {
-    console.error('Error in GET /api/invoices/items:', error.message, error.stack);
+    logger.error('Error in GET /api/invoices/items:', error.message, error.stack);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch invoice items' });
   }
 });

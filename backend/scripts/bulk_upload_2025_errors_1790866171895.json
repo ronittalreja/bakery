@@ -1,0 +1,686 @@
+{
+  "timestamp": "2026-10-01T14:49:31.896Z",
+  "year": "2025",
+  "summary": {
+    "total": 231,
+    "processed": 179,
+    "skipped": 52,
+    "failed": 65
+  },
+  "byType": {
+    "Invoices": {
+      "total": 114,
+      "processed": 114,
+      "skipped": 0,
+      "failed": 0,
+      "errors": []
+    },
+    "CRDR": {
+      "total": 65,
+      "processed": 65,
+      "skipped": 0,
+      "failed": 65,
+      "errors": [
+        {
+          "file": "CRDR_2_R3309_20250012090029.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250012090029.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250008120040.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250008120040.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250103100144.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250103100144.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250117010135.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250117010135.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250211110250.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250211110250.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250228090256.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250228090256.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250309100307.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250309100307.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250311110320.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250311110320.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250315050312.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250315050312.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250407060423.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250407060423.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250513120503.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250513120503.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250531100547.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250531100547.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250718100738.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250718100738.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251013121056.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251013121056.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251021111053.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251021111053.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251223061208.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251223061208.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251310111316.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251310111316.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251322051346.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251322051346.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251510111543.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251510111543.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251518101553.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251518101553.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251601031627.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251601031627.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251702011726.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702011726.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251702051759.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702051759.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251719101747.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251719101747.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252027122027.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252027122027.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252230032221.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252230032221.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252527042509.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252527042509.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252602102603.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252602102603.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252604052621.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252604052621.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252619062645.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252619062645.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252827092853.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252827092853.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252917102901.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252917102901.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252923102936.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252923102936.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253009013054.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253009013054.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253012113041.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253012113041.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253203103250.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253203103250.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253314013339.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253314013339.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253420023439.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253420023439.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253517053555.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253517053555.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253519063545.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253519063545.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253713043720.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253713043720.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253808123858.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253808123858.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253811023802.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253811023802.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254001124017.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254001124017.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254109094124.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254109094124.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254115034130.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254115034130.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254126114156.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254126114156.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254220124205.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254220124205.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254517094534.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254517094534.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254603124641.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254603124641.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254631054607.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254631054607.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254802044859.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254802044859.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254811054831.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254811054831.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254821114828.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254821114828.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254921054952.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254921054952.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255008115045.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255008115045.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255020125029.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255020125029.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255025025001.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255025025001.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255222055233.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255222055233.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255413045455.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255413045455.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255609095654.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255609095654.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255713115752.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255713115752.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255714045721.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255714045721.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255815045840.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255815045840.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255919095949.Pdf",
+          "error": "Missing credit note number",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255919095949.Pdf"
+        }
+      ]
+    },
+    "ROSReceipts": {
+      "total": 0,
+      "processed": 0,
+      "skipped": 0,
+      "failed": 0,
+      "errors": []
+    }
+  },
+  "errors": [
+    {
+      "file": "CRDR_2_R3309_20250012090029.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250012090029.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250008120040.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250008120040.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250103100144.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250103100144.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250117010135.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250117010135.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250211110250.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250211110250.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250228090256.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250228090256.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250309100307.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250309100307.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250311110320.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250311110320.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250315050312.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250315050312.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250407060423.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250407060423.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250513120503.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250513120503.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250531100547.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250531100547.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250718100738.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250718100738.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251013121056.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251013121056.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251021111053.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251021111053.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251223061208.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251223061208.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251310111316.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251310111316.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251322051346.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251322051346.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251510111543.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251510111543.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251518101553.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251518101553.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251601031627.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251601031627.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251702011726.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702011726.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251702051759.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702051759.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251719101747.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251719101747.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252027122027.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252027122027.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252230032221.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252230032221.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252527042509.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252527042509.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252602102603.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252602102603.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252604052621.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252604052621.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252619062645.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252619062645.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252827092853.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252827092853.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252917102901.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252917102901.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252923102936.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252923102936.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253009013054.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253009013054.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253012113041.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253012113041.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253203103250.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253203103250.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253314013339.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253314013339.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253420023439.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253420023439.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253517053555.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253517053555.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253519063545.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253519063545.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253713043720.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253713043720.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253808123858.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253808123858.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253811023802.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253811023802.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254001124017.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254001124017.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254109094124.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254109094124.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254115034130.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254115034130.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254126114156.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254126114156.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254220124205.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254220124205.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254517094534.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254517094534.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254603124641.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254603124641.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254631054607.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254631054607.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254802044859.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254802044859.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254811054831.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254811054831.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254821114828.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254821114828.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254921054952.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254921054952.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255008115045.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255008115045.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255020125029.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255020125029.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255025025001.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255025025001.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255222055233.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255222055233.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255413045455.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255413045455.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255609095654.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255609095654.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255713115752.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255713115752.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255714045721.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255714045721.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255815045840.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255815045840.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255919095949.Pdf",
+      "error": "Missing credit note number",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255919095949.Pdf"
+    }
+  ]
+}

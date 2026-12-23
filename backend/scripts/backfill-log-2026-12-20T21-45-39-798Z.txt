@@ -1,0 +1,11 @@
+[2026-12-20T21:45:41.609Z] === Backfill start (LIVE) ===
+[2026-12-20T21:45:41.609Z] setups: #8/store 806, #30010/store 1
+[2026-12-20T21:45:41.609Z] 
+=== Setup 8 — store 806 (monginisshahad@gmail.com) ===
+[2026-12-20T21:45:41.609Z] Query: {from:receipt@mongini.in from:receipt1@mongini.in from:receipt2@mongini.in from:receipt3@mongini.in from:receipt4@mongini.in from:receipt5@mongini.in from:receipt6@mongini.in} has:attachment filename:pdf after:2026/01/01
+[2026-12-20T21:45:43.649Z]   1058 candidate messages
+[2026-12-20T21:45:55.104Z]   ✓ MUM2627/89570 (25 items)
+[2026-12-20T21:46:06.272Z]   ✓ MUM2627/89176 (28 items)
+[2026-12-20T21:46:19.443Z]   ✓ MUM2627/88759 (29 items)
+[2026-12-20T21:46:23.492Z]   – MUM2627/88759: skipped-filled
+[2026-12-20T21:46:28.621Z]   ✓ MUM2627/88405 (6 items)

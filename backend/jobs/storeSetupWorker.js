@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('storeSetupWorker');
 // Store Setup worker — runs INSIDE the Express process.
 // Phases per setup:
 //   counting: for each selected year, list Gmail messages from the store's
@@ -97,7 +98,7 @@ const logItem = async (setupId, taskId, messageId, filename, status, detail) => 
       [setupId, taskId, String(messageId).slice(0, 250), fname || null, status, detail ? String(detail).slice(0, 1000) : null]
     );
   } catch (e) {
-    console.warn(`[setup] item log write failed: ${e.message}`);
+    logger.warn(`[setup] item log write failed: ${e.message}`);
   }
 };
 
@@ -206,7 +207,7 @@ const runCountingImap = async (setupId, setup) => {
           [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
         );
       }
-      console.log(`[setup ${setupId}] IMAP year ${year} counted (${uids.length} msgs, ${pdfs.length} pdf):`,
+      logger.info(`[setup ${setupId}] IMAP year ${year} counted (${uids.length} msgs, ${pdfs.length} pdf):`,
         DOC_TYPES.map((t) => `${t}=${buckets[t].length}`).join(' '));
     }
   } finally {
@@ -258,7 +259,7 @@ const runCounting = async (setupId) => {
     // receives feeds from multiple receipt*@mongini.in addresses.
     const senderFilter = setup.sender_email ? `from:${setup.sender_email} ` : '';
     const query = `${senderFilter}has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
-    console.log(`[setup ${setupId}] counting year ${year}: ${query}`);
+    logger.info(`[setup ${setupId}] counting year ${year}: ${query}`);
 
     // Fast path: Gmail subject search per doc type (list calls only, ~1s each).
     // Anything not matched goes through the metadata classifier so legacy
@@ -287,7 +288,7 @@ const runCounting = async (setupId) => {
           if (!claimed.has(id)) { claimed.add(id); buckets[type].push(id); }
         }
       } catch (err) {
-        console.warn(`[setup ${setupId}] subject search ${type}/${year} failed: ${err.message}`);
+        logger.warn(`[setup ${setupId}] subject search ${type}/${year} failed: ${err.message}`);
       }
       if (await isCancelled(setupId)) return;
     }
@@ -305,7 +306,7 @@ const runCounting = async (setupId) => {
           const type = classifySubject(meta.subject);
           if (type) buckets[type].push(id);
         } catch (err) {
-          console.warn(`[setup ${setupId}] metadata fail ${id}: ${err.message}`);
+          logger.warn(`[setup ${setupId}] metadata fail ${id}: ${err.message}`);
         }
       }
     });
@@ -320,7 +321,7 @@ const runCounting = async (setupId) => {
         [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
       );
     }
-    console.log(`[setup ${setupId}] year ${year} counted:`,
+    logger.info(`[setup ${setupId}] year ${year} counted:`,
       DOC_TYPES.map((t) => `${t}=${buckets[t].length}`).join(' '));
   }
 
@@ -357,11 +358,17 @@ const uploadTokenFor = async (setup) => {
   );
 };
 
-const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 0 }) => {
+const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 0, sourceRef = null }) => {
   const route = UPLOAD_ROUTES[docType];
   const form = new FormData();
   form.append('store_id', String(storeId)); // before file so multer parses it first
   form.append(route.field, new Blob([buffer], { type: 'application/pdf' }), filename);
+  // Email-source reference — lets the backend re-fetch this exact attachment
+  // from the store's mailbox later (Cloudinary is only a 7-day backup).
+  if (sourceRef?.uid) form.append('imap_uid', String(sourceRef.uid));
+  if (sourceRef?.messageId) form.append('imap_message_id', String(sourceRef.messageId));
+  if (sourceRef?.filename || filename) form.append('imap_filename', String(sourceRef.filename || filename));
+  if (sourceRef) form.append('source', 'email');
   try {
     const res = await fetch(`${baseUrl()}${route.path}`, {
       method: 'POST',
@@ -452,9 +459,10 @@ const processTask = async (setup, task) => {
   let lastError = null;
   let sinceFlush = 0;
 
-  // Worker pool per task. All tasks now run concurrently, so keep this
-  // modest — 9 tasks × 4 = ~36 in-flight uploads max.
-  const CONCURRENCY = 4;
+  // Worker pool per task — 1 message at a time. With 3 tasks concurrent
+  // below, exactly ~3 uploads are in flight server-wide (user request:
+  // heavier parallelism was melting the instance).
+  const CONCURRENCY = 1;
   let cursor = retryMode ? (task.retry_pos || 0) : (task.processed_index || 0);
   let fatalError = null;
   let cancelled = false;
@@ -500,6 +508,7 @@ const processTask = async (setup, task) => {
                 docType: task.doc_type,
                 storeId,
                 token: uploadJwt,
+                sourceRef: { uid: messageId, messageId: msg.messageId, filename: att.filename },
               });
               if (result?.__skipped) {
                 skipped++;
@@ -513,7 +522,7 @@ const processTask = async (setup, task) => {
               failedIds.add(messageId);
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
               await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
-              console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
             }
           }
         }
@@ -559,7 +568,7 @@ const processTask = async (setup, task) => {
               failedIds.add(messageId);
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
               await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
-              console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
             }
           }
         }
@@ -569,7 +578,7 @@ const processTask = async (setup, task) => {
       failedIds.add(messageId);
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
       await logItem(setup.id, task.id, messageId, null, 'failed', err.message);
-      console.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
+      logger.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
       if (err?.code === 401 || err?.response?.status === 401) {
         fatalError = 'auth';
         return;
@@ -629,8 +638,8 @@ const runProcessing = async (setupId) => {
     [setupId]
   );
 
-  // Run ALL pending tasks concurrently — years/doc-types don't batch.
-  const TASK_CONCURRENCY = 99;
+  // 3 tasks at a time × 1 worker each = ~3 concurrent uploads total.
+  const TASK_CONCURRENCY = 3;
 
   // Loop until nothing runnable remains — picks up tasks queued mid-run
   // (e.g. retry-task marking a completed task 'pending' while we work).
@@ -682,7 +691,7 @@ const startCounting = (setupId) => {
   runningSetups.add(`count:${setupId}`);
   runCounting(setupId)
     .catch(async (err) => {
-      console.error(`[setup ${setupId}] counting failed:`, err.message);
+      logger.error(`[setup ${setupId}] counting failed:`, err.message);
       await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`, [err.message, setupId]).catch(() => {});
     })
     .finally(() => runningSetups.delete(`count:${setupId}`));
@@ -693,7 +702,7 @@ const startProcessing = (setupId) => {
   runningSetups.add(`run:${setupId}`);
   runProcessing(setupId)
     .catch(async (err) => {
-      console.error(`[setup ${setupId}] processing failed:`, err.message);
+      logger.error(`[setup ${setupId}] processing failed:`, err.message);
       await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`, [err.message, setupId]).catch(() => {});
     })
     .finally(() => runningSetups.delete(`run:${setupId}`));
@@ -706,12 +715,12 @@ const resumeActiveSetups = async () => {
       `SELECT id, status FROM store_setups WHERE status IN ('counting','running')`
     );
     for (const r of rows) {
-      console.log(`[setup] resuming setup ${r.id} (was ${r.status})`);
+      logger.info(`[setup] resuming setup ${r.id} (was ${r.status})`);
       if (r.status === 'counting') startCounting(r.id);
       else startProcessing(r.id);
     }
   } catch (err) {
-    console.error('[setup] resume check failed:', err.message);
+    logger.error('[setup] resume check failed:', err.message);
   }
 };
 

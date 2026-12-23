@@ -213,6 +213,21 @@ const fetchMessage = (imap, uid) =>
     });
   }));
 
+// Find a message UID by its RFC Message-ID header — fallback lookup when
+// the stored UID is stale (e.g. mailbox rebuilt). Returns uid or null.
+const findUidByMessageId = async (imap, rfcId) => {
+  const raw = String(rfcId || '').trim();
+  if (!raw) return null;
+  const variants = raw.startsWith('<') ? [raw, raw.slice(1, -1)] : [raw, `<${raw}>`];
+  for (const v of variants) {
+    try {
+      const uids = await searchUids(imap, [['HEADER', 'MESSAGE-ID', v]]);
+      if (uids.length) return uids[0];
+    } catch { /* try next variant */ }
+  }
+  return null;
+};
+
 module.exports = {
   connect,
   openInbox,
@@ -222,4 +237,5 @@ module.exports = {
   searchUids,
   fetchMeta,
   fetchMessage,
+  findUidByMessageId,
 };

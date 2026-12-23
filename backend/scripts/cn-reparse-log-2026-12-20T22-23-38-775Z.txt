@@ -1,0 +1,6 @@
+[2026-12-20T22:23:40.632Z] target rows with empty items: 784
+[2026-12-20T22:23:41.114Z] 
+=== Setup 8 — store 806 (monginisshahad@gmail.com) ===
+[2026-12-20T22:23:41.115Z] Query: {from:receipt@mongini.in from:receipt1@mongini.in from:receipt2@mongini.in from:receipt3@mongini.in from:receipt4@mongini.in from:receipt5@mongini.in from:receipt6@mongini.in} has:attachment filename:pdf {subject:"credit note" subject:"crdr"}
+[2026-12-20T22:23:43.676Z]   1234 candidate messages
+[2026-12-20T22:31:40.879Z]   ✓ MUM2627/AC/3166 ret 2026-05-31 → 1 items

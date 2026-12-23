@@ -1,0 +1,6 @@
+[2026-12-20T22:31:51.778Z] product_gst_history missing — gst_rate backfill skipped
+[2026-12-20T22:31:53.053Z] loaded 79673 batches, 753 products (sale-item gst col: false, product gst col: false)
+[2026-12-20T22:31:53.054Z] today (IST): 2026-12-21   mode: DRY-RUN
+[2026-12-20T22:31:53.243Z] 1 past sales to check
+[2026-12-20T22:31:53.441Z] 
+=== DONE ===

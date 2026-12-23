@@ -25,6 +25,29 @@ class StockBatch {
     }
   }
 
+  static async bulkCreate(batches, connection = db) {
+    if (!batches || batches.length === 0) return;
+    const chunkSize = 500;
+    for (let i = 0; i < batches.length; i += chunkSize) {
+      const chunk = batches.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+      const params = chunk.flatMap((b) => [
+        b.productId,
+        b.quantity,
+        b.expiryDate,
+        b.invoiceDate,
+        b.invoiceReference,
+        b.invoicePrice ?? null,
+        b.salePrice ?? null,
+        b.storeId || b.store_id || 1,
+      ]);
+      await connection.execute(
+        `INSERT INTO stock_batches (product_id, quantity, expiry_date, invoice_date, invoice_reference, invoice_price, sale_price, store_id) VALUES ${placeholders}`,
+        params
+      );
+    }
+  }
+
   static async findByProductId(productId, storeId = null, connection = db) {
     try {
       let query = 'SELECT * FROM stock_batches WHERE product_id = ? AND quantity > 0 ORDER BY invoice_date ASC';

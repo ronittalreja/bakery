@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { getCredits, addCredits } = require('../utils/waCredits');
 const { purgeStoreData } = require('../utils/purgeStore');
+const { invalidateStore } = require('../utils/storeStatus');
 
 const newBirthdayToken = () => crypto.randomBytes(16).toString('hex');
 
@@ -53,12 +54,16 @@ const getAllStores = async (req, res) => {
       return res.json(rows);
     }
     
-    // Try with status filter first, fall back to simple query
-    let query = 'SELECT * FROM stores WHERE status = ?';
-    const params = ['active'];
+    // Super admins see ALL stores (including inactive) so they can manage
+    // the on/off switch; everyone else only sees active stores.
+    const userRoleEarly = user?.mappedRole || user?.role;
+    const isSuperAdmin = userRoleEarly === 'super_admin';
+
+    let query = isSuperAdmin ? 'SELECT * FROM stores' : 'SELECT * FROM stores WHERE status = ?';
+    const params = isSuperAdmin ? [] : ['active'];
 
     // Filter based on user role (mappedRole covers legacy 'staff' → store_manager)
-    const userRole = user.mappedRole || user.role;
+    const userRole = userRoleEarly;
     if (userRole === 'store_manager') {
       query += ' AND id = ?';
       params.push(user.store_id);
@@ -275,6 +280,9 @@ const updateStore = async (req, res) => {
     }
 
     await connection.commit();
+
+    // If status changed, drop the cached lookup so the switch applies now
+    if (storeUpdates.status !== undefined) invalidateStore(id);
 
     const [updatedStore] = await db.execute('SELECT * FROM stores WHERE id = ?', [id]);
     res.json({ success: true, store: updatedStore[0] });

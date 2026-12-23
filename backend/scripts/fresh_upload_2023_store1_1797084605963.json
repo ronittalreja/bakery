@@ -1,0 +1,112 @@
+{
+  "timestamp": "2026-12-12T14:10:05.963Z",
+  "year": "2023",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\downloadFRESH2\\downloads\\2023",
+  "invoices": 334,
+  "creditNotes": 42,
+  "rosReceipts": 108,
+  "errors": [
+    {
+      "type": "INVOICES",
+      "file": "Invoice_2_R3309_20232602062626.Pdf",
+      "error": "No invoices found in PDF"
+    },
+    {
+      "type": "INVOICES",
+      "file": "Invoice_2_R3309_20234111094131.Pdf",
+      "error": "No invoices found in PDF"
+    },
+    {
+      "type": "INVOICES",
+      "file": "Invoice_2_R3309_20234202064245.Pdf",
+      "error": "No invoices found in PDF"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231227041229.Pdf",
+      "error": "Duplicate entry '1727-credit_note-1905' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231925051927.Pdf",
+      "error": "Duplicate entry '1738-credit_note-3904' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231927041955.Pdf",
+      "error": "Duplicate entry '1740-credit_note-3908' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231926041927.Pdf",
+      "error": "Duplicate entry '1739-credit_note-3906' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233001043032.Pdf",
+      "error": "Duplicate entry '1750-credit_note-3922' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233029053032.Pdf",
+      "error": "Duplicate entry '1752-credit_note-3924' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233203053216.Pdf",
+      "error": "Duplicate entry '1753-credit_note-3927' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233417103443.Pdf",
+      "error": "Duplicate entry '1755-credit_note-3929' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234117034112.Pdf",
+      "error": "Duplicate entry '1763-credit_note-3936' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234821034805.Pdf",
+      "error": "Duplicate entry '1780-credit_note-3961' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235204095224.Pdf",
+      "error": "Duplicate entry '1786-credit_note-1906' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235506045524.Pdf",
+      "error": "Duplicate entry '1792-credit_note-3963' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235521045549.Pdf",
+      "error": "Duplicate entry '1795-credit_note-3966' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235916035958.Pdf",
+      "error": "Duplicate entry '1799-credit_note-3968' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 32,
+    "creditNotes": 2
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 451,
+      "totalRecords": 3610,
+      "skippedProducts": 949,
+      "aliasMatches": 3476,
+      "alreadySynced": 850
+    }
+  }
+}

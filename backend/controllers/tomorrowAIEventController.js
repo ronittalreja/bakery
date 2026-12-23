@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('tomorrowAIEventController');
 // Tomorrow AI Event Controller
 // Handles event-based demand forecasting
 
@@ -46,7 +47,7 @@ async function getNextEvent(req, res) {
     });
     
   } catch (error) {
-    console.error('Error getting next event:', error);
+    logger.error('Error getting next event:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -64,7 +65,7 @@ async function getUpcomingEvents(req, res) {
       return res.status(400).json({ success: false, error: 'Invalid date' });
     }
 
-    console.log('getUpcomingEvents - today:', today, 'limit:', safeLimit ?? 'all');
+    logger.debug('getUpcomingEvents - today:', today, 'limit:', safeLimit ?? 'all');
 
     // Use hardcoded LIMIT to avoid parameter binding issues; no LIMIT when limit not provided
     const limitClause = safeLimit !== null ? ` LIMIT ${safeLimit}` : '';
@@ -82,7 +83,7 @@ async function getUpcomingEvents(req, res) {
     res.json({ success: true, data: eventsWithDays });
 
   } catch (error) {
-    console.error('Error getting upcoming events:', error);
+    logger.error('Error getting upcoming events:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -121,7 +122,7 @@ async function getEventForecast(req, res) {
     const eventDates = allEvents.map(e => new Date(e.event_date));
     const isFixedDate = event.is_fixed_date === 1 || event.is_fixed_date === true;
 
-    console.log(`Event: ${event.event_name}, is_fixed_date: ${isFixedDate}, store_id: ${storeId}, event_dates: ${eventDates.map(d => istDateString(d)).join(', ')}`);
+    logger.debug(`Event: ${event.event_name}, is_fixed_date: ${isFixedDate}, store_id: ${storeId}, event_dates: ${eventDates.map(d => istDateString(d)).join(', ')}`);
 
     // Calculate dynamic year window (current-1, current-2, current-3)
     const historicalYears = [targetYear - 1, targetYear - 2, targetYear - 3];
@@ -144,7 +145,7 @@ async function getEventForecast(req, res) {
       ORDER BY MAX(name) ASC
     `);
 
-    console.log(`Fetching forecast for ${products.length} products, event: ${event.event_name}, years: [${targetYear}, ...historicalYears]`);
+    logger.debug(`Fetching forecast for ${products.length} products, event: ${event.event_name}, years: [${targetYear}, ...historicalYears]`);
 
     // Optimized: Get all historical sales in a single query
     const mlGroupIds = products.map(p => p.ml_group_id).filter(id => id != null);
@@ -199,7 +200,7 @@ async function getEventForecast(req, res) {
             return `(YEAR(ds.sale_date) = ${historicalYear} AND ds.sale_date = '${eventDay}')`;
           }).join(' OR ');
           dateConditions.push(historicalDateConditions);
-          console.log(`No event found for ${historicalYear}, using fixed date pattern from target year`);
+          logger.debug(`No event found for ${historicalYear}, using fixed date pattern from target year`);
         }
       }
 
@@ -218,7 +219,7 @@ async function getEventForecast(req, res) {
       `, [...mlGroupIds, storeId]);
     }
 
-    console.log(`Found ${historicalSales.length} historical sales records`);
+    logger.debug(`Found ${historicalSales.length} historical sales records`);
 
     // Group by ml_group_id and year
     const salesByGroupAndYear = {};
@@ -284,7 +285,7 @@ async function getEventForecast(req, res) {
     });
 
   } catch (error) {
-    console.error('Error getting event forecast:', error);
+    logger.error('Error getting event forecast:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -384,7 +385,7 @@ async function getEventPattern(req, res) {
     });
     
   } catch (error) {
-    console.error('Error getting event pattern:', error);
+    logger.error('Error getting event pattern:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -402,7 +403,7 @@ async function getAllEvents(req, res) {
 
     res.json({ success: true, data: events });
   } catch (error) {
-    console.error('Error getting all events:', error);
+    logger.error('Error getting all events:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -427,7 +428,7 @@ async function updateEventStatus(req, res) {
 
     res.json({ success: true, message: 'Event status updated' });
   } catch (error) {
-    console.error('Error updating event status:', error);
+    logger.error('Error updating event status:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -516,7 +517,7 @@ async function createEvent(req, res) {
       res.json({ success: true, data: { id: result.insertId } });
     }
   } catch (error) {
-    console.error('Error creating event:', error);
+    logger.error('Error creating event:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -557,7 +558,7 @@ async function deleteEvent(req, res) {
 
     res.json({ success: true, message: 'Event deleted' });
   } catch (error) {
-    console.error('Error deleting event:', error);
+    logger.error('Error deleting event:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -615,7 +616,7 @@ async function updateEventDates(req, res) {
 
     res.json({ success: true, message: 'Event dates updated' });
   } catch (error) {
-    console.error('Error updating event dates:', error);
+    logger.error('Error updating event dates:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 }

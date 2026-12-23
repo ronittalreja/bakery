@@ -1,0 +1,1777 @@
+{
+  "timestamp": "2026-10-01T14:42:41.758Z",
+  "year": "2025",
+  "summary": {
+    "total": 231,
+    "processed": 5,
+    "skipped": 52,
+    "failed": 174
+  },
+  "byType": {
+    "Invoices": {
+      "total": 114,
+      "processed": 5,
+      "skipped": 0,
+      "failed": 109,
+      "errors": [
+        {
+          "file": "Invoice_2_R3309_20250108060107.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250108060107.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250108110124.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250108110124.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250103060117.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250103060117.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250123070141.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250123070141.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250211110210.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250211110210.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250323090336.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250323090336.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250320060327.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250320060327.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250006060004.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250006060004.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250220060229.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250220060229.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250130050137.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250130050137.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250407060403.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250407060403.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250502090526.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250502090526.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251016071023.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251016071023.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250815060848.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250815060848.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250821060842.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250821060842.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251117061139.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251117061139.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251011061021.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251011061021.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20250908110900.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250908110900.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251131081148.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251131081148.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251116061135.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251116061135.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251210061239.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251210061239.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251207061219.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251207061219.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251405061406.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251405061406.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251405061432.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251405061432.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251315061330.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251315061330.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251303061358.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251303061358.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251417061408.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251417061408.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251415061437.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251415061437.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251224061233.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251224061233.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251325061350.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251325061350.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251422061407.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251422061407.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251422091454.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251422091454.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251428061442.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251428061442.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251503061532.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251503061532.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251509061514.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251509061514.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251506091506.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506091506.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251511061526.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251511061526.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251514061510.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251514061510.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251506061544.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506061544.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251506061557.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506061557.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251523061527.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251523061527.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251517061528.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251517061528.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251504061507.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251504061507.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251526061527.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251526061527.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251603061653.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251603061653.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251527061508.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251527061508.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251527061544.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251527061544.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251604061620.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251604061620.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251612061642.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251612061642.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251613061602.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613061602.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251613061656.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613061656.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251613101621.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613101621.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251619061635.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251619061635.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251622061643.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251622061643.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251625061635.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251625061635.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251631061611.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251631061611.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251709111744.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251709111744.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251721061747.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251721061747.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251802061859.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251802061859.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251712061714.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251712061714.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251708061715.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251708061715.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251709061729.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251709061729.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251804061847.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251804061847.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251817061828.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251817061828.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251818061811.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251818061811.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251819061858.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251819061858.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251820061832.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251820061832.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251826061825.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251826061825.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251829061850.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251829061850.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251918061917.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251918061917.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251920061952.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251920061952.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252101062101.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252101062101.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20251915061931.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251915061931.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252106062128.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252106062128.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252107062130.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252107062130.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252110062116.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252110062116.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252110062123.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252110062123.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252121012114.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252121012114.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252121062118.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252121062118.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252507062522.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252507062522.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252612122646.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252612122646.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252228062223.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252228062223.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252410062444.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252410062444.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252324062318.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252324062318.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252312102314.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252312102314.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252618062659.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252618062659.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252814062818.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252814062818.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20252914092940.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252914092940.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253009093052.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253009093052.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253011063038.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253011063038.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253020013027.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253020013027.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253108083155.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253108083155.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253413063407.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253413063407.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253622103606.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253622103606.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253704063721.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253704063721.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20253608103607.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253608103607.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254220114256.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254220114256.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254502064554.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254502064554.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254423064453.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254423064453.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254605084628.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254605084628.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254620104651.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254620104651.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20254616064614.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254616064614.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255007065024.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255007065024.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255014095042.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255014095042.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255419065427.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255419065427.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255206105246.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255206105246.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255712065745.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255712065745.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255712055756.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255712055756.Pdf"
+        },
+        {
+          "file": "Invoice_2_R3309_20255818055815.Pdf",
+          "error": "Unknown column 'invoice_price' in 'field list'",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255818055815.Pdf"
+        }
+      ]
+    },
+    "CRDR": {
+      "total": 65,
+      "processed": 0,
+      "skipped": 0,
+      "failed": 65,
+      "errors": [
+        {
+          "file": "CRDR_2_R3309_20250008120040.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250008120040.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250012090029.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250012090029.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250211110250.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250211110250.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250228090256.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250228090256.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250311110320.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250311110320.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250407060423.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250407060423.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250315050312.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250315050312.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250309100307.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250309100307.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250103100144.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250103100144.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250117010135.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250117010135.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250513120503.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250513120503.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250531100547.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250531100547.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251021111053.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251021111053.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251013121056.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251013121056.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20250718100738.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250718100738.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251223061208.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251223061208.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251322051346.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251322051346.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251310111316.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251310111316.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251510111543.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251510111543.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251518101553.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251518101553.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251601031627.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251601031627.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251719101747.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251719101747.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251702051759.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702051759.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20251702011726.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702011726.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252027122027.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252027122027.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252527042509.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252527042509.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252602102603.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252602102603.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252230032221.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252230032221.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252604052621.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252604052621.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252619062645.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252619062645.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252917102901.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252917102901.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252827092853.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252827092853.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253012113041.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253012113041.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20252923102936.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252923102936.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253009013054.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253009013054.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253203103250.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253203103250.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253314013339.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253314013339.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253420023439.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253420023439.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253517053555.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253517053555.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253713043720.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253713043720.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253519063545.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253519063545.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253811023802.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253811023802.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20253808123858.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253808123858.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254001124017.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254001124017.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254109094124.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254109094124.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254115034130.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254115034130.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254126114156.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254126114156.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254220124205.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254220124205.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254517094534.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254517094534.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254603124641.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254603124641.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254631054607.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254631054607.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254802044859.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254802044859.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254811054831.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254811054831.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255008115045.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255008115045.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254821114828.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254821114828.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20254921054952.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254921054952.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255222055233.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255222055233.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255020125029.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255020125029.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255025025001.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255025025001.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255413045455.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255413045455.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255713115752.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255713115752.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255919095949.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255919095949.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255609095654.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255609095654.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255815045840.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255815045840.Pdf"
+        },
+        {
+          "file": "CRDR_2_R3309_20255714045721.Pdf",
+          "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+          "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255714045721.Pdf"
+        }
+      ]
+    },
+    "ROSReceipts": {
+      "total": 0,
+      "processed": 0,
+      "skipped": 0,
+      "failed": 0,
+      "errors": []
+    }
+  },
+  "errors": [
+    {
+      "file": "Invoice_2_R3309_20250108060107.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250108060107.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250108110124.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250108110124.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250103060117.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250103060117.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250123070141.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250123070141.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250211110210.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250211110210.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250323090336.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250323090336.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250320060327.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250320060327.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250006060004.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250006060004.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250220060229.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250220060229.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250130050137.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250130050137.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250407060403.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250407060403.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250502090526.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250502090526.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251016071023.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251016071023.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250815060848.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250815060848.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250821060842.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250821060842.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251117061139.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251117061139.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251011061021.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251011061021.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20250908110900.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20250908110900.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251131081148.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251131081148.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251116061135.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251116061135.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251210061239.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251210061239.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251207061219.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251207061219.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251405061406.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251405061406.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251405061432.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251405061432.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251315061330.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251315061330.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251303061358.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251303061358.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251417061408.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251417061408.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251415061437.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251415061437.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251224061233.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251224061233.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251325061350.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251325061350.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251422061407.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251422061407.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251422091454.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251422091454.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251428061442.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251428061442.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251503061532.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251503061532.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251509061514.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251509061514.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251506091506.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506091506.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251511061526.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251511061526.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251514061510.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251514061510.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251506061544.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506061544.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251506061557.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251506061557.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251523061527.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251523061527.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251517061528.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251517061528.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251504061507.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251504061507.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251526061527.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251526061527.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251603061653.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251603061653.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251527061508.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251527061508.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251527061544.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251527061544.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251604061620.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251604061620.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251612061642.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251612061642.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251613061602.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613061602.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251613061656.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613061656.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251613101621.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251613101621.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251619061635.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251619061635.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251622061643.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251622061643.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251625061635.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251625061635.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251631061611.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251631061611.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251709111744.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251709111744.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251721061747.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251721061747.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251802061859.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251802061859.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251712061714.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251712061714.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251708061715.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251708061715.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251709061729.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251709061729.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251804061847.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251804061847.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251817061828.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251817061828.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251818061811.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251818061811.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251819061858.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251819061858.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251820061832.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251820061832.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251826061825.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251826061825.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251829061850.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251829061850.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251918061917.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251918061917.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251920061952.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251920061952.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252101062101.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252101062101.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20251915061931.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20251915061931.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252106062128.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252106062128.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252107062130.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252107062130.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252110062116.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252110062116.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252110062123.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252110062123.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252121012114.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252121012114.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252121062118.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252121062118.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252507062522.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252507062522.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252612122646.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252612122646.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252228062223.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252228062223.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252410062444.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252410062444.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252324062318.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252324062318.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252312102314.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252312102314.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252618062659.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252618062659.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252814062818.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252814062818.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20252914092940.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20252914092940.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253009093052.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253009093052.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253011063038.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253011063038.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253020013027.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253020013027.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253108083155.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253108083155.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253413063407.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253413063407.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253622103606.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253622103606.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253704063721.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253704063721.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20253608103607.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20253608103607.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254220114256.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254220114256.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254502064554.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254502064554.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254423064453.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254423064453.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254605084628.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254605084628.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254620104651.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254620104651.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20254616064614.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20254616064614.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255007065024.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255007065024.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255014095042.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255014095042.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255419065427.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255419065427.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255206105246.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255206105246.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255712065745.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255712065745.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255712055756.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255712055756.Pdf"
+    },
+    {
+      "file": "Invoice_2_R3309_20255818055815.Pdf",
+      "error": "Unknown column 'invoice_price' in 'field list'",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\Invoices\\Invoice_2_R3309_20255818055815.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250008120040.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250008120040.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250012090029.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250012090029.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250211110250.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250211110250.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250228090256.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250228090256.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250311110320.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250311110320.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250407060423.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250407060423.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250315050312.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250315050312.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250309100307.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250309100307.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250103100144.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250103100144.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250117010135.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250117010135.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250513120503.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250513120503.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250531100547.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250531100547.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251021111053.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251021111053.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251013121056.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251013121056.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20250718100738.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20250718100738.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251223061208.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251223061208.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251322051346.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251322051346.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251310111316.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251310111316.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251510111543.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251510111543.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251518101553.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251518101553.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251601031627.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251601031627.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251719101747.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251719101747.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251702051759.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702051759.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20251702011726.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20251702011726.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252027122027.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252027122027.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252527042509.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252527042509.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252602102603.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252602102603.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252230032221.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252230032221.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252604052621.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252604052621.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252619062645.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252619062645.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252917102901.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252917102901.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252827092853.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252827092853.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253012113041.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253012113041.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20252923102936.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20252923102936.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253009013054.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253009013054.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253203103250.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253203103250.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253314013339.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253314013339.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253420023439.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253420023439.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253517053555.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253517053555.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253713043720.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253713043720.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253519063545.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253519063545.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253811023802.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253811023802.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20253808123858.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20253808123858.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254001124017.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254001124017.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254109094124.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254109094124.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254115034130.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254115034130.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254126114156.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254126114156.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254220124205.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254220124205.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254517094534.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254517094534.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254603124641.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254603124641.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254631054607.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254631054607.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254802044859.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254802044859.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254811054831.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254811054831.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255008115045.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255008115045.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254821114828.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254821114828.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20254921054952.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20254921054952.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255222055233.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255222055233.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255020125029.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255020125029.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255025025001.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255025025001.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255413045455.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255413045455.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255713115752.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255713115752.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255919095949.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255919095949.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255609095654.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255609095654.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255815045840.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255815045840.Pdf"
+    },
+    {
+      "file": "CRDR_2_R3309_20255714045721.Pdf",
+      "error": "Bind parameters must not contain undefined. To pass SQL NULL specify JS null",
+      "path": "c:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\newemail\\2025new\\CRDR\\CRDR_2_R3309_20255714045721.Pdf"
+    }
+  ]
+}

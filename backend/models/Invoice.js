@@ -6,7 +6,7 @@ class Invoice {
     try {
       const storeId = invoiceData.store_id || 1;
       const [result] = await connection.execute(
-        'INSERT INTO invoices (invoice_number, invoice_date, store, customer_name, total_amount, file_reference, store_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO invoices (invoice_number, invoice_date, store, customer_name, total_amount, file_reference, store_id, source, imap_uid, imap_message_id, imap_filename) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           invoiceData.invoiceNo,
           invoiceData.invoiceDate || null,
@@ -14,7 +14,11 @@ class Invoice {
           invoiceData.customerName || invoiceData.store || 'Unknown Customer',
           invoiceData.totalAmount,
           invoiceData.fileReference || null,
-          storeId
+          storeId,
+          invoiceData.source || null,
+          invoiceData.imapUid || null,
+          invoiceData.imapMessageId || null,
+          invoiceData.imapFilename || null
         ]
       );
       return result.insertId;

@@ -1,0 +1,42 @@
+[
+  {
+    "fileName": "CRDR_2_R3309_20232118052122.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 2, Item 1: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20232507012557.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 1, Item 1: Invalid quantity\",\"Credit Note 1, Item 2: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20234323054347.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 1, Item 2: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20234505094545.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 1, Item 1: Invalid quantity\",\"Credit Note 1, Item 2: Invalid quantity\",\"Credit Note 5, Item 2: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20234824064854.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 3, Item 1: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20235714065714.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"Credit Note 2, Item 1: Invalid quantity\"]}",
+    "year": "2023new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20240307020306.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"No credit notes found in document\"]}",
+    "year": "2024new"
+  },
+  {
+    "fileName": "CRDR_2_R3309_20250211110250.Pdf",
+    "error": "HTTP 400: {\"success\":false,\"error\":\"Invalid credit note format\",\"validationErrors\":[\"No credit notes found in document\"]}",
+    "year": "2025new"
+  }
+]

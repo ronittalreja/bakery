@@ -1,10 +1,13 @@
 // File: backend/controllers/creditNoteController.js
 const CreditNoteParser = require('../utils/creditNoteParser');
+const { parsePdf } = require('../utils/parsePool');
 const returnsController = require('./returnsController');
 const db = require('../config/database');
+const logger = require('../utils/logger').createLogger('credit-notes');
 const { creditNoteUpload, downloadFileFromCloudinary, getFileUrl } = require('../utils/cloudinary');
 const { istDateString, istToday } = require('../utils/businessDates');
 const { resolveStoreId, isAdminUser } = require('../utils/storeScope');
+const salesCache = require('../utils/salesCache');
 
 // Middleware for file upload using Cloudinary
 const uploadMiddleware = creditNoteUpload.single('file');
@@ -13,8 +16,8 @@ const uploadMiddleware = creditNoteUpload.single('file');
 const uploadCreditNote = (req, res) => {
   uploadMiddleware(req, res, (err) => {
     if (err) {
-      console.error('Multer error:', err);
-      console.error('Multer error details:', {
+      logger.error('Multer error:', err);
+      logger.error('Multer error details:', {
         message: err.message,
         code: err.code,
         field: err.field
@@ -34,7 +37,7 @@ const uploadCreditNoteHandler = async (req, res) => {
     }
     
     if (!req.file) {
-      console.log('❌ No file uploaded');
+      logger.debug('❌ No file uploaded');
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
 
@@ -45,7 +48,7 @@ const uploadCreditNoteHandler = async (req, res) => {
     const cloudinaryUrl = cloudinaryFile.path; // Cloudinary URL
     const publicId = cloudinaryFile.public_id; // Cloudinary public ID
 
-    console.log('File uploaded to Cloudinary:', {
+    logger.debug('File uploaded to Cloudinary:', {
       fileName,
       originalName,
       cloudinaryUrl,
@@ -63,11 +66,11 @@ const uploadCreditNoteHandler = async (req, res) => {
       if (!Buffer.isBuffer(fileBuffer)) {
         fileBuffer = Buffer.from(fileBuffer);
       }
-      console.log('✅ Using file buffer directly, length:', fileBuffer.length);
+      logger.debug('✅ Using file buffer directly, length:', fileBuffer.length);
     } else if (req.file.path) {
       // If we have a Cloudinary path, download the file
-      console.log('Downloading file from Cloudinary:', req.file.path);
-      console.log('Public ID:', req.file.public_id);
+      logger.debug('Downloading file from Cloudinary:', req.file.path);
+      logger.debug('Public ID:', req.file.public_id);
       
       // If still no public_id, try to extract from path
       if (!actualPublicId && cloudinaryUrl) {
@@ -84,7 +87,7 @@ const uploadCreditNoteHandler = async (req, res) => {
           const match = cloudinaryUrl.match(pattern);
           if (match) {
             actualPublicId = match[1];
-            console.log('✅ Extracted public_id using pattern:', pattern.toString(), '->', actualPublicId);
+            logger.debug('✅ Extracted public_id using pattern:', pattern.toString(), '->', actualPublicId);
             break;
           }
         }
@@ -93,13 +96,13 @@ const uploadCreditNoteHandler = async (req, res) => {
       // Last resort: use original filename without extension
       if (!actualPublicId && originalName) {
         actualPublicId = originalName.replace(/\.[^/.]+$/, "");
-        console.log('Using original filename as public_id:', actualPublicId);
+        logger.debug('Using original filename as public_id:', actualPublicId);
       }
       
-      console.log('Using public_id for download:', actualPublicId);
+      logger.debug('Using public_id for download:', actualPublicId);
       
       if (!actualPublicId) {
-        console.error('No public_id found. File object:', {
+        logger.error('No public_id found. File object:', {
           cloudinaryUrl,
           publicId,
           fileName,
@@ -120,19 +123,19 @@ const uploadCreditNoteHandler = async (req, res) => {
       });
     }
     
-    // Parse the uploaded credit note using buffer (same as invoice and ROS receipt)
-    console.log('🔍 Starting credit note parsing...');
-    const parser = new CreditNoteParser();
-    const parsedData = await parser.parseFromBuffer(fileBuffer, originalName);
+    // Parse the uploaded credit note using buffer (same as invoice and ROS receipt, on a worker thread)
+    logger.debug('🔍 Starting credit note parsing...');
+    const parsedData = await parsePdf({ kind: 'creditNote', buffer: fileBuffer, fileName: originalName });
+    const parser = new CreditNoteParser(); // kept for validateParsedData (cheap, no parsing)
     
-    console.log('📊 Parse result:', {
+    logger.debug('📊 Parse result:', {
       success: parsedData.success,
       error: parsedData.error,
       creditNotesCount: parsedData.creditNotes?.length || 0
     });
     
     if (!parsedData.success) {
-      console.log('❌ Parse failed:', parsedData.error);
+      logger.debug('❌ Parse failed:', parsedData.error);
       return res.status(400).json({ success: false, error: parsedData.error });
     }
 
@@ -147,25 +150,25 @@ const uploadCreditNoteHandler = async (req, res) => {
     }
 
     // Store each credit note in the database (now split by return date)
-    console.log('📊 Starting to store credit notes in database...');
-    console.log('Number of credit notes to process:', parsedData.creditNotes.length);
+    logger.debug('📊 Starting to store credit notes in database...');
+    logger.debug('Number of credit notes to process:', parsedData.creditNotes.length);
     
     // First, let's test the database connection
     try {
       const [testQuery] = await db.execute('SELECT 1 as test');
-      console.log('✅ Database connection test successful:', testQuery);
+      logger.debug('✅ Database connection test successful:', testQuery);
     } catch (error) {
-      console.error('❌ Database connection test failed:', error);
+      logger.error('❌ Database connection test failed:', error);
       return res.status(500).json({ success: false, error: 'Database connection failed' });
     }
     
     const storedCreditNotes = [];
     for (const creditNote of parsedData.creditNotes) {
       try {
-        console.log(`Processing credit note: ${creditNote.creditNoteNumber}, date: ${creditNote.date}, return date: ${creditNote.returnDate}`);
+        logger.debug(`Processing credit note: ${creditNote.creditNoteNumber}, date: ${creditNote.date}, return date: ${creditNote.returnDate}`);
         
         // Check if this specific credit note + date combination already exists
-        console.log('Checking for existing credit note with:', {
+        logger.debug('Checking for existing credit note with:', {
           creditNoteNumber: creditNote.creditNoteNumber,
           date: creditNote.date,
           dateType: typeof creditNote.date
@@ -174,12 +177,12 @@ const uploadCreditNoteHandler = async (req, res) => {
         // First, let's check what's actually in the database
         const [allCreditNotes] = await db.execute('SELECT credit_note_number, date FROM credit_notes');
         const [countResult] = await db.execute('SELECT COUNT(*) as total FROM credit_notes');
-        console.log('Total credit notes in database:', countResult[0].total);
-        console.log('All existing credit notes in database:', allCreditNotes);
+        logger.debug('Total credit notes in database:', countResult[0].total);
+        logger.debug('All existing credit notes in database:', allCreditNotes);
         
         // Let's also check the table structure
         const [tableStructure] = await db.execute('DESCRIBE credit_notes');
-        console.log('Credit notes table structure:', tableStructure);
+        logger.debug('Credit notes table structure:', tableStructure);
         
         const storeId = effectiveStoreId;
         const entryReturnDate = creditNote.returnDate || creditNote.date;
@@ -188,7 +191,7 @@ const uploadCreditNoteHandler = async (req, res) => {
           [creditNote.creditNoteNumber, creditNote.date, storeId, entryReturnDate]
         );
         
-        console.log('Query result for existing credit notes:', {
+        logger.debug('Query result for existing credit notes:', {
           query: 'SELECT id, cloudinary_url FROM credit_notes WHERE credit_note_number = ? AND date = ?',
           params: [creditNote.creditNoteNumber, creditNote.date],
           resultCount: existing.length,
@@ -200,7 +203,7 @@ const uploadCreditNoteHandler = async (req, res) => {
           const existingCloudinaryUrl = existing[0].cloudinary_url;
           if (existingCloudinaryUrl === cloudinaryUrl) {
             // Same PDF, same credit note number, same return date - this is expected for split entries
-            console.log(`Credit note ${creditNote.creditNoteNumber} with return date ${creditNote.returnDate || creditNote.date} already exists from same file, skipping...`);
+            logger.debug(`Credit note ${creditNote.creditNoteNumber} with return date ${creditNote.returnDate || creditNote.date} already exists from same file, skipping...`);
             storedCreditNotes.push({
               creditNoteNumber: creditNote.creditNoteNumber,
               returnDate: creditNote.returnDate,
@@ -211,7 +214,7 @@ const uploadCreditNoteHandler = async (req, res) => {
             continue;
           } else {
             // Different PDF file, same credit note number/date/return date - reject just this entry, keep processing the rest
-            console.log(`Credit note ${creditNote.creditNoteNumber} (return ${entryReturnDate}) already exists from a different file, skipping...`);
+            logger.debug(`Credit note ${creditNote.creditNoteNumber} (return ${entryReturnDate}) already exists from a different file, skipping...`);
             storedCreditNotes.push({
               creditNoteNumber: creditNote.creditNoteNumber,
               returnDate: creditNote.returnDate,
@@ -222,7 +225,7 @@ const uploadCreditNoteHandler = async (req, res) => {
           }
         }
 
-        console.log('Inserting credit note into database with data:', {
+        logger.debug('Inserting credit note into database with data:', {
           creditNoteNumber: creditNote.creditNoteNumber,
           date: creditNote.date,
           returnDate: creditNote.returnDate || creditNote.date,
@@ -242,8 +245,9 @@ const uploadCreditNoteHandler = async (req, res) => {
           INSERT INTO credit_notes (
             credit_note_number, date, return_date, receiver_name, receiver_gstin, 
             reason, total_items, gross_value, net_value, 
-            file_name, original_name, cloudinary_url, cloudinary_public_id, items, created_at, store_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)
+            file_name, original_name, cloudinary_url, cloudinary_public_id, items, created_at, store_id,
+            source, imap_uid, imap_message_id, imap_filename
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?)
         `, [
           creditNote.creditNoteNumber,
           creditNote.date, // Original credit note date
@@ -259,11 +263,15 @@ const uploadCreditNoteHandler = async (req, res) => {
           cloudinaryUrl,
           actualPublicId,
           JSON.stringify(creditNote.items || []),
-          effectiveStoreId
+          effectiveStoreId,
+          req.body?.source || null,
+          req.body?.imap_uid || null,
+          req.body?.imap_message_id || null,
+          req.body?.imap_filename || null
         ]);
 
-        console.log('✅ Credit note inserted successfully with ID:', result.insertId);
-        console.log('✅ Inserted credit note details:', {
+        logger.debug('✅ Credit note inserted successfully with ID:', result.insertId);
+        logger.debug('✅ Inserted credit note details:', {
           id: result.insertId,
           creditNoteNumber: creditNote.creditNoteNumber,
           date: creditNote.date,
@@ -280,8 +288,8 @@ const uploadCreditNoteHandler = async (req, res) => {
           success: true
         });
       } catch (dbError) {
-        console.error(`❌ Database error for credit note ${creditNote.creditNoteNumber}:`, dbError);
-        console.error('Error details:', {
+        logger.error(`❌ Database error for credit note ${creditNote.creditNoteNumber}:`, dbError);
+        logger.error('Error details:', {
           message: dbError.message,
           code: dbError.code,
           errno: dbError.errno,
@@ -298,13 +306,18 @@ const uploadCreditNoteHandler = async (req, res) => {
       }
     }
 
+    // Credit notes retroactively change sales for their ORIGINAL invoice
+    // date (return_date - shelf_life), which can be any past date — clear
+    // the store's whole memoized sales cache.
+    salesCache.invalidateStore(effectiveStoreId);
+
     // Check if any credit notes were successfully stored
     const successfulUploads = storedCreditNotes.filter(cn => cn.success);
     const samePdfSkips = storedCreditNotes.filter(cn => cn.skipped);
     const failedUploads = storedCreditNotes.filter(cn => !cn.success && !cn.skipped);
     const differentPdfSkips = failedUploads.filter(cn => cn.error && cn.error.includes('already exists from a different file'));
     
-    console.log('📊 Final upload results:', {
+    logger.debug('📊 Final upload results:', {
       totalStored: storedCreditNotes.length,
       successful: successfulUploads.length,
       failed: failedUploads.length,
@@ -320,7 +333,7 @@ const uploadCreditNoteHandler = async (req, res) => {
         try {
           const returnDate = creditNote.returnDate;
           if (returnDate) {
-            console.log(`Auto-comparing credit note ${creditNote.creditNoteNumber} for date ${returnDate}`);
+            logger.debug(`Auto-comparing credit note ${creditNote.creditNoteNumber} for date ${returnDate}`);
             
             // Get pending returns for this date
             const [pendingReturns] = await db.execute(`
@@ -424,11 +437,11 @@ const uploadCreditNoteHandler = async (req, res) => {
                 totalProcessed: matches.length
               });
               
-              console.log(`Auto-comparison completed for ${creditNote.creditNoteNumber}: ${matches.filter(m => m.status === 'received').length} received, ${matches.filter(m => m.status === 'alert').length} alerts`);
+              logger.debug(`Auto-comparison completed for ${creditNote.creditNoteNumber}: ${matches.filter(m => m.status === 'received').length} received, ${matches.filter(m => m.status === 'alert').length} alerts`);
             }
           }
         } catch (compareError) {
-          console.error(`Error auto-comparing credit note ${creditNote.creditNoteNumber}:`, compareError);
+          logger.error(`Error auto-comparing credit note ${creditNote.creditNoteNumber}:`, compareError);
           comparisonResults.push({
             creditNoteNumber: creditNote.creditNoteNumber,
             returnDate: creditNote.returnDate,
@@ -477,9 +490,9 @@ const uploadCreditNoteHandler = async (req, res) => {
       parsedData
     });
   } catch (error) {
-    console.error('❌ Error uploading credit note:', error);
-    console.error('Error stack:', error.stack);
-    console.error('Error details:', {
+    logger.error('❌ Error uploading credit note:', error);
+    logger.error('Error stack:', error.stack);
+    logger.error('Error details:', {
       message: error.message,
       name: error.name,
       code: error.code
@@ -496,7 +509,7 @@ const uploadCreditNoteHandler = async (req, res) => {
 const parseCreditNote = (req, res) => {
   uploadMiddleware(req, res, (err) => {
     if (err) {
-      console.error('Multer error:', err);
+      logger.error('Multer error:', err);
       return res.status(400).json({ success: false, error: err.message });
     }
     parseCreditNoteHandler(req, res);
@@ -505,14 +518,14 @@ const parseCreditNote = (req, res) => {
 
 const parseCreditNoteHandler = async (req, res) => {
   try {
-    console.log('🔍 Credit note parse request received');
+    logger.debug('🔍 Credit note parse request received');
     
     if (!req.file) {
-      console.log('❌ No file uploaded');
+      logger.debug('❌ No file uploaded');
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
 
-    console.log('📄 File received:', {
+    logger.debug('📄 File received:', {
       originalname: req.file.originalname,
       filename: req.file.filename,
       size: req.file.size,
@@ -522,7 +535,13 @@ const parseCreditNoteHandler = async (req, res) => {
       url: req.file.url
     });
 
+    // Prefer the in-memory buffer — skips the Cloudinary download round-trip
+    let fileBuffer = req.file.buffer
+      ? (Buffer.isBuffer(req.file.buffer) ? req.file.buffer : Buffer.from(req.file.buffer))
+      : null;
+
     // Download file from Cloudinary for parsing with robust public_id extraction
+    if (!fileBuffer) {
     const { downloadFileFromCloudinary } = require('../utils/cloudinary');
     let publicId = req.file.public_id || req.file.filename;
     
@@ -541,7 +560,7 @@ const parseCreditNoteHandler = async (req, res) => {
         const match = req.file.path.match(pattern);
         if (match) {
           publicId = match[1];
-          console.log('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
+          logger.debug('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
           break;
         }
       }
@@ -550,13 +569,13 @@ const parseCreditNoteHandler = async (req, res) => {
     // Last resort: use original filename without extension
     if (!publicId && req.file.originalname) {
       publicId = req.file.originalname.replace(/\.[^/.]+$/, "");
-      console.log('Using original filename as public_id:', publicId);
+      logger.debug('Using original filename as public_id:', publicId);
     }
     
-    console.log('Using public_id:', publicId);
+    logger.debug('Using public_id:', publicId);
     
     if (!publicId) {
-      console.error('No public_id found. File object:', {
+      logger.error('No public_id found. File object:', {
         path: req.file.path,
         public_id: req.file.public_id,
         filename: req.file.filename,
@@ -568,28 +587,29 @@ const parseCreditNoteHandler = async (req, res) => {
       });
     }
     
-    const fileBuffer = await downloadFileFromCloudinary(publicId);
+    fileBuffer = await downloadFileFromCloudinary(publicId);
+    }
+
+    const parsedData = await parsePdf({ kind: 'creditNote', buffer: fileBuffer, fileName: req.file.originalname });
+    const parser = new CreditNoteParser(); // kept for validateParsedData (cheap, no parsing)
     
-    const parser = new CreditNoteParser();
-    const parsedData = await parser.parseFromBuffer(fileBuffer, req.file.originalname);
-    
-    console.log('📊 Parse result:', {
+    logger.debug('📊 Parse result:', {
       success: parsedData.success,
       error: parsedData.error,
       creditNotesCount: parsedData.creditNotes?.length || 0
     });
     
     if (!parsedData.success) {
-      console.log('❌ Parse failed:', parsedData.error);
+      logger.debug('❌ Parse failed:', parsedData.error);
       return res.status(400).json({ success: false, error: parsedData.error });
     }
 
     // Validate parsed data
     const validation = parser.validateParsedData(parsedData);
-    console.log('✅ Validation result:', validation);
+    logger.debug('✅ Validation result:', validation);
     
     if (!validation.isValid) {
-      console.log('❌ Validation failed:', validation.errors);
+      logger.debug('❌ Validation failed:', validation.errors);
       return res.status(400).json({ 
         success: false, 
         error: 'Invalid credit note format',
@@ -597,7 +617,7 @@ const parseCreditNoteHandler = async (req, res) => {
       });
     }
 
-    console.log('✅ Credit note parsed successfully, sending response');
+    logger.debug('✅ Credit note parsed successfully, sending response');
     res.json({ 
       success: true, 
       creditNotes: parsedData.creditNotes || [],
@@ -606,7 +626,7 @@ const parseCreditNoteHandler = async (req, res) => {
       message: 'Credit note parsed successfully'
     });
   } catch (error) {
-    console.error('❌ Error parsing credit note:', error);
+    logger.error('❌ Error parsing credit note:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -625,8 +645,8 @@ const parseCreditNoteFromPath = async (req, res) => {
       return res.status(404).json({ success: false, error: 'File not found' });
     }
 
-    const parser = new CreditNoteParser();
-    const parsedData = await parser.parseFromFile(fullFilePath);
+    const parsedData = await parsePdf({ kind: 'creditNote', filePath: fullFilePath });
+    const parser = new CreditNoteParser(); // kept for validateParsedData (cheap, no parsing)
     
     if (!parsedData.success) {
       return res.status(400).json({ success: false, error: parsedData.error });
@@ -678,7 +698,7 @@ const parseCreditNoteFromPath = async (req, res) => {
       processResults
     });
   } catch (error) {
-    console.error('Error parsing credit note:', error);
+    logger.error('Error parsing credit note:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -690,7 +710,7 @@ const processCreditNoteWithReturns = async (req, res, { creditNoteData, date }) 
     const result = await returnsController.processCreditNote(req, res, { creditNoteData, date });
     return result || { success: false, error: 'Processing failed' };
   } catch (error) {
-    console.error('Error processing credit note with returns:', error);
+    logger.error('Error processing credit note with returns:', error);
     throw error;
   }
 };
@@ -726,7 +746,7 @@ const getCreditNoteHistory = async (req, res) => {
       res.status(500).json({ success: false, error: 'Failed to fetch returns data' });
     }
   } catch (error) {
-    console.error('Error fetching credit note history:', error);
+    logger.error('Error fetching credit note history:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -790,7 +810,7 @@ const getMissingReturnDates = async (req, res) => {
       count: missingDates.length
     });
   } catch (error) {
-    console.error('Error fetching missing return dates:', error);
+    logger.error('Error fetching missing return dates:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -867,13 +887,15 @@ const storeCreditNote = async (req, res) => {
       }
     }
 
-    res.json({ 
-      success: true, 
+    salesCache.invalidateStore(storeId);
+
+    res.json({
+      success: true,
       message: 'Credit notes stored successfully',
       storedCreditNotes
     });
   } catch (error) {
-    console.error('Error storing credit note:', error);
+    logger.error('Error storing credit note:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -940,7 +962,7 @@ const getAllCreditNotes = async (req, res) => {
           }
           return true;
         } catch (e) {
-          console.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
+          logger.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
           return false;
         }
       });
@@ -969,7 +991,7 @@ const getAllCreditNotes = async (req, res) => {
               }
               return row.items;
             } catch (e) {
-              console.warn('Failed to parse items JSON:', e.message);
+              logger.warn('Failed to parse items JSON:', e.message);
               return [];
             }
           })(),
@@ -1025,7 +1047,7 @@ const getAllCreditNotes = async (req, res) => {
         }
         return true;
       } catch (e) {
-        console.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
+        logger.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
         return false;
       }
     });
@@ -1054,7 +1076,7 @@ const getAllCreditNotes = async (req, res) => {
             }
             return row.items;
           } catch (e) {
-            console.warn('Failed to parse items JSON:', e.message);
+            logger.warn('Failed to parse items JSON:', e.message);
             return [];
           }
         })(),
@@ -1062,7 +1084,7 @@ const getAllCreditNotes = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error fetching credit notes:', error);
+    logger.error('Error fetching credit notes:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1128,7 +1150,7 @@ const getCreditNoteDetails = async (req, res) => {
             }
             return creditNote.items;
           } catch (e) {
-            console.warn('Failed to parse items JSON in credit note details:', e.message);
+            logger.warn('Failed to parse items JSON in credit note details:', e.message);
             return [];
           }
         })(),
@@ -1136,7 +1158,7 @@ const getCreditNoteDetails = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching credit note details:', error);
+    logger.error('Error fetching credit note details:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1177,7 +1199,7 @@ const updateCreditNoteStatus = async (req, res) => {
       status 
     });
   } catch (error) {
-    console.error('Error updating credit note status:', error);
+    logger.error('Error updating credit note status:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1185,7 +1207,7 @@ const updateCreditNoteStatus = async (req, res) => {
 // Check if credit note exists in any ROS receipt and update status to cleared (reverse logic)
 const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber, storeId = null) => {
   try {
-    console.log(`Checking reverse logic for credit note: ${creditNoteNumber}`);
+    logger.debug(`Checking reverse logic for credit note: ${creditNoteNumber}`);
     
     // Check if this credit note number exists in any ROS receipt bills (same store only)
     const storeFilter = storeId ? ' AND store_id = ?' : '';
@@ -1197,7 +1219,7 @@ const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber, st
     `, [creditNoteNumber, ...storeParams]);
     
     if (rosReceipts.length > 0) {
-      console.log(`Found ${rosReceipts.length} ROS receipt(s) containing credit note ${creditNoteNumber}`);
+      logger.debug(`Found ${rosReceipts.length} ROS receipt(s) containing credit note ${creditNoteNumber}`);
       
       // Update credit note status to cleared
       await db.execute(`
@@ -1206,7 +1228,7 @@ const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber, st
         WHERE id = ?
       `, [creditNoteId]);
       
-      console.log(`Updated credit note ${creditNoteNumber} status to 'cleared' due to existing ROS receipt`);
+      logger.debug(`Updated credit note ${creditNoteNumber} status to 'cleared' due to existing ROS receipt`);
       
       // Record the clearing in ros_receipt_cleared_items for each matching ROS receipt
       for (const rosReceipt of rosReceipts) {
@@ -1222,14 +1244,14 @@ const checkAndUpdateCreditNoteStatus = async (creditNoteId, creditNoteNumber, st
             ON DUPLICATE KEY UPDATE amount = VALUES(amount)
           `, [rosReceipt.id, creditNoteId, creditNoteNumber, matchingBill.amount, storeId]);
           
-          console.log(`Recorded clearing for credit note ${creditNoteNumber} in ROS receipt ${rosReceipt.receipt_number}`);
+          logger.debug(`Recorded clearing for credit note ${creditNoteNumber} in ROS receipt ${rosReceipt.receipt_number}`);
         }
       }
     } else {
-      console.log(`No ROS receipt found containing credit note ${creditNoteNumber}`);
+      logger.debug(`No ROS receipt found containing credit note ${creditNoteNumber}`);
     }
   } catch (error) {
-    console.error('Error in reverse logic check:', error);
+    logger.error('Error in reverse logic check:', error);
     // Don't throw error - this is a background process
   }
 };
@@ -1305,7 +1327,7 @@ const getCreditNotesFromRosReceipts = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching credit notes from ROS receipts:', error);
+    logger.error('Error fetching credit notes from ROS receipts:', error);
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -1414,7 +1436,7 @@ const getCreditNotesInRos = async (req, res) => {
         }
         return true;
       } catch (e) {
-        console.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
+        logger.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
         return false;
       }
     });
@@ -1443,7 +1465,7 @@ const getCreditNotesInRos = async (req, res) => {
             }
             return row.items;
           } catch (e) {
-            console.warn('Failed to parse items JSON:', e.message);
+            logger.warn('Failed to parse items JSON:', e.message);
             return [];
           }
         })(),
@@ -1451,7 +1473,7 @@ const getCreditNotesInRos = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error fetching credit notes in ROS:', error);
+    logger.error('Error fetching credit notes in ROS:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1557,7 +1579,7 @@ const getCreditNotesNotInRos = async (req, res) => {
         }
         return true;
       } catch (e) {
-        console.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
+        logger.warn(`Skipping credit note ${row.id} due to invalid items JSON`);
         return false;
       }
     });
@@ -1586,7 +1608,7 @@ const getCreditNotesNotInRos = async (req, res) => {
             }
             return row.items;
           } catch (e) {
-            console.warn('Failed to parse items JSON:', e.message);
+            logger.warn('Failed to parse items JSON:', e.message);
             return [];
           }
         })(),
@@ -1594,7 +1616,7 @@ const getCreditNotesNotInRos = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error fetching credit notes not in ROS:', error);
+    logger.error('Error fetching credit notes not in ROS:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -1639,7 +1661,7 @@ const getTotalReturnCharges = async (req, res) => {
           creditNoteCount++;
         }
       } catch (e) {
-        console.warn(`Error parsing items for credit note ${row.id}:`, e);
+        logger.warn(`Error parsing items for credit note ${row.id}:`, e);
       }
     }
     
@@ -1650,7 +1672,7 @@ const getTotalReturnCharges = async (req, res) => {
       month
     });
   } catch (error) {
-    console.error('Error getting total return charges:', error);
+    logger.error('Error getting total return charges:', error);
     res.status(500).json({ success: false, error: 'Failed to get total return charges' });
   }
 };
@@ -1742,7 +1764,7 @@ const getReturnsYearComparison = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error in getReturnsYearComparison:', error);
+    logger.error('Error in getReturnsYearComparison:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };

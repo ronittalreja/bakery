@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('rollForwardFixedEvents');
 // Fixed Events Roll-Forward Job
 // Every Oct 31 (00:05 IST) creates next year's dates for every fixed event
 // and removes fixed events dated beyond next year.
@@ -21,7 +22,7 @@ async function rollForwardFixedEvents() {
     'DELETE FROM tomorrow_ai_events WHERE is_fixed_date = 1 AND year > ?',
     [nextYear]
   );
-  console.log(`[fixed-events] removed ${del.affectedRows} fixed event rows beyond ${nextYear}`);
+  logger.info(`[fixed-events] removed ${del.affectedRows} fixed event rows beyond ${nextYear}`);
 
   // All distinct fixed date patterns (name + store + month + day)
   const [rows] = await db.execute(`
@@ -58,7 +59,7 @@ async function rollForwardFixedEvents() {
     inserted++;
   }
 
-  console.log(`[fixed-events] roll-forward to ${nextYear}: inserted ${inserted} rows`);
+  logger.info(`[fixed-events] roll-forward to ${nextYear}: inserted ${inserted} rows`);
 }
 
 function start() {
@@ -67,10 +68,10 @@ function start() {
     try {
       await rollForwardFixedEvents();
     } catch (e) {
-      console.error('[fixed-events] roll-forward failed:', e.message);
+      logger.error('[fixed-events] roll-forward failed:', e.message);
     }
   }, { timezone: IST });
-  console.log('[fixed-events] roll-forward scheduled (Oct 31, 00:05 IST)');
+  logger.info('[fixed-events] roll-forward scheduled (Oct 31, 00:05 IST)');
 }
 
 module.exports = { start, rollForwardFixedEvents };

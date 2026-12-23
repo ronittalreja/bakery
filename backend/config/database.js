@@ -7,7 +7,14 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || 'pass123',
   database: process.env.DB_NAME || 'monginis_db',
   port: process.env.DB_PORT || 3306,
-  connectionLimit: 10,
+  connectionLimit: parseInt(process.env.DB_POOL_CONNECTION_LIMIT || '40', 10),
+  // Same resilience settings as config/storePools.js — queue instead of
+  // erroring when the pool is saturated, and fail fast on unreachable DB.
+  waitForConnections: true,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  connectTimeout: parseInt(process.env.DB_CONNECT_TIMEOUT_MS || '20000', 10),
   // DATETIME columns like sales.sale_date store IST wall-clock time. Return
   // them as 'YYYY-MM-DD HH:mm:ss' strings so the API doesn't mislabel the
   // wall-clock as a UTC instant (which shifted displayed times by +5:30).

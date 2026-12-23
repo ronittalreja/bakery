@@ -3,12 +3,15 @@ const express = require('express');
 const router = express.Router();
 const creditNoteController = require('../controllers/creditNoteController');
 const multer = require('multer');
+const { requestTimeout } = require('../utils/requestTimeout');
+const { uploadLimiter } = require('../utils/uploadRateLimit');
+const UPLOAD_TIMEOUT = 280000;
 
 // Upload credit note file
-router.post('/upload', creditNoteController.uploadCreditNote);
+router.post('/upload', uploadLimiter, requestTimeout(UPLOAD_TIMEOUT), creditNoteController.uploadCreditNote);
 
 // Parse and process credit note
-router.post('/parse', creditNoteController.parseCreditNote);
+router.post('/parse', uploadLimiter, requestTimeout(UPLOAD_TIMEOUT), creditNoteController.parseCreditNote);
 
 // Store parsed credit note
 router.post('/store', creditNoteController.storeCreditNote);

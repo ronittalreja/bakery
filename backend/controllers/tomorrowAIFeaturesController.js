@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('tomorrowAIFeaturesController');
 // Tomorrow AI Feature Generation Controller
 // Generates features for ML training from daily sales data
 
@@ -23,7 +24,7 @@ async function generateFeatures(req, res) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
 
-    console.log(`Generating features from ${startDate} to ${endDate}, store_id: ${storeId}`);
+    logger.debug(`Generating features from ${startDate} to ${endDate}, store_id: ${storeId}`);
 
     // Get all DISPLAY items (global catalog)
     const [displayProducts] = await db.execute(`
@@ -32,7 +33,7 @@ async function generateFeatures(req, res) {
       WHERE item_type = 'DISPLAY' AND active = TRUE
     `);
 
-    console.log(`Found ${displayProducts.length} DISPLAY products`);
+    logger.debug(`Found ${displayProducts.length} DISPLAY products`);
 
     let featuresGenerated = 0;
     const featureData = [];
@@ -52,7 +53,7 @@ async function generateFeatures(req, res) {
       }
     }
 
-    console.log(`✓ Generated ${featuresGenerated} feature records`);
+    logger.debug(`✓ Generated ${featuresGenerated} feature records`);
 
     res.json({
       success: true,
@@ -64,7 +65,7 @@ async function generateFeatures(req, res) {
     });
 
   } catch (error) {
-    console.error('Error generating features:', error);
+    logger.error('Error generating features:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -122,7 +123,7 @@ async function generateFeaturesForDate(date, mlGroupId, storeId) {
     return features;
 
   } catch (error) {
-    console.error(`Error generating features for ${date}, ${mlGroupId}:`, error);
+    logger.error(`Error generating features for ${date}, ${mlGroupId}:`, error);
     return null;
   }
 }
@@ -337,7 +338,7 @@ async function getFeatureData(req, res) {
     });
 
   } catch (error) {
-    console.error('Error fetching feature data:', error);
+    logger.error('Error fetching feature data:', error);
     res.status(500).json({
       success: false,
       error: error.message

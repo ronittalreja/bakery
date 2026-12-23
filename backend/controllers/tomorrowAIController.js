@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('tomorrowAIController');
 // Tomorrow AI Controller
 // Handles data sync from invoice/CRDR to Tomorrow AI tables
 // Does NOT modify existing invoice/CRDR tables
@@ -121,7 +122,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    console.log(`Starting sync for date: ${syncDate}, store_id: ${storeId}`);
+    logger.debug(`Starting sync for date: ${syncDate}, store_id: ${storeId}`);
 
     // 1. Fetch invoice items for the date from existing invoices table - filter by store_id
     const [invoiceItems] = await connection.execute(
@@ -136,7 +137,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
       [syncDate, storeId]
     );
 
-    console.log(`Found ${invoiceItems.length} invoice items for ${syncDate}`);
+    logger.debug(`Found ${invoiceItems.length} invoice items for ${syncDate}`);
 
     // 2. Fetch credit notes that could map to this date (return date on/after it) - filter by store_id
     const [creditNotes] = await connection.execute(
@@ -150,14 +151,14 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
       [storeId, syncDate, syncDate]
     );
 
-    console.log(`Found ${creditNotes.length} credit notes for ${syncDate}`);
+    logger.debug(`Found ${creditNotes.length} credit notes for ${syncDate}`);
 
     // 3. Product lookups for item_code/name matching
     const { byName: productsByName, byCode: productsByCode } = await getProductLookups(connection, storeId);
 
     // 4. Build credit note deductions attributed to their ORIGINAL invoice dates
     const deductionsByDate = buildCreditNoteDeductions(creditNotes, productsByName, productsByCode);
-    console.log(`Credit note entries for ${syncDate}: ${(deductionsByDate.get(syncDate) || []).length}`);
+    logger.debug(`Credit note entries for ${syncDate}: ${(deductionsByDate.get(syncDate) || []).length}`);
 
     // 5. Calculate net sales (invoice - credit notes on their original invoice date)
     // Aggregate invoice qty per item across ALL invoices for the date first,
@@ -178,7 +179,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
       }
     }
 
-    console.log(`Calculated net sales for ${netSalesMap.size} unique items`);
+    logger.debug(`Calculated net sales for ${netSalesMap.size} unique items`);
 
     // 5. Map item names to ml_group_id using product_master and aliases
     // Check aliases first for renamed items, then product_master
@@ -232,7 +233,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
       recordsInserted++;
     }
 
-    console.log(`Sync: ${recordsInserted} inserted, ${aliasMatches} matched via aliases, ${skippedProducts} skipped (not in product_master)`);
+    logger.debug(`Sync: ${recordsInserted} inserted, ${aliasMatches} matched via aliases, ${skippedProducts} skipped (not in product_master)`);
 
     // 6. Log the sync
     await connection.execute(
@@ -244,7 +245,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
 
     await connection.commit();
 
-    console.log(`✓ Sync completed: ${recordsInserted} records processed`);
+    logger.debug(`✓ Sync completed: ${recordsInserted} records processed`);
 
     return {
       date: syncDate,
@@ -255,7 +256,7 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
 
   } catch (error) {
     if (connection) await connection.rollback();
-    console.error('Error syncing sales to Tomorrow AI:', error);
+    logger.error('Error syncing sales to Tomorrow AI:', error);
 
     // Log the failure
     if (connection) {
@@ -301,10 +302,10 @@ async function fullHistoricalSync(req, res) {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    console.log('Starting full historical sync (bulk mode)...');
+    logger.debug('Starting full historical sync (bulk mode)...');
 
     const storeId = req.user?.store_id;
-    console.log(`Syncing for store_id: ${storeId}`);
+    logger.debug(`Syncing for store_id: ${storeId}`);
 
     // Get all invoice dates - filter by store_id
     const [dates] = await connection.execute(
@@ -315,7 +316,7 @@ async function fullHistoricalSync(req, res) {
       [storeId]
     );
 
-    console.log(`Found ${dates.length} unique dates to sync`);
+    logger.debug(`Found ${dates.length} unique dates to sync`);
 
     // Get count of total synced dates for this store
     const [countResult] = await connection.execute(
@@ -324,14 +325,14 @@ async function fullHistoricalSync(req, res) {
        WHERE store_id = ?`,
       [storeId]
     );
-    console.log('Total synced dates count for store:', countResult[0].count);
+    logger.debug('Total synced dates count for store:', countResult[0].count);
 
     let datesToSync;
     let fullSyncedDateSet = new Set();
 
     // If table is empty, we need to sync all dates
     if (countResult[0].count === 0) {
-      console.log('tomorrow_ai_daily_sales table is empty, syncing all dates');
+      logger.debug('tomorrow_ai_daily_sales table is empty, syncing all dates');
       datesToSync = dates;
     } else {
       // Get ALL synced dates for this store for proper comparison
@@ -344,8 +345,8 @@ async function fullHistoricalSync(req, res) {
         fullSyncedDateSet.add(toBusinessDate(d.sale_date));
       });
 
-      console.log(`Found ${fullSyncedDateSet.size} total dates already synced`);
-      console.log('Synced dates sample:', Array.from(fullSyncedDateSet).slice(0, 5));
+      logger.debug(`Found ${fullSyncedDateSet.size} total dates already synced`);
+      logger.debug('Synced dates sample:', Array.from(fullSyncedDateSet).slice(0, 5));
 
       // Filter out already synced dates
       datesToSync = dates.filter(
@@ -353,7 +354,7 @@ async function fullHistoricalSync(req, res) {
       );
     }
 
-    console.log(`Need to sync ${datesToSync.length} dates`);
+    logger.debug(`Need to sync ${datesToSync.length} dates`);
 
     if (datesToSync.length === 0) {
       await connection.commit();
@@ -371,7 +372,7 @@ async function fullHistoricalSync(req, res) {
     }
 
     // BULK SYNC: Fetch all data at once
-    console.log('Fetching all invoice items in bulk...');
+    logger.debug('Fetching all invoice items in bulk...');
     const dateStrings = datesToSync.map(d => toBusinessDate(d.sale_date));
 
     const placeholders = dateStrings.map(() => '?').join(',');
@@ -386,12 +387,12 @@ async function fullHistoricalSync(req, res) {
       [...dateStrings, storeId]
     );
 
-    console.log(`Fetched ${invoiceItems.length} invoice items`);
+    logger.debug(`Fetched ${invoiceItems.length} invoice items`);
 
     // Fetch ALL credit notes for the store - deductions are attributed to the
     // original invoice date (return date - shelf life), which can precede the
     // credit note's own date, so we cannot filter by the synced dates
-    console.log('Fetching all credit notes in bulk...');
+    logger.debug('Fetching all credit notes in bulk...');
     const [creditNotes] = await connection.execute(
       `SELECT id, items, return_date, date as cn_date
        FROM credit_notes
@@ -399,14 +400,14 @@ async function fullHistoricalSync(req, res) {
       [storeId]
     );
 
-    console.log(`Fetched ${creditNotes.length} credit notes`);
+    logger.debug(`Fetched ${creditNotes.length} credit notes`);
 
     // Product lookups for item_code/name matching
     const { byName: productsByName, byCode: productsByCode } = await getProductLookups(connection, storeId);
 
     // Build credit note deductions keyed by ORIGINAL invoice date
     const deductionsByDate = buildCreditNoteDeductions(creditNotes, productsByName, productsByCode);
-    console.log(`Credit note deduction dates: ${deductionsByDate.size}`);
+    logger.debug(`Credit note deduction dates: ${deductionsByDate.size}`);
 
     // Aggregate invoice qty per item per date across ALL invoices first,
     // then subtract credit qty once per item per date
@@ -439,7 +440,7 @@ async function fullHistoricalSync(req, res) {
     }
 
     // Get all aliases and products in bulk
-    console.log('Fetching product mappings in bulk...');
+    logger.debug('Fetching product mappings in bulk...');
     const [aliases] = await connection.execute(
       `SELECT
         pa.historical_item_code,
@@ -465,7 +466,7 @@ async function fullHistoricalSync(req, res) {
       productMap.set(p.name, p.ml_group_id);
     });
 
-    console.log(`Loaded ${aliases.length} aliases, ${products.length} products`);
+    logger.debug(`Loaded ${aliases.length} aliases, ${products.length} products`);
 
     // Prepare bulk insert
     const bulkInserts = [];
@@ -492,7 +493,7 @@ async function fullHistoricalSync(req, res) {
       }
     }
 
-    console.log(`Prepared ${bulkInserts.length} records for bulk insert`);
+    logger.debug(`Prepared ${bulkInserts.length} records for bulk insert`);
 
     // Bulk insert in batches of 1000
     const batchSize = 1000;
@@ -512,12 +513,12 @@ async function fullHistoricalSync(req, res) {
       );
 
       insertedCount += batch.length;
-      console.log(`Bulk insert progress: ${insertedCount}/${bulkInserts.length} records`);
+      logger.debug(`Bulk insert progress: ${insertedCount}/${bulkInserts.length} records`);
     }
 
     await connection.commit();
 
-    console.log(`✓ Bulk sync completed: ${insertedCount} records, ${aliasMatches} matched via aliases, ${skippedProducts} skipped`);
+    logger.debug(`✓ Bulk sync completed: ${insertedCount} records, ${aliasMatches} matched via aliases, ${skippedProducts} skipped`);
 
     res.json({
       success: true,
@@ -533,7 +534,7 @@ async function fullHistoricalSync(req, res) {
 
   } catch (error) {
     if (connection) await connection.rollback();
-    console.error('Error in bulk historical sync:', error);
+    logger.error('Error in bulk historical sync:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -637,7 +638,7 @@ async function syncSingleDate(connection, syncDate, storeId) {
     recordsInserted++;
   }
 
-  console.log(`Sync for ${syncDate}: ${recordsInserted} inserted, ${aliasMatches} matched via aliases, ${skippedProducts} skipped`);
+  logger.debug(`Sync for ${syncDate}: ${recordsInserted} inserted, ${aliasMatches} matched via aliases, ${skippedProducts} skipped`);
   return { recordsInserted, skippedProducts, aliasMatches };
 }
 
@@ -691,7 +692,7 @@ async function getDailySalesData(req, res) {
     });
 
   } catch (error) {
-    console.error('Error fetching daily sales data:', error);
+    logger.error('Error fetching daily sales data:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -738,7 +739,7 @@ async function getSyncProgress(req, res) {
     });
 
   } catch (error) {
-    console.error('Error fetching sync progress:', error);
+    logger.error('Error fetching sync progress:', error);
     res.status(500).json({
       success: false,
       error: error.message

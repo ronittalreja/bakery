@@ -1,5 +1,5 @@
 // File: backend/controllers/invoiceController.js
-const InvoiceParser = require('../utils/invoiceParser');
+const { parsePdf } = require('../utils/parsePool');
 const { downloadFileFromCloudinary } = require('../utils/cloudinary');
 const Invoice = require('../models/Invoice');
 const InvoiceItem = require('../models/InvoiceItem');
@@ -8,13 +8,15 @@ const StockBatch = require('../models/StockBatch');
 const fs = require('fs').promises;
 const path = require('path');
 const db = require('../config/database');
+const logger = require('../utils/logger').createLogger('invoices');
 const { istDateString, istToday, addDays: addDaysIST } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
+const salesCache = require('../utils/salesCache');
 
 // Parse multiple invoices from a single PDF
 const parseMultipleInvoices = async (req, res) => {
   try {
-    console.log('Received parse request:', {
+    logger.debug('Received parse request:', {
       query: req.query,
       body: req.body,
       file: !!req.file,
@@ -31,13 +33,11 @@ const parseMultipleInvoices = async (req, res) => {
       buffer = Buffer.from(buffer);
     }
     
-    console.log('Parse Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    logger.debug('Parse Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
-    const invoiceParser = new InvoiceParser();
-
-    // Parse PDF (pdfjs position-aware extraction inside the parser)
-    const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
-    console.log('Parse Multiple - parsed invoices:', parsedData.totalInvoices);
+    // Parse PDF (pdfjs position-aware extraction inside the parser, on a worker thread)
+    const parsedData = await parsePdf({ kind: 'invoice', buffer, fileName: req.file?.originalname || 'invoice.pdf' });
+    logger.debug('Parse Multiple - parsed invoices:', parsedData.totalInvoices);
 
     if (!parsedData.success) {
       return res.status(400).json({ 
@@ -48,7 +48,7 @@ const parseMultipleInvoices = async (req, res) => {
 
     return res.json(parsedData);
   } catch (error) {
-    console.error('Multiple invoice parsing error:', error);
+    logger.error('Multiple invoice parsing error:', error);
     res.status(500).json({ 
       success: false, 
       error: `Failed to parse invoices: ${error.message}` 
@@ -67,13 +67,22 @@ const computeGrmLossValue = (invoicePrice) => Number((invoicePrice * 0.15).toFix
 
 // Bulk uploads set BULK_QUIET=1 to silence per-item logging
 const BULK_QUIET = !!process.env.BULK_QUIET;
-const dlog = BULK_QUIET ? () => {} : (...args) => console.log(...args);
+const dlog = BULK_QUIET ? () => {} : (...args) => logger.debug(...args);
 
 // Insert one parsed invoice + items + product/stock updates inside a transaction
 // existingInvoiceId: when an invoice row already exists as a header-only stub
 // (created by ROS receipt processing before the real invoice PDF arrived),
 // reuse it and fill in items/stock instead of skipping or duplicating.
-const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoiceId = null) => {
+// Pull email-source fields off the multipart body (set by storeSetupWorker /
+// storeEmailSync when the PDF came from a store mailbox via IMAP).
+const sourceMetaFromBody = (body = {}) => ({
+  source: body.source || null,
+  imapUid: body.imap_uid || null,
+  imapMessageId: body.imap_message_id || null,
+  imapFilename: body.imap_filename || null,
+});
+
+const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoiceId = null, sourceMeta = null) => {
   // Retry on InnoDB deadlocks - concurrent bulk workers can lock stock_batches/products
   for (let attempt = 1; attempt <= 4; attempt++) {
     const connection = await db.getConnection();
@@ -90,7 +99,11 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
           store: parsedData.store,
           totalAmount: parsedData.totalAmount,
           fileReference: fileName,
-          store_id: storeId
+          store_id: storeId,
+          source: sourceMeta?.source || null,
+          imapUid: sourceMeta?.imapUid || null,
+          imapMessageId: sourceMeta?.imapMessageId || null,
+          imapFilename: sourceMeta?.imapFilename || null
         },
         connection
       );
@@ -102,8 +115,13 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         throw new Error(`Invoice stub ${invoiceId} no longer exists`);
       }
       await connection.execute(
-        'UPDATE invoices SET file_reference = ?, total_amount = ?, status = COALESCE(status, ?) WHERE id = ?',
-        [fileName, parsedData.totalAmount, 'uploaded', invoiceId]
+        `UPDATE invoices SET file_reference = ?, total_amount = ?, status = COALESCE(status, ?),
+           source = COALESCE(source, ?), imap_uid = COALESCE(imap_uid, ?),
+           imap_message_id = COALESCE(imap_message_id, ?), imap_filename = COALESCE(imap_filename, ?)
+         WHERE id = ?`,
+        [fileName, parsedData.totalAmount, 'uploaded',
+         sourceMeta?.source || null, sourceMeta?.imapUid || null,
+         sourceMeta?.imapMessageId || null, sourceMeta?.imapFilename || null, invoiceId]
       );
     }
 
@@ -121,11 +139,19 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
     const sortedItems = [...parsedData.items].sort((a, b) =>
       String(a.itemCode).localeCompare(String(b.itemCode))
     );
+    // Rows collected during the per-item loop and inserted as two multi-row
+    // statements after it — same rows, same order, far fewer round-trips.
+    const invoiceItemRows = [];
+    const stockBatchRows = [];
+
     for (const item of sortedItems) {
       dlog(`Processing item: ${item.itemCode} - ${item.itemName}, rate: ${item.rate}`);
-      
-      let [product] = await connection.execute('SELECT id, invoice_price, sale_price, gst_rate, name FROM products WHERE item_code = ?', [item.itemCode]);
+
+      let [product] = await connection.execute('SELECT id, invoice_price, sale_price, gst_rate, name, shelf_life_days FROM products WHERE item_code = ?', [item.itemCode]);
       let productId;
+      // Effective shelf_life_days AFTER this item's product write — used for
+      // batch expiry. Mirrors the old post-update re-query without a round-trip.
+      let itemShelfLifeDays = null;
       
       if (product && product.length > 0) {
         productId = product[0].id;
@@ -172,7 +198,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
                 (product[0].gst_rate === null || Number(product[0].gst_rate) !== newRate)) {
               await connection.execute('UPDATE products SET gst_rate = ?, updated_at = NOW() WHERE id = ?', [newRate, productId]);
             }
-          } catch (e) { console.warn('product_gst_history update failed:', e.message); }
+          } catch (e) { logger.warn('product_gst_history update failed:', e.message); }
         }
 
         // For historical invoices, don't update product prices - preserve current prices
@@ -187,6 +213,8 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
               'UPDATE products SET name = ?, invoice_price = ?, sale_price = ?, grm_value = ?, category = COALESCE(category, ?), shelf_life_days = COALESCE(shelf_life_days, ?), updated_at = NOW() WHERE id = ?',
               [item.itemName, item.rate, newMrp, newGrmValue, inferred.category || null, inferred.shelf_life_days ?? null, productId]
             );
+            // Post-update shelf life = existing ?? inferred (COALESCE semantics)
+            itemShelfLifeDays = product[0].shelf_life_days ?? inferred.shelf_life_days ?? null;
             dlog(`✓ Updated product ${item.itemCode}: invoice_price ${currentInvoicePrice} -> ${item.rate}, sale_price ${currentSalePrice} -> ${newMrp}`);
 
             // Track price changes: flag the invoice/item so UI can highlight it
@@ -204,15 +232,17 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
               dlog(`⚑ Price change recorded for ${item.itemCode}: ${currentInvoicePrice} -> ${item.rate}`);
             }
           } catch (updateError) {
-            console.error(`✗ Failed to update product ${item.itemCode}:`, updateError);
+            logger.error(`✗ Failed to update product ${item.itemCode}:`, updateError);
             throw updateError;
           }
         } else {
           dlog(`⏭ Historical invoice - skipping product price update for ${item.itemCode}, preserving current prices`);
+          itemShelfLifeDays = product[0].shelf_life_days ?? null;
         }
       } else {
         dlog(`Product not found for item_code ${item.itemCode}, creating new product`);
         const inferred = Product.inferCategoryAndShelfLife(item.itemCode);
+        itemShelfLifeDays = inferred.shelf_life_days ?? null;
         const newMrp = computeMrp(item.rate);
         const newGrmValue = computeGrmLossValue(item.rate);
         
@@ -231,7 +261,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
                 [storeId, productId, item.itemCode, item.itemName,
                  Number(item.gstRate), istDateString(parsedData.invoiceDate) || istToday(), invoiceId, parsedData.invoiceNo]
               );
-            } catch (e) { console.warn('product_gst_history insert failed:', e.message); }
+            } catch (e) { logger.warn('product_gst_history insert failed:', e.message); }
           }
           dlog(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
         } catch (insertError) {
@@ -249,34 +279,30 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
               throw insertError;
             }
           } else {
-            console.error(`✗ Failed to create product ${item.itemCode}:`, insertError);
+            logger.error(`✗ Failed to create product ${item.itemCode}:`, insertError);
             throw insertError;
           }
         }
       }
 
-      await InvoiceItem.create(
-        {
-          invoiceId,
-          store_id: storeId,
-          slNo: item.slNo,
-          itemCode: item.itemCode,
-          itemName: item.itemName,
-          hsnCode: item.hsnCode,
-          qty: item.qty,
-          uom: item.uom,
-          rate: item.rate,
-          total: item.total,
-          taxableValue: item.taxableValue,
-          gstRate: item.gstRate,
-          gstAmount: item.gstAmount,
-        },
-        connection
-      );
+      invoiceItemRows.push({
+        invoiceId,
+        store_id: storeId,
+        slNo: item.slNo,
+        itemCode: item.itemCode,
+        itemName: item.itemName,
+        hsnCode: item.hsnCode,
+        qty: item.qty,
+        uom: item.uom,
+        rate: item.rate,
+        total: item.total,
+        taxableValue: item.taxableValue,
+        gstRate: item.gstRate,
+        gstAmount: item.gstAmount,
+      });
 
       // Compute expiry using product shelf_life_days (0 means no expiry)
-      const [[productRow]] = await connection.execute('SELECT shelf_life_days FROM products WHERE id = ?', [productId]);
-      const shelfLifeDays = productRow ? Number(productRow.shelf_life_days ?? 0) : 0;
+      const shelfLifeDays = Number(itemShelfLifeDays ?? 0);
       const invDateStr = istDateString(parsedData.invoiceDate);
       let expiryDateStr = '2099-12-31';
       if (shelfLifeDays && invDateStr) {
@@ -290,23 +316,27 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
       
       dlog(`Creating stock batch with prices: invoice=${batchInvoicePrice}, sale=${batchSalePrice} (historical: ${isHistorical})`);
 
-      await StockBatch.create(
-        {
-          productId,
-          quantity: item.qty,
-          expiryDate: expiryDateStr,
-          invoiceDate: parsedData.invoiceDate,
-          invoiceReference: parsedData.invoiceNo,
-          invoicePrice: batchInvoicePrice,
-          salePrice: batchSalePrice,
-          storeId: storeId
-        },
-        connection
-      );
+      stockBatchRows.push({
+        productId,
+        quantity: item.qty,
+        expiryDate: expiryDateStr,
+        invoiceDate: parsedData.invoiceDate,
+        invoiceReference: parsedData.invoiceNo,
+        invoicePrice: batchInvoicePrice,
+        salePrice: batchSalePrice,
+        storeId: storeId
+      });
     }
 
+    // Bulk-insert collected rows — identical data/order, one round-trip each
+    // (chunked inside bulkCreate for very large invoices).
+    await InvoiceItem.bulkCreate(invoiceItemRows, connection);
+    await StockBatch.bulkCreate(stockBatchRows, connection);
 
     await connection.commit();
+
+    // Invalidate the memoized sales computation for this invoice's date
+    salesCache.invalidateDate(storeId, istDateString(parsedData.invoiceDate));
 
     // Check if this invoice appears in any existing ROS receipts and update status.
     // Skipped during bulk uploads (BULK_QUIET) - reconcileClearedStatuses covers it.
@@ -330,7 +360,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
 
 const uploadInvoice = async (req, res) => {
   try {
-    console.log('Received upload request:', {
+    logger.debug('Received upload request:', {
       query: req.query,
       body: req.body,
       file: !!req.file,
@@ -342,7 +372,7 @@ const uploadInvoice = async (req, res) => {
 
     const isPreview = req.query.preview === 'true';
     
-    console.log('File info:', {
+    logger.debug('File info:', {
       fieldname: req.file.fieldname,
       originalname: req.file.originalname,
       mimetype: req.file.mimetype,
@@ -360,11 +390,11 @@ const uploadInvoice = async (req, res) => {
       if (!Buffer.isBuffer(buffer)) {
         buffer = Buffer.from(buffer);
       }
-      console.log('✅ Using file buffer directly, length:', buffer.length);
+      logger.debug('✅ Using file buffer directly, length:', buffer.length);
     } else if (req.file.path) {
       // If we have a Cloudinary path, download the file
-      console.log('Downloading file from Cloudinary:', req.file.path);
-      console.log('Public ID:', req.file.public_id);
+      logger.debug('Downloading file from Cloudinary:', req.file.path);
+      logger.debug('Public ID:', req.file.public_id);
       
       // Use the same improved approach as checkInvoice
       let publicId = req.file.public_id || req.file.filename;
@@ -384,7 +414,7 @@ const uploadInvoice = async (req, res) => {
           const match = req.file.path.match(pattern);
           if (match) {
             publicId = match[1];
-            console.log('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
+            logger.debug('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
             break;
           }
         }
@@ -393,10 +423,10 @@ const uploadInvoice = async (req, res) => {
       // Last resort: use original filename without extension
       if (!publicId && req.file.originalname) {
         publicId = req.file.originalname.replace(/\.[^/.]+$/, "");
-        console.log('Using original filename as public_id:', publicId);
+        logger.debug('Using original filename as public_id:', publicId);
       }
       
-      console.log('Using public_id:', publicId);
+      logger.debug('Using public_id:', publicId);
       
       if (!publicId) {
         return res.status(400).json({ 
@@ -413,22 +443,20 @@ const uploadInvoice = async (req, res) => {
       });
     }
     
-    console.log('Upload - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    logger.debug('Upload - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
     // Try to parse multiple invoices first
-    const invoiceParser = new InvoiceParser();
-
-    const multipleInvoicesData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+    const multipleInvoicesData = await parsePdf({ kind: 'invoice', buffer, fileName: req.file?.originalname || 'invoice.pdf' });
     
     let parsedData;
     
     // If multiple invoices found, use the first one for backward compatibility
     if (multipleInvoicesData.success && multipleInvoicesData.invoices.length > 0) {
-      console.log(`Found ${multipleInvoicesData.invoices.length} invoices, using first one for upload`);
+      logger.debug(`Found ${multipleInvoicesData.invoices.length} invoices, using first one for upload`);
       parsedData = multipleInvoicesData.invoices[0];
     } else {
       // Fallback: try to parse as single invoice using the new parser
-      console.log('No multiple invoices found, trying single invoice parsing');
+      logger.debug('No multiple invoices found, trying single invoice parsing');
       if (multipleInvoicesData.success && multipleInvoicesData.invoices.length === 0) {
         return res.status(400).json({ success: false, error: 'No valid invoices found in the PDF' });
       } else {
@@ -436,7 +464,7 @@ const uploadInvoice = async (req, res) => {
       }
     }
     
-    console.log('Parsed invoice data:', parsedData);
+    logger.debug('Parsed invoice data:', parsedData);
 
     // Validate parsed data
     if (
@@ -565,23 +593,23 @@ const uploadInvoice = async (req, res) => {
             continue;
           }
           try {
-            await insertInvoiceRecord(inv, storeId, fileName, existing[0].id);
+            await insertInvoiceRecord(inv, storeId, fileName, existing[0].id, sourceMetaFromBody(req.body));
             healedUploads.push({ invoiceNo: inv.invoiceNo });
           } catch (healError) {
-            console.error(`Failed to heal stub invoice ${inv.invoiceNo}:`, healError);
+            logger.error(`Failed to heal stub invoice ${inv.invoiceNo}:`, healError);
             failedUploads.push({ invoiceNo: inv.invoiceNo, error: healError.message });
           }
           continue;
         }
 
-        await insertInvoiceRecord(inv, storeId, fileName);
+        await insertInvoiceRecord(inv, storeId, fileName, null, sourceMetaFromBody(req.body));
         successfulUploads.push({
           invoiceNo: inv.invoiceNo,
           itemsCount: inv.items.length,
           totalAmount: inv.totalAmount,
         });
       } catch (invError) {
-        console.error(`Error processing invoice ${inv?.invoiceNo || 'unknown'}:`, invError);
+        logger.error(`Error processing invoice ${inv?.invoiceNo || 'unknown'}:`, invError);
         failedUploads.push({ invoiceNo: inv?.invoiceNo || 'Unknown', error: invError.message });
       }
     }
@@ -615,7 +643,7 @@ const uploadInvoice = async (req, res) => {
       failedUploads,
     });
   } catch (error) {
-    console.error('Invoice processing error:', error);
+    logger.error('Invoice processing error:', error);
     res.status(500).json({ success: false, error: `Failed to process invoice: ${error.message}` });
   }
 };
@@ -628,7 +656,7 @@ const verifyInvoice = async (req, res) => {
     }
     res.json({ success: true, message: 'Invoice verified successfully' });
   } catch (error) {
-    console.error('Invoice verification error:', error);
+    logger.error('Invoice verification error:', error);
     res.status(500).json({ success: false, error: `Failed to verify invoice: ${error.message}` });
   }
 };
@@ -636,7 +664,7 @@ const verifyInvoice = async (req, res) => {
 // Check if invoice exists in any ROS receipt and update status to cleared (reverse logic)
 const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection, storeId = null) => {
   try {
-    console.log(`Checking reverse logic for invoice: ${invoiceNumber}`);
+    logger.debug(`Checking reverse logic for invoice: ${invoiceNumber}`);
     
     // Check if this invoice number exists in any ROS receipt bills (same store only)
     const storeFilter = storeId ? ' AND store_id = ?' : '';
@@ -648,7 +676,7 @@ const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection,
     `, [invoiceNumber, ...storeParams]);
     
     if (rosReceipts.length > 0) {
-      console.log(`Found ${rosReceipts.length} ROS receipt(s) containing invoice ${invoiceNumber}`);
+      logger.debug(`Found ${rosReceipts.length} ROS receipt(s) containing invoice ${invoiceNumber}`);
       
       // Update invoice status to cleared
       await connection.execute(`
@@ -657,7 +685,7 @@ const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection,
         WHERE id = ?
       `, [invoiceId]);
       
-      console.log(`Updated invoice ${invoiceNumber} status to 'cleared' due to existing ROS receipt`);
+      logger.debug(`Updated invoice ${invoiceNumber} status to 'cleared' due to existing ROS receipt`);
       
       // Record the clearing in ros_receipt_cleared_items for each matching ROS receipt
       for (const rosReceipt of rosReceipts) {
@@ -673,14 +701,14 @@ const checkAndUpdateInvoiceStatus = async (invoiceId, invoiceNumber, connection,
             VALUES (?, 'invoice', ?, ?, ?, ?)
           `, [rosReceipt.id, invoiceId, invoiceNumber, matchingBill.amount, storeId]);
           
-          console.log(`Recorded clearing for invoice ${invoiceNumber} in ROS receipt ${rosReceipt.receipt_number}`);
+          logger.debug(`Recorded clearing for invoice ${invoiceNumber} in ROS receipt ${rosReceipt.receipt_number}`);
         }
       }
     } else {
-      console.log(`No ROS receipt found containing invoice ${invoiceNumber}`);
+      logger.debug(`No ROS receipt found containing invoice ${invoiceNumber}`);
     }
   } catch (error) {
-    console.error('Error checking reverse logic for invoice:', error);
+    logger.error('Error checking reverse logic for invoice:', error);
     // Don't throw error - this is a nice-to-have feature
   }
 };
@@ -691,7 +719,7 @@ const checkInvoice = async (req, res) => {
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
     
-    console.log('File info:', {
+    logger.debug('File info:', {
       fieldname: req.file.fieldname,
       originalname: req.file.originalname,
       mimetype: req.file.mimetype,
@@ -709,11 +737,11 @@ const checkInvoice = async (req, res) => {
       if (!Buffer.isBuffer(buffer)) {
         buffer = Buffer.from(buffer);
       }
-      console.log('✅ Using file buffer directly, length:', buffer.length);
+      logger.debug('✅ Using file buffer directly, length:', buffer.length);
     } else if (req.file.path) {
       // If we have a Cloudinary path, download the file
-      console.log('Downloading file from Cloudinary:', req.file.path);
-      console.log('Public ID:', req.file.public_id);
+      logger.debug('Downloading file from Cloudinary:', req.file.path);
+      logger.debug('Public ID:', req.file.public_id);
       
       // Use the same approach as ROS receipt controller with better fallbacks
       let publicId = req.file.public_id || req.file.filename;
@@ -733,7 +761,7 @@ const checkInvoice = async (req, res) => {
           const match = req.file.path.match(pattern);
           if (match) {
             publicId = match[1];
-            console.log('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
+            logger.debug('✅ Extracted public_id using pattern:', pattern.toString(), '->', publicId);
             break;
           }
         }
@@ -742,13 +770,13 @@ const checkInvoice = async (req, res) => {
       // Last resort: use original filename without extension
       if (!publicId && req.file.originalname) {
         publicId = req.file.originalname.replace(/\.[^/.]+$/, "");
-        console.log('Using original filename as public_id:', publicId);
+        logger.debug('Using original filename as public_id:', publicId);
       }
       
-      console.log('Using public_id:', publicId);
+      logger.debug('Using public_id:', publicId);
       
       if (!publicId) {
-        console.error('No public_id found. File object:', {
+        logger.error('No public_id found. File object:', {
           path: req.file.path,
           public_id: req.file.public_id,
           originalname: req.file.originalname,
@@ -763,7 +791,7 @@ const checkInvoice = async (req, res) => {
       try {
         buffer = await downloadFileFromCloudinary(publicId);
       } catch (downloadError) {
-        console.error('Error downloading file from Cloudinary:', downloadError);
+        logger.error('Error downloading file from Cloudinary:', downloadError);
         return res.status(400).json({ 
           success: false, 
           error: `Failed to download file from Cloudinary: ${downloadError.message}` 
@@ -776,13 +804,11 @@ const checkInvoice = async (req, res) => {
       });
     }
     
-    console.log('Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    logger.debug('Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
-    // Use the new InvoiceParser
-    const invoiceParser = new InvoiceParser();
-
+    // Use the new InvoiceParser (on a worker thread)
     try {
-      const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
+      const parsedData = await parsePdf({ kind: 'invoice', buffer, fileName: req.file?.originalname || 'invoice.pdf' });
       
       if (!parsedData.success) {
         return res.status(400).json({ 
@@ -809,14 +835,14 @@ const checkInvoice = async (req, res) => {
         res.json({ success: true, data: null });
       }
     } catch (pdfError) {
-      console.error('PDF parsing error:', pdfError);
+      logger.error('PDF parsing error:', pdfError);
       return res.status(400).json({ 
         success: false, 
         error: `Failed to parse PDF: ${pdfError.message}` 
       });
     }
   } catch (error) {
-    console.error('Invoice check error:', error);
+    logger.error('Invoice check error:', error);
     res.status(400).json({ success: false, error: `Failed to validate invoice: ${error.message}` });
   }
 };
@@ -895,7 +921,7 @@ const getInvoicesByMonth = async (req, res) => {
       count: invoices.length 
     });
   } catch (error) {
-    console.error('Error fetching invoices by month:', error);
+    logger.error('Error fetching invoices by month:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -932,7 +958,7 @@ const getInvoiceById = async (req, res) => {
       invoice 
     });
   } catch (error) {
-    console.error('Error fetching invoice:', error);
+    logger.error('Error fetching invoice:', error);
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -977,7 +1003,7 @@ const getInvoiceItems = async (req, res) => {
       items 
     });
   } catch (error) {
-    console.error('Error fetching invoice items:', error);
+    logger.error('Error fetching invoice items:', error);
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -1024,7 +1050,7 @@ const updateInvoiceStatus = async (req, res) => {
       message: 'Invoice status updated successfully' 
     });
   } catch (error) {
-    console.error('Error updating invoice status:', error);
+    logger.error('Error updating invoice status:', error);
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -1161,7 +1187,7 @@ const getInvoicesFromRosReceipts = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching invoices from ROS receipts:', error);
+    logger.error('Error fetching invoices from ROS receipts:', error);
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -1172,7 +1198,7 @@ const getInvoicesFromRosReceipts = async (req, res) => {
 // Upload multiple invoices from a single PDF
 const uploadMultipleInvoices = async (req, res) => {
   try {
-    console.log('Received multiple invoice upload request:', {
+    logger.debug('Received multiple invoice upload request:', {
       query: req.query,
       body: req.body,
       file: !!req.file,
@@ -1189,13 +1215,10 @@ const uploadMultipleInvoices = async (req, res) => {
       buffer = Buffer.from(buffer);
     }
     
-    console.log('Upload Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
+    logger.debug('Upload Multiple - Buffer type:', typeof buffer, 'Is Buffer:', Buffer.isBuffer(buffer), 'Length:', buffer.length);
     
-    const invoiceParser = new InvoiceParser();
-
-    // Parse PDF (pdfjs position-aware extraction inside the parser)
-    const parsedData = await invoiceParser.parseFromBuffer(buffer, req.file?.originalname || 'invoice.pdf');
-    console.log('Upload Multiple - parsed invoices:', parsedData.totalInvoices);
+    const parsedData = await parsePdf({ kind: 'invoice', buffer, fileName: req.file?.originalname || 'invoice.pdf' });
+    logger.debug('Upload Multiple - parsed invoices:', parsedData.totalInvoices);
 
     if (!parsedData.success) {
       return res.status(400).json({ 
@@ -1271,10 +1294,10 @@ const uploadMultipleInvoices = async (req, res) => {
             [existingRows[0].id]
           );
           if (itemCount > 0) {
-            console.log(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
+            logger.debug(`Invoice ${invoiceData.invoiceNo} already exists, skipping`);
             continue;
           }
-          console.log(`Invoice ${invoiceData.invoiceNo} is an item-less stub, filling items`);
+          logger.debug(`Invoice ${invoiceData.invoiceNo} is an item-less stub, filling items`);
           healedStub = true;
           invoice = { id: existingRows[0].id };
         } else {
@@ -1347,7 +1370,7 @@ const uploadMultipleInvoices = async (req, res) => {
               currentStock: product.currentStock + item.qty
             });
           } catch (stockError) {
-            console.error(`Error updating stock for item ${item.itemCode}:`, stockError);
+            logger.error(`Error updating stock for item ${item.itemCode}:`, stockError);
           }
         }
 
@@ -1360,7 +1383,7 @@ const uploadMultipleInvoices = async (req, res) => {
         });
 
       } catch (error) {
-        console.error(`Error processing invoice ${invoiceData.invoiceNo}:`, error);
+        logger.error(`Error processing invoice ${invoiceData.invoiceNo}:`, error);
         failedUploads.push({
           invoiceNo: invoiceData.invoiceNo || 'Unknown',
           error: error.message
@@ -1392,7 +1415,7 @@ const uploadMultipleInvoices = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Multiple invoice upload error:', error);
+    logger.error('Multiple invoice upload error:', error);
     res.status(500).json({ 
       success: false, 
       error: `Failed to upload invoices: ${error.message}` 
@@ -1414,7 +1437,7 @@ const getTotalPackingMaterialCosts = async (req, res) => {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
     
-    console.log(`Getting packing material costs for month=${month}, year=${year}, store_id=${storeId}`);
+    logger.debug(`Getting packing material costs for month=${month}, year=${year}, store_id=${storeId}`);
     
     // Get all invoices for the month - filter by store_id
     const query = `
@@ -1426,7 +1449,7 @@ const getTotalPackingMaterialCosts = async (req, res) => {
     `;
     
     const [invoices] = await db.execute(query, [month, year, storeId]);
-    console.log(`Found ${invoices.length} invoices for the month`);
+    logger.debug(`Found ${invoices.length} invoices for the month`);
     
     let totalPackingCost = 0;
     let invoiceCount = 0;
@@ -1456,14 +1479,14 @@ const getTotalPackingMaterialCosts = async (req, res) => {
         if (packingCost > 0) {
           totalPackingCost += packingCost;
           invoiceCount++;
-          console.log(`Invoice ${invoice.id} has packing cost: ${packingCost}`);
+          logger.debug(`Invoice ${invoice.id} has packing cost: ${packingCost}`);
         }
       } catch (e) {
-        console.warn(`Error getting items for invoice ${invoice.id}:`, e);
+        logger.warn(`Error getting items for invoice ${invoice.id}:`, e);
       }
     }
     
-    console.log(`Total packing cost: ${totalPackingCost}, Invoice count: ${invoiceCount}`);
+    logger.debug(`Total packing cost: ${totalPackingCost}, Invoice count: ${invoiceCount}`);
     
     res.json({
       success: true,
@@ -1473,7 +1496,7 @@ const getTotalPackingMaterialCosts = async (req, res) => {
       year: parseInt(year)
     });
   } catch (error) {
-    console.error('Error getting total packing material costs:', error);
+    logger.error('Error getting total packing material costs:', error);
     res.status(500).json({ success: false, error: 'Failed to get total packing material costs' });
   }
 };

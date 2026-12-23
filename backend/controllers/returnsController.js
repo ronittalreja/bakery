@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('returnsController');
 const Return = require('../models/Return');
 const Damage = require('../models/Damage');
 const StockBatch = require('../models/StockBatch');
@@ -109,7 +110,7 @@ const getGrmReturns = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getGrmReturns:', error);
+    logger.error('Error in getGrmReturns:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -192,7 +193,7 @@ const processGrmReturn = async (req, res) => {
     });
   } catch (error) {
     await connection.rollback();
-    console.error('Error in processGrmReturn:', error);
+    logger.error('Error in processGrmReturn:', error);
     res.status(500).json({ success: false, error: error.message });
   } finally {
     connection.release();
@@ -298,7 +299,7 @@ const getGvnDamages = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getGvnDamages:', error);
+    logger.error('Error in getGvnDamages:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -374,7 +375,7 @@ const processGvnDamage = async (req, res) => {
     });
   } catch (error) {
     await connection.rollback();
-    console.error('Error in processGvnDamage:', error);
+    logger.error('Error in processGvnDamage:', error);
     res.status(500).json({ success: false, error: error.message });
   } finally {
     connection.release();
@@ -427,7 +428,7 @@ const getReturnsSummary = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error in getReturnsSummary:', error);
+    logger.error('Error in getReturnsSummary:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -518,7 +519,7 @@ const getReturnsDetails = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getReturnsDetails:', error);
+    logger.error('Error in getReturnsDetails:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -613,7 +614,7 @@ const getProcessedReturnsByExpiry = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getProcessedReturnsByExpiry:', error);
+    logger.error('Error in getProcessedReturnsByExpiry:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -666,7 +667,7 @@ const getItemsByExpiryDate = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getItemsByExpiryDate:', error);
+    logger.error('Error in getItemsByExpiryDate:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -734,7 +735,7 @@ const getProcessedReturnsForCreditNote = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in getProcessedReturnsForCreditNote:', error);
+    logger.error('Error in getProcessedReturnsForCreditNote:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -769,7 +770,7 @@ const updateCreditStatus = async (req, res) => {
       affectedRows: result.affectedRows
     });
   } catch (error) {
-    console.error('Error in updateCreditStatus:', error);
+    logger.error('Error in updateCreditStatus:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -912,7 +913,7 @@ const processCreditNote = async (req, res) => {
       }))
     });
   } catch (error) {
-    console.error('Error in processCreditNote:', error);
+    logger.error('Error in processCreditNote:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 };
@@ -924,7 +925,7 @@ const getPendingReturns = async (req, res) => {
     const storeFilter = storeId ? 'AND r.store_id = ?' : '';
     const storeParams = storeId ? [storeId] : [];
 
-    console.log(`Backend received month parameter: ${month}`);
+    logger.debug(`Backend received month parameter: ${month}`);
     
     if (!month) {
       return res.status(400).json({ 
@@ -1004,8 +1005,8 @@ const getPendingReturns = async (req, res) => {
       const groupedGrm = groupItems(grmReturns);
       const groupedGvn = groupItems(gvnDamages);
 
-      console.log(`Found ${grmReturns.length} GRM returns and ${gvnDamages.length} GVN returns for year ${year}`);
-      console.log(`After grouping: ${groupedGrm.length} GRM and ${groupedGvn.length} GVN`);
+      logger.debug(`Found ${grmReturns.length} GRM returns and ${gvnDamages.length} GVN returns for year ${year}`);
+      logger.debug(`After grouping: ${groupedGrm.length} GRM and ${groupedGvn.length} GVN`);
 
       res.json({
         success: true,
@@ -1106,8 +1107,8 @@ const getPendingReturns = async (req, res) => {
     const groupedGrm = groupItems(grmReturns);
     const groupedGvn = groupItems(gvnDamages);
 
-    console.log(`Found ${grmReturns.length} GRM returns and ${gvnDamages.length} GVN returns for month ${month}`);
-    console.log(`After grouping: ${groupedGrm.length} GRM and ${groupedGvn.length} GVN`);
+    logger.debug(`Found ${grmReturns.length} GRM returns and ${gvnDamages.length} GVN returns for month ${month}`);
+    logger.debug(`After grouping: ${groupedGrm.length} GRM and ${groupedGvn.length} GVN`);
 
     res.json({
       success: true,
@@ -1148,7 +1149,7 @@ const getPendingReturns = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching pending returns:', error);
+    logger.error('Error fetching pending returns:', error);
     res.status(500).json({ 
       success: false, 
       error: 'Failed to fetch pending returns' 
@@ -1213,7 +1214,7 @@ const getReturnsByDate = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching returns by date:', error);
+    logger.error('Error fetching returns by date:', error);
     res.status(500).json({ 
       success: false, 
       error: 'Failed to fetch returns' 

@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('storePools');
 // File: backend/config/storePools.js
 //
 // Bounded pool manager: one connection pool per store database.
@@ -84,7 +85,7 @@ function evictOne() {
   if (!victim) return false;
   entries.delete(victim.dbName);
   victim.pool.end().catch((err) => {
-    console.error(`[storePools] failed closing idle pool ${victim.dbName}:`, err.message);
+    logger.error(`[storePools] failed closing idle pool ${victim.dbName}:`, err.message);
   });
   return true;
 }
@@ -102,14 +103,14 @@ function get(dbName) {
     if (entries.size >= maxActive()) {
       const evicted = evictOne();
       if (!evicted) {
-        console.warn(
+        logger.warn(
           `[storePools] ${entries.size} active store pools and none idle; opening ${dbName} anyway. ` +
           `Consider raising STORE_POOL_MAX_ACTIVE or lowering STORE_POOL_CONNECTION_LIMIT.`
         );
       }
     }
     entry = createEntry(dbName);
-    console.log(`[storePools] opened pool for ${dbName} (${entries.size} active)`);
+    logger.info(`[storePools] opened pool for ${dbName} (${entries.size} active)`);
   }
   entry.lastUsed = Date.now();
   return entry;
@@ -179,7 +180,7 @@ function startIdleSweeper() {
       if (entry.inFlight === 0 && entry.lastUsed < cutoff) {
         entries.delete(entry.dbName);
         entry.pool.end().catch(() => {});
-        console.log(`[storePools] closed idle pool for ${entry.dbName}`);
+        logger.info(`[storePools] closed idle pool for ${entry.dbName}`);
       }
     }
   }, Math.max(15000, Math.min(60000, Math.floor(idleMs() / 2))));

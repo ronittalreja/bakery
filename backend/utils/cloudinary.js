@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('cloudinary');
 // File: backend/utils/cloudinary.js
 const cloudinary = require('cloudinary').v2;
 const multer = require('multer');
@@ -23,6 +24,11 @@ const makeStorage = (type) => ({
       unique_filename: false,
       public_id: `${type}-${Date.now()}-${Math.round(Math.random() * 1E9)}`
     };
+    // Tee the stream: upload to Cloudinary AND keep the bytes on the file
+    // object so controllers can parse req.file.buffer directly instead of
+    // downloading the file back from Cloudinary (saves a round-trip/file).
+    const chunks = [];
+    file.stream.on('data', (c) => chunks.push(c));
     const stream = cloudinary.uploader.upload_stream(params, (err, result) => {
       if (err) return cb(err);
       cb(null, {
@@ -38,6 +44,7 @@ const makeStorage = (type) => ({
         format: result.format,
         resource_type: result.resource_type,
         bytes: result.bytes,
+        buffer: Buffer.concat(chunks),
       });
     });
     file.stream.pipe(stream);
@@ -105,7 +112,7 @@ const downloadFileFromCloudinary = async (publicId) => {
       secure: true
     });
     
-    console.log('Downloading file from URL:', url);
+    logger.debug('Downloading file from URL:', url);
     
     // Fetch the file using axios
     const response = await axios.get(url, {
@@ -114,7 +121,7 @@ const downloadFileFromCloudinary = async (publicId) => {
     
     return Buffer.from(response.data);
   } catch (error) {
-    console.error('Error downloading file from Cloudinary:', error);
+    logger.error('Error downloading file from Cloudinary:', error);
     throw error;
   }
 };
@@ -135,7 +142,7 @@ const deleteFileFromCloudinary = async (publicId) => {
     });
     return result;
   } catch (error) {
-    console.error('Error deleting file from Cloudinary:', error);
+    logger.error('Error deleting file from Cloudinary:', error);
     throw error;
   }
 };

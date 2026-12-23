@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-12T12:27:52.868Z",
+  "year": "2025",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\BULKPDFS\\2025",
+  "invoices": 302,
+  "creditNotes": 303,
+  "rosReceipts": 199,
+  "errors": [],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 0,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 312,
+      "totalRecords": 0,
+      "skippedProducts": 0,
+      "aliasMatches": 0,
+      "alreadySynced": 668
+    }
+  }
+}

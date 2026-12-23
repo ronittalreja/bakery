@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('provisioning');
 // File: backend/services/provisioning.js
 //
 // Creates and governs tenant databases.
@@ -14,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const mysql = require('mysql2/promise');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const registry = require('../config/registry');
 const storePools = require('../config/storePools');
 
@@ -178,11 +179,11 @@ async function resolveSeedSource(explicit) {
     ? await registry.getStoreById(asId)
     : await registry.getStoreByCode(requested);
   if (!store) {
-    console.warn(`[provisioning] seed source "${requested}" not found; skipping catalog clone`);
+    logger.warn(`[provisioning] seed source "${requested}" not found; skipping catalog clone`);
     return null;
   }
   if (!store.db_name) {
-    console.warn(`[provisioning] seed source "${requested}" has no database; skipping catalog clone`);
+    logger.warn(`[provisioning] seed source "${requested}" has no database; skipping catalog clone`);
     return null;
   }
   return store;
@@ -249,17 +250,17 @@ async function provisionStore(options = {}) {
   const conn = await openAdminConnection(process.env.DB_REGISTRY_NAME || 'bakery_registry');
 
   try {
-    console.log(`[provisioning] ${storeCode}: creating database ${dbName}`);
+    logger.info(`[provisioning] ${storeCode}: creating database ${dbName}`);
     await ensureDatabase(conn, dbName);
 
-    console.log(`[provisioning] ${storeCode}: applying schema template (store_id=${store.id})`);
+    logger.info(`[provisioning] ${storeCode}: applying schema template (store_id=${store.id})`);
     await applySchemaTemplate(conn, dbName, store.id);
 
     let seedReport = [];
     if (options.seedCatalog !== false) {
       const source = await resolveSeedSource(options.seedFrom);
       if (source && source.db_name !== dbName) {
-        console.log(`[provisioning] ${storeCode}: cloning catalog from ${source.store_code} (${source.db_name})`);
+        logger.info(`[provisioning] ${storeCode}: cloning catalog from ${source.store_code} (${source.db_name})`);
         seedReport = await seedCatalog(conn, {
           sourceDb: source.db_name,
           targetDb: dbName,
@@ -306,7 +307,7 @@ async function provisionStore(options = {}) {
       seedReport,
     };
   } catch (error) {
-    console.error(`[provisioning] ${storeCode} failed:`, error.message);
+    logger.error(`[provisioning] ${storeCode} failed:`, error.message);
     try {
       await registry.execute(
         `UPDATE stores SET db_status = 'failed', db_error = ?, status = 'provisioning' WHERE id = ?`,
@@ -314,7 +315,7 @@ async function provisionStore(options = {}) {
       );
       registry.invalidateStore(store);
     } catch (updateError) {
-      console.error('[provisioning] failed to record failure:', updateError.message);
+      logger.error('[provisioning] failed to record failure:', updateError.message);
     }
     throw error;
   } finally {
@@ -352,10 +353,10 @@ async function provisionMany(rows, options = {}) {
     try {
       const result = await provisionStore({ ...options, ...row });
       results.push({ ok: true, storeCode: row.storeCode, ...result });
-      console.log(`[provisioning] ${row.storeCode}: OK`);
+      logger.info(`[provisioning] ${row.storeCode}: OK`);
     } catch (error) {
       results.push({ ok: false, storeCode: row.storeCode, error: error.message });
-      console.error(`[provisioning] ${row.storeCode}: FAILED - ${error.message}`);
+      logger.error(`[provisioning] ${row.storeCode}: FAILED - ${error.message}`);
     }
   }
   return results;

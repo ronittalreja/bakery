@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('birthdayController');
 
 const db = require("../config/database");
 const { istToday, addDays, istDateString } = require("../utils/businessDates");
@@ -216,7 +217,7 @@ const registerBirthday = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Birthday registration error:", error);
+        logger.error("Birthday registration error:", error);
 
         return res.status(500).json({
             success: false,
@@ -296,7 +297,7 @@ const getBirthdayCustomers = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get birthday customers error:", error);
+        logger.error("Get birthday customers error:", error);
 
         return res.status(500).json({
             success: false,
@@ -449,7 +450,7 @@ const recordLog = async ({ storeId, customerId, recipient, eventType, messageTyp
             ]
         );
     } catch (e) {
-        console.error('whatsapp_message_log insert failed:', e.message);
+        logger.error('whatsapp_message_log insert failed:', e.message);
     }
 };
 
@@ -556,7 +557,7 @@ const getMessagePreview = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('getMessagePreview error:', error);
+        logger.error('getMessagePreview error:', error);
         res.status(500).json({ success: false, message: "Failed to build preview" });
     }
 };
@@ -589,7 +590,7 @@ const sendBirthdayWhatsApp = async (req, res) => {
 
         res.json({ success: true, message: "WhatsApp message sent", messageId: result.messageId });
     } catch (error) {
-        console.error('sendBirthdayWhatsApp error:', error);
+        logger.error('sendBirthdayWhatsApp error:', error);
         res.status(500).json({ success: false, message: "Failed to send WhatsApp message" });
     }
 };
@@ -613,7 +614,7 @@ const getMessageCredits = async (req, res) => {
 
         res.json({ success: true, data: await getCredits(storeId) });
     } catch (error) {
-        console.error('getMessageCredits error:', error);
+        logger.error('getMessageCredits error:', error);
         res.status(500).json({ success: false, message: "Failed to load credits" });
     }
 };
@@ -665,7 +666,7 @@ const getFormUrl = async (req, res) => {
             token: rows[0].birthday_token
         });
     } catch (error) {
-        console.error('getFormUrl error:', error);
+        logger.error('getFormUrl error:', error);
         res.status(500).json({ success: false, message: "Failed to load form link" });
     }
 };
@@ -705,7 +706,7 @@ const getMessageHistory = async (req, res) => {
 
         res.json({ success: true, data: rows });
     } catch (error) {
-        console.error('getMessageHistory error:', error);
+        logger.error('getMessageHistory error:', error);
         res.status(500).json({ success: false, message: "Failed to load message history" });
     }
 };
@@ -793,7 +794,7 @@ const sendBulkBirthdayWhatsApp = async (req, res) => {
             results
         });
     } catch (error) {
-        console.error('sendBulkBirthdayWhatsApp error:', error);
+        logger.error('sendBulkBirthdayWhatsApp error:', error);
         res.status(500).json({ success: false, message: "Failed to send bulk WhatsApp messages" });
     }
 };
@@ -818,10 +819,10 @@ const sendReminderForRecord = async (id, source = 'manual') => {
         if (result.success) {
             await db.execute('UPDATE birthday_customers SET reminder_sent_at = NOW() WHERE id = ?', [id]);
         }
-        console.log(`[birthday-reminder] ${source} id=${id} ${record.loved_one_name}: ${result.success ? 'sent' : 'failed - ' + result.error}`);
+        logger.debug(`[birthday-reminder] ${source} id=${id} ${record.loved_one_name}: ${result.success ? 'sent' : 'failed - ' + result.error}`);
         return { sent: Boolean(result.success), error: result.error };
     } catch (e) {
-        console.error(`[birthday-reminder] id=${id} error:`, e.message);
+        logger.error(`[birthday-reminder] id=${id} error:`, e.message);
         return { sent: false, error: e.message };
     }
 };
@@ -848,7 +849,7 @@ const processBirthdayReminders = async () => {
         if (r.sent) sent++; else failed++;
         await new Promise(res => setTimeout(res, 250));
     }
-    console.log(`[birthday-reminder] daily sweep: ${rows.length} candidates, ${sent} sent, ${failed} failed/skipped`);
+    logger.debug(`[birthday-reminder] daily sweep: ${rows.length} candidates, ${sent} sent, ${failed} failed/skipped`);
     return { candidates: rows.length, sent, failed };
 };
 

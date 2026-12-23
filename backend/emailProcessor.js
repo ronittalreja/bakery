@@ -1,3 +1,4 @@
+const logger = require('./utils/logger').createLogger('emailProcessor');
 const Imap = require('imap');
 const { simpleParser } = require('mailparser');
 const fs = require('fs');
@@ -34,7 +35,7 @@ class EmailProcessor {
         return JSON.parse(data);
       }
     } catch (error) {
-      console.log('No processed emails file found, starting fresh');
+      logger.info('No processed emails file found, starting fresh');
     }
     return {};
   }
@@ -43,7 +44,7 @@ class EmailProcessor {
     try {
       fs.writeFileSync(this.processedEmailsFile, JSON.stringify(this.processedEmails, null, 2));
     } catch (error) {
-      console.error('Error saving processed emails:', error);
+      logger.error('Error saving processed emails:', error);
     }
   }
 
@@ -89,7 +90,7 @@ class EmailProcessor {
     const storeMatch = subject.match(/R\d{4}/i);
     if (storeMatch) {
       const storeCode = storeMatch[0].toUpperCase();
-      console.log(`🏪 Detected store code from subject: ${storeCode}`);
+      logger.info(`🏪 Detected store code from subject: ${storeCode}`);
       // You may need to map store codes to store IDs here
       // For now, return null and let the backend handle it with default
       return null;
@@ -111,7 +112,7 @@ class EmailProcessor {
       const detectedStoreId = this.detectStoreId(emailData.subject);
       if (detectedStoreId) {
         formData.append('store_id', detectedStoreId.toString());
-        console.log(`🏪 Adding store_id to upload: ${detectedStoreId}`);
+        logger.info(`🏪 Adding store_id to upload: ${detectedStoreId}`);
       }
       
       // Add attachments if any
@@ -142,7 +143,7 @@ class EmailProcessor {
       }
 
       const token = await this.generateAuthToken();
-      console.log(`🔑 Generated auth token for default store`);
+      logger.info(`🔑 Generated auth token for default store`);
 
       const response = await axios.post(`${this.backendUrl}${endpoint}`, formData, {
         headers: {
@@ -152,13 +153,13 @@ class EmailProcessor {
         timeout: 30000
       });
 
-      console.log(`✅ Successfully uploaded ${emailData.type} email: ${emailData.subject}`);
-      console.log(`📊 Response data:`, response.data);
+      logger.info(`✅ Successfully uploaded ${emailData.type} email: ${emailData.subject}`);
+      logger.info(`📊 Response data:`, response.data);
       return response.data;
 
     } catch (error) {
-      console.error(`❌ Failed to upload ${emailData.type} email:`, error.response?.data?.error || error.message);
-      console.error(`❌ Full error details:`, error.response?.data);
+      logger.error(`❌ Failed to upload ${emailData.type} email:`, error.response?.data?.error || error.message);
+      logger.error(`❌ Full error details:`, error.response?.data);
       throw error;
     }
   }
@@ -174,7 +175,7 @@ class EmailProcessor {
       
       // Skip if already processed
       if (this.isEmailProcessed(messageId)) {
-        console.log(`⏭️  Skipping already processed email: ${parsed.subject}`);
+        logger.info(`⏭️  Skipping already processed email: ${parsed.subject}`);
         return;
       }
 
@@ -186,12 +187,12 @@ class EmailProcessor {
       emailType = this.detectEmailType(parsed.subject);
       
       if (emailType === 'unknown') {
-        console.log(`❓ Unknown email type, skipping: ${parsed.subject}`);
+        logger.info(`❓ Unknown email type, skipping: ${parsed.subject}`);
         this.markEmailAsProcessed(messageId, 'unknown', 'skipped');
         return;
       }
 
-      console.log(`📧 Processing ${emailType.toUpperCase()} email: ${parsed.subject}`);
+      logger.info(`📧 Processing ${emailType.toUpperCase()} email: ${parsed.subject}`);
 
       // Prepare email data
       const emailData = {
@@ -238,7 +239,7 @@ class EmailProcessor {
       this.markEmailAsProcessed(messageId, emailType, 'success');
 
     } catch (error) {
-      console.error(`❌ Error processing email:`, error.message);
+      logger.error(`❌ Error processing email:`, error.message);
       // Mark as processed even on failure to prevent duplicate attempts
       if (messageId) {
         this.markEmailAsProcessed(messageId, 'error', error.message);
@@ -252,7 +253,7 @@ class EmailProcessor {
       let timeoutId;
 
       imap.once('ready', () => {
-        console.log('🔗 Connected to Gmail');
+        logger.info('🔗 Connected to Gmail');
         
         imap.openBox('INBOX', false, (err, box) => {
           if (err) {
@@ -261,7 +262,7 @@ class EmailProcessor {
             return;
           }
 
-          console.log(`📬 Total messages in INBOX: ${box.messages.total}`);
+          logger.info(`📬 Total messages in INBOX: ${box.messages.total}`);
 
           // Get yesterday's date in the format IMAP expects (DD-MMM-YYYY)
           const yesterday = new Date();
@@ -273,7 +274,7 @@ class EmailProcessor {
             timeZone: 'Asia/Kolkata'
           }).replace(',', '');
 
-          console.log(`📅 Searching for emails from: ${yesterdayStr}`);
+          logger.info(`📅 Searching for emails from: ${yesterdayStr}`);
 
           // Search for emails from yesterday onwards
           // We rely on local processed_emails.json for deduplication
@@ -282,21 +283,21 @@ class EmailProcessor {
             (err, results) => {
             if (err) {
               clearTimeout(timeoutId);
-              console.error('Search error:', err);
+              logger.error('Search error:', err);
               imap.end();
               reject(err);
               return;
             }
 
             if (!results || results.length === 0) {
-              console.log('📭 No new emails from receipt5@mongini.in from yesterday onwards');
+              logger.info('📭 No new emails from receipt5@mongini.in from yesterday onwards');
               clearTimeout(timeoutId);
               imap.end();
               resolve();
               return;
             }
 
-            console.log(`📨 Found ${results.length} new emails from receipt5@mongini.in from yesterday onwards`);
+            logger.info(`📨 Found ${results.length} new emails from receipt5@mongini.in from yesterday onwards`);
 
             // Process emails sequentially to avoid overwhelming the system
             const fetch = imap.fetch(results, { bodies: '', struct: true });
@@ -315,10 +316,10 @@ class EmailProcessor {
                   try {
                     await this.processEmail(buffer, seqno);
                     processedCount++;
-                    console.log(`✅ Processed ${processedCount}/${results.length} emails`);
+                    logger.info(`✅ Processed ${processedCount}/${results.length} emails`);
                   } catch (error) {
                     errorCount++;
-                    console.error(`❌ Error processing email ${processedCount + errorCount}:`, error.message);
+                    logger.error(`❌ Error processing email ${processedCount + errorCount}:`, error.message);
                   }
                 });
               });
@@ -326,13 +327,13 @@ class EmailProcessor {
 
             fetch.once('error', (err) => {
               clearTimeout(timeoutId);
-              console.error('Fetch error:', err);
+              logger.error('Fetch error:', err);
               imap.end();
               reject(err);
             });
 
             fetch.once('end', () => {
-              console.log(`✅ Done fetching all messages. Success: ${processedCount}, Errors: ${errorCount}`);
+              logger.info(`✅ Done fetching all messages. Success: ${processedCount}, Errors: ${errorCount}`);
               clearTimeout(timeoutId);
               imap.end();
               resolve();
@@ -343,18 +344,18 @@ class EmailProcessor {
 
       imap.once('error', (err) => {
         clearTimeout(timeoutId);
-        console.error('IMAP error:', err);
+        logger.error('IMAP error:', err);
         reject(err);
       });
 
       imap.once('end', () => {
         clearTimeout(timeoutId);
-        console.log('🔌 Connection ended');
+        logger.info('🔌 Connection ended');
       });
 
       // Add timeout to prevent infinite loops
       timeoutId = setTimeout(() => {
-        console.log('⏱️ Timeout reached, forcing connection close');
+        logger.info('⏱️ Timeout reached, forcing connection close');
         imap.end();
         resolve();
       }, 300000); // 5 minutes max
@@ -364,16 +365,16 @@ class EmailProcessor {
   }
 
   async start() {
-    console.log('🚀 Starting email processor...');
-    console.log(`📧 Monitoring: ${this.imapConfig.user}`);
-    console.log(`🎯 Target sender: receipt5@mongini.in`);
-    console.log(`🔄 Upload URL: ${this.backendUrl}`);
+    logger.info('🚀 Starting email processor...');
+    logger.info(`📧 Monitoring: ${this.imapConfig.user}`);
+    logger.info(`🎯 Target sender: receipt5@mongini.in`);
+    logger.info(`🔄 Upload URL: ${this.backendUrl}`);
     
     try {
       await this.fetchEmails();
-      console.log('✅ Email processing completed');
+      logger.info('✅ Email processing completed');
     } catch (error) {
-      console.error('❌ Email processing failed:', error);
+      logger.error('❌ Email processing failed:', error);
       throw error;
     }
   }

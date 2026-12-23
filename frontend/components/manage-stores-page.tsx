@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
 import { ReturnsInsiderAnalysis } from "@/components/returns-insider-analysis"
 import { Trash2, Store, ShoppingCart, Package, Upload, BarChart3, Layers, Search, KeyRound } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
@@ -38,6 +39,32 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [storeToDelete, setStoreToDelete] = useState<number | null>(null)
   const [insiderStore, setInsiderStore] = useState<Store | null>(null)
+  const [togglingStore, setTogglingStore] = useState<number | null>(null)
+
+  // On/off switch: inactive stores keep all data but can't log in and
+  // their active sessions are rejected on the next request.
+  const handleToggleStore = async (store: Store) => {
+    const nextStatus = store.status === 'active' ? 'inactive' : 'active'
+    setTogglingStore(store.id)
+    try {
+      const token = localStorage.getItem("token")
+      const data = await apiClient<{ success: boolean; store?: Store }>(
+        `/api/stores/${store.id}`,
+        {
+          method: "PUT",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      )
+      if (data.success) {
+        setStores((prev) => prev.map((s) => (s.id === store.id ? { ...s, status: nextStatus } : s)))
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to update store status")
+    } finally {
+      setTogglingStore(null)
+    }
+  }
 
   const fetchStores = async () => {
     try {
@@ -167,7 +194,17 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
                         <p className="text-xs text-slate-500">Status: {store.status}</p>
                       </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2" title={store.status === 'active' ? 'Store is ON — click to turn off' : 'Store is OFF — click to turn on'}>
+                        <span className={`text-xs font-medium ${store.status === 'active' ? 'text-emerald-600' : 'text-slate-400'}`}>
+                          {store.status === 'active' ? 'ON' : 'OFF'}
+                        </span>
+                        <Switch
+                          checked={store.status === 'active'}
+                          disabled={togglingStore === store.id}
+                          onCheckedChange={() => handleToggleStore(store)}
+                        />
+                      </div>
                       <Button
                         variant="outline"
                         size="sm"

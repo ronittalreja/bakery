@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-12-12T14:25:22.697Z",
+  "year": "2025",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\downloadFRESH2\\downloads\\2025",
+  "invoices": 114,
+  "creditNotes": 64,
+  "rosReceipts": 52,
+  "errors": [
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20252009042050.Pdf",
+      "error": "Duplicate entry '1-BHW/24-25-76831Date' for key 'ros_receipts.uq_ros_receipts_store_number'"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 2,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 389,
+      "totalRecords": 1677,
+      "skippedProducts": 336,
+      "aliasMatches": 1644,
+      "alreadySynced": 1044
+    }
+  }
+}

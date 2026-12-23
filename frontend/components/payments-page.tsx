@@ -17,6 +17,7 @@ import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
 import { istToday } from "@/lib/businessDates";
 import { useRefresh } from "@/hooks/use-refresh";
+import { PdfSourceButton } from "@/components/pdf-source-button";
 
 interface Invoice {
   id: number;
@@ -672,6 +673,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                             <TableHead>Invoice #</TableHead>
                             <TableHead>Invoice Date</TableHead>
                             <TableHead>Amount</TableHead>
+                            <TableHead className="w-10">PDF</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -692,6 +694,9 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                                   <div className="font-medium">{formatDisplayDate(invoice.invoice_date)}</div>
                                 </TableCell>
                                 <TableCell className="font-medium">{formatCurrency(invoice.total_amount)}</TableCell>
+                                <TableCell onClick={(e) => e.stopPropagation()}>
+                                  <PdfSourceButton type="invoices" id={invoice.id} title={invoice.invoice_number} />
+                                </TableCell>
                               </TableRow>
                             );
                           })}
@@ -876,6 +881,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                           <TableHead>Total</TableHead>
                           <TableHead>Loss</TableHead>
                           <TableHead>Receivable</TableHead>
+                          <TableHead className="w-10">PDF</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -922,10 +928,13 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                                 <TableCell className="font-medium">{formatCurrency(groupGross)}</TableCell>
                                 <TableCell className="font-medium text-red-600">{formatCurrency(groupLoss)}</TableCell>
                                 <TableCell className="font-medium text-green-600">{formatCurrency(groupReceivable)}</TableCell>
+                                <TableCell onClick={(e) => e.stopPropagation()}>
+                                  <PdfSourceButton type="credit-notes" id={head.id} title={head.creditNoteNumber} />
+                                </TableCell>
                               </TableRow>
                               {isOpen && (
                                 <TableRow className="hover:bg-transparent">
-                                  <TableCell colSpan={7} className="bg-slate-50 p-0">
+                                  <TableCell colSpan={8} className="bg-slate-50 p-0">
                                     <Table>
                                       <TableBody>
                                         {group.map((cn) => (
@@ -947,6 +956,9 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                                             <TableCell className="py-1.5 text-sm font-medium">{formatCurrency(getCnGross(cn))}</TableCell>
                                             <TableCell className="py-1.5 text-sm font-medium text-red-600">{formatCurrency(getCnLoss(cn))}</TableCell>
                                             <TableCell className="py-1.5 text-sm font-medium text-green-600">{formatCurrency(getCnReceivable(cn))}</TableCell>
+                                            <TableCell className="py-1.5" onClick={(e) => e.stopPropagation()}>
+                                              <PdfSourceButton type="credit-notes" id={cn.id} title={cn.creditNoteNumber} />
+                                            </TableCell>
                                           </TableRow>
                                         ))}
                                       </TableBody>
@@ -1050,6 +1062,7 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                           <TableHead>Amount</TableHead>
                           <TableHead>Bills</TableHead>
                           <TableHead>Payment Method</TableHead>
+                          <TableHead className="w-10">PDF</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1075,6 +1088,9 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
                              <Badge className="bg-blue-100 text-blue-800 border-0" variant="secondary">
                                {receipt.paymentMethod}
                              </Badge>
+                           </TableCell>
+                           <TableCell onClick={(e) => e.stopPropagation()}>
+                             <PdfSourceButton type="ros-receipts" id={receipt.id} title={receipt.receiptNumber} />
                            </TableCell>
                           </TableRow>
                         ))}

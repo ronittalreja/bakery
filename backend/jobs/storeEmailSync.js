@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('storeEmailSync');
 // Ongoing per-store email sync — the scalable replacement for the single-store
 // email cron. For every store_setup with a stored Gmail OAuth refresh token,
 // polls Gmail incrementally (historyId-first, date-scan fallback) and uploads
@@ -131,7 +132,7 @@ const fetchNewMessageIds = async (setup, state) => {
       return { ids, viaHistory: true };
     } catch (err) {
       // historyId expired (>~1 week idle) or other failure — fall through to scan
-      console.warn(`[sync] store ${setup.store_id} history.list failed (${err.message}), falling back to date scan`);
+      logger.warn(`[sync] store ${setup.store_id} history.list failed (${err.message}), falling back to date scan`);
     }
   }
 
@@ -236,7 +237,7 @@ const processMessage = async (setup, messageId, ctx) => {
       if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
       failed++;
-      console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+      logger.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
     }
   }
   return { uploaded, skipped, failed, docType, historyId: msg.historyId };
@@ -244,9 +245,10 @@ const processMessage = async (setup, messageId, ctx) => {
 
 // IMAP variant of processMessage — the message is already parsed, attachments
 // are Buffers, and dedupe keys on the RFC Message-ID (stable across sessions).
-const processImapMessage = async (setup, msg, messageId, ctx) => {
+const processImapMessage = async (setup, msg, source, ctx) => {
   const docType = worker.classifySubject(msg.subject);
   if (!docType || !msg.attachments.length) return { uploaded: 0, skipped: 1 };
+  const refName = source?.messageId || source?.uid || 'message';
 
   let uploaded = 0, skipped = 0, failed = 0;
   for (const att of msg.attachments) {
@@ -266,15 +268,16 @@ const processImapMessage = async (setup, msg, messageId, ctx) => {
 
       const up = await worker.uploadPdf({
         buffer: att.data,
-        filename: att.filename || `${messageId}.pdf`,
+        filename: att.filename || `${refName}.pdf`,
         docType,
         storeId: targetStoreId,
         token: targetToken,
+        sourceRef: { uid: source?.uid, messageId: source?.messageId, filename: att.filename },
       });
       if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
       failed++;
-      console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+      logger.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
     }
   }
   return { uploaded, skipped, failed, docType };
@@ -337,7 +340,7 @@ const syncStoreImap = async (setup, state) => {
     for (const meta of fresh) {
       try {
         const msg = await imap.fetchMessage(conn, meta.uid);
-        const r = await processImapMessage(setup, msg, meta.messageId, ctx);
+        const r = await processImapMessage(setup, msg, { uid: meta.uid, messageId: meta.messageId }, ctx);
         uploaded += r.uploaded; skipped += r.skipped; failed += r.failed; processed++;
         if (r.uploaded > 0 && r.docType === 'invoice') invUp += r.uploaded;
         else if (r.uploaded > 0 && r.docType === 'crdr') crdrUp += r.uploaded;
@@ -345,7 +348,7 @@ const syncStoreImap = async (setup, state) => {
         seen.add(meta.messageId);
       } catch (err) {
         failed++;
-        console.warn(`[sync] store ${storeId} IMAP msg uid ${meta.uid} failed: ${err.message}`);
+        logger.warn(`[sync] store ${storeId} IMAP msg uid ${meta.uid} failed: ${err.message}`);
       }
       await sleep(100);
     }
@@ -371,7 +374,7 @@ const syncStoreImap = async (setup, state) => {
            emails = emails + VALUES(emails), uploaded = uploaded + VALUES(uploaded),
            inv = inv + VALUES(inv), crdr = crdr + VALUES(crdr), ros = ros + VALUES(ros)`,
         [storeId, istDay(), processed, uploaded, invUp, crdrUp, rosUp]
-      ).catch((e) => console.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
+      ).catch((e) => logger.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
     }
 
     return { storeId, processed, uploaded, skipped, failed, via: 'imap' };
@@ -451,7 +454,7 @@ const syncStore = async (setup) => {
       seen.add(id);
     } catch (err) {
       failed++;
-      console.warn(`[sync] store ${storeId} msg ${id} failed: ${err.message}`);
+      logger.warn(`[sync] store ${storeId} msg ${id} failed: ${err.message}`);
       if (err?.code === 401 || err?.response?.status === 401) {
         await saveState(storeId, { status: 'auth_error', last_error: 'Gmail authorization expired — reconnect via Store Setup' });
         return { storeId, error: 'auth' };
@@ -484,7 +487,7 @@ const syncStore = async (setup) => {
          emails = emails + VALUES(emails), uploaded = uploaded + VALUES(uploaded),
          inv = inv + VALUES(inv), crdr = crdr + VALUES(crdr), ros = ros + VALUES(ros)`,
       [storeId, istDay(), processed, uploaded, invUp, crdrUp, rosUp]
-    ).catch((e) => console.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
+    ).catch((e) => logger.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
   }
 
   return { storeId, processed, uploaded, skipped, failed };
@@ -505,9 +508,9 @@ const syncAllStores = async () => {
     try {
       const r = await syncStore(setup);
       results.push(r);
-      console.log(`[sync] store ${setup.store_id} (${setup.gmail_address}):`, JSON.stringify(r));
+      logger.info(`[sync] store ${setup.store_id} (${setup.gmail_address}):`, JSON.stringify(r));
     } catch (err) {
-      console.error(`[sync] store ${setup.store_id} failed:`, err.message);
+      logger.error(`[sync] store ${setup.store_id} failed:`, err.message);
       await saveState(setup.store_id, { status: 'error', last_error: err.message }).catch(() => {});
       results.push({ storeId: setup.store_id, error: err.message });
     }

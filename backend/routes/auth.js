@@ -2,7 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const jwt = require("jsonwebtoken");
-const bcrypt = require("bcryptjs");
+const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const User = require("../models/User");
 const db = require("../config/database");
@@ -86,6 +86,22 @@ router.post("/login", async (req, res) => {
       }
     } else {
       return res.status(400).json({ success: false, error: "Store ID and password are required" });
+    }
+
+    // Store on/off switch — credentials are valid but the store is disabled.
+    // Fails open on lookup errors so a DB blip can't block all logins.
+    if (user.store_id) {
+      try {
+        const { isStoreActive } = require('../utils/storeStatus');
+        if (!(await isStoreActive(user.store_id))) {
+          return res.status(403).json({
+            success: false,
+            error: "This store is currently inactive — contact your administrator",
+          });
+        }
+      } catch (e) {
+        console.error("Store status check error:", e.message);
+      }
     }
 
     const token = jwt.sign(

@@ -1,0 +1,5 @@
+[2026-12-20T22:12:45.596Z] loaded 79726 batches, 0 gst-history rows, 753 products
+[2026-12-20T22:12:45.599Z] today (IST): 2026-12-21   mode: DRY-RUN
+[2026-12-20T22:12:46.077Z] 1 past sales to check
+[2026-12-20T22:12:46.555Z] 
+=== DONE ===

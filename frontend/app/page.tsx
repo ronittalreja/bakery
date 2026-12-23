@@ -6,6 +6,7 @@ import { LoginForm } from "@/components/login-form"
 import { StaffDashboard } from "@/components/developer-page"
 import { UserDashboard } from "@/components/user-dashboard"
 import { BrandLoader } from "@/components/brand-loader"
+import { PresenceHeartbeat } from "@/components/presence-heartbeat"
 
 
 export default function HomePage() {
@@ -24,6 +25,7 @@ export default function HomePage() {
   // Force re-render by using a key that changes with user state
   return (
     <DateProvider key={`${user.id}-${user.role}`} userRole={shouldShowUserDashboard ? "store_manager" : "super_admin"}>
+      <PresenceHeartbeat />
       {shouldShowUserDashboard ? (
         <UserDashboard />
       ) : (

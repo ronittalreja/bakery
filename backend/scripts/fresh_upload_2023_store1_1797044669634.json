@@ -1,0 +1,167 @@
+{
+  "timestamp": "2026-12-12T03:04:29.634Z",
+  "year": "2023",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\BULKPDFS\\2023",
+  "invoices": 170,
+  "creditNotes": 68,
+  "rosReceipts": 124,
+  "errors": [
+    {
+      "type": "INVOICES",
+      "file": "Invoice_2_R3309_20234902074950.Pdf",
+      "error": "MUM2223/105092: Duplicate entry '1-MUM2223/105092' for key 'invoices.uq_invoices_store_number'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20230103100102.Pdf",
+      "error": "Duplicate entry '975-credit_note-1789' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20230105040133.Pdf",
+      "error": "Duplicate entry '976-credit_note-1790' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20230307040318.Pdf",
+      "error": "Duplicate entry '982-credit_note-1796' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20230418040433.Pdf",
+      "error": "Duplicate entry '988-credit_note-1799' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231227041209.Pdf",
+      "error": "Duplicate entry '1004-credit_note-1816' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231313041341.Pdf",
+      "error": "Duplicate entry '1005-credit_note-1818' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20231430041406.Pdf",
+      "error": "Duplicate entry '1006-credit_note-1820' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232003042040.Pdf",
+      "error": "Duplicate entry '1018-credit_note-1835' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232006042008.Pdf",
+      "error": "Duplicate entry '1019-credit_note-1836' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232022042048.Pdf",
+      "error": "Duplicate entry '1022-credit_note-1837' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232101042154.Pdf",
+      "error": "Duplicate entry '1023-credit_note-1839' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232310042357.Pdf",
+      "error": "Duplicate entry '1027-credit_note-1846' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232403042433.Pdf",
+      "error": "Duplicate entry '1028-credit_note-1849' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20232413042401.Pdf",
+      "error": "Duplicate entry '1029-credit_note-1851' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233229043242.Pdf",
+      "error": "Duplicate entry '1040-credit_note-1866' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20233323123329.Pdf",
+      "error": "Duplicate entry '1043-credit_note-1871' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234514044533.Pdf",
+      "error": "Duplicate entry '1057-credit_note-1880' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234515044546.Pdf",
+      "error": "Duplicate entry '1058-credit_note-1882' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234522104549.Pdf",
+      "error": "Duplicate entry '1059-credit_note-1883' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234717054705.Pdf",
+      "error": "Duplicate entry '1063-credit_note-1885' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234802084802.Pdf",
+      "error": "Duplicate entry '1065-credit_note-1882' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234806044806.Pdf",
+      "error": "Duplicate entry '1068-credit_note-1886' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20234819054819.Pdf",
+      "error": "Duplicate entry '1069-credit_note-1888' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235423045428.Pdf",
+      "error": "Duplicate entry '1079-credit_note-1902' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235705095741.Pdf",
+      "error": "Duplicate entry '1082-credit_note-1905' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235813095813.Pdf",
+      "error": "Duplicate entry '1086-credit_note-1909' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    },
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20235826035817.Pdf",
+      "error": "Duplicate entry '1088-credit_note-1910' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 14,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 228,
+      "totalRecords": 4023,
+      "skippedProducts": 1046,
+      "aliasMatches": 3929,
+      "alreadySynced": 0
+    }
+  }
+}

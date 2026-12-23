@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -63,172 +64,160 @@ interface SalesTimelinePageProps {
 export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const { user } = useAuth()
   const { selectedDate, setSelectedDate, setAdminMainDate } = useDateContext()
-  const [transactions, setTransactions] = useState<SaleTransaction[]>([])
-  const [summary, setSummary] = useState<{ totalTransactions: number; totalItems: number; totalSales: number }>({
-    totalTransactions: 0,
-    totalItems: 0,
-    totalSales: 0,
-  })
   const [filterBy, setFilterBy] = usePersistedState('todays_sales_filter', "all")
   const [sortBy, setSortBy] = usePersistedState('todays_sales_sort', "time-desc")
   const [error, setError] = useState("")
-  const [invoiceAvailable, setInvoiceAvailable] = useState(false)
-  const [crdrStatus, setCrdrStatus] = useState<CrdrStatus | null>(null)
-  const [extraTransactions, setExtraTransactions] = useState<ExtraSaleTransaction[]>([])
-  const [extraSummary, setExtraSummary] = useState({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-  const bothAvailable = invoiceAvailable && !!crdrStatus?.available
   const { refreshKey, setIsRefreshing } = useRefresh()
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+
+  const authHeaders = () => ({
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+    "Content-Type": "application/json",
+  })
+
+  const salesQuery = useQuery({
+    queryKey: ["todays-sales", selectedDate, storeId ?? 0, refreshKey],
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${apiUrl}/api/sales/${selectedDate}`, { headers: authHeaders(), signal })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch sales transactions")
+      return data
+    },
+  })
+
+  const extraQuery = useQuery({
+    queryKey: ["extra-sales", selectedDate, storeId ?? 0, refreshKey],
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const extraStoreId = storeId || parseInt(localStorage.getItem("selectedStoreId") || "0")
+      const res = await fetch(`${apiUrl}/api/extra-products/sales?date=${selectedDate}&store_id=${extraStoreId}`, { headers: authHeaders(), signal })
+      const data = await res.json().catch(() => null)
+      return res.ok && data?.success ? data : null
+    },
+  })
 
   useEffect(() => {
-    const loadExtraSales = async (token: string) => {
-      try {
-        const extraStoreId = storeId || parseInt(localStorage.getItem("selectedStoreId") || "0")
-        const extraResponse = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/extra-products/sales?date=${selectedDate}&store_id=${extraStoreId}`,
-          { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }
-        )
-        const extraData = await extraResponse.json()
-        if (extraResponse.ok && extraData.success) {
-          const mapped = (extraData.data || []).map((s: any) => ({
-            id: s.id,
-            time: s.sale_date ? formatTime(s.sale_date) : "",
-            date: s.sale_date || selectedDate,
-            paymentMethod: s.payment_type || "cash",
-            customerType: s.customer_type || "walk-in",
-            discount: Number(s.discount || 0),
-            grossTotal: Number(s.gross_total || 0),
-            netTotal: Number(s.net_total || 0),
-            itemsCount: Number(s.items_count || 0),
-            items: (s.items || []).map((i: any) => ({
-              name: i.name,
-              quantity: Number(i.quantity || 0),
-              unit_price: Number(i.unit_price || 0),
-              total_price: Number(i.total_price || 0),
-            })),
-          }))
-          setExtraTransactions(mapped)
-          setExtraSummary(extraData.summary || { totalTransactions: 0, totalItems: 0, totalSales: 0 })
-        } else {
-          setExtraTransactions([])
-          setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-        }
-      } catch {
-        setExtraTransactions([])
-        setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-      }
+    setIsRefreshing(salesQuery.isFetching || extraQuery.isFetching)
+  }, [salesQuery.isFetching, extraQuery.isFetching, setIsRefreshing])
+
+  useEffect(() => {
+    if (!salesQuery.error) return
+    setError(salesQuery.error.message)
+    const t = setTimeout(() => setError(""), 3000)
+    return () => clearTimeout(t)
+  }, [salesQuery.error])
+
+  const { transactions, summary, invoiceAvailable, crdrStatus } = useMemo((): {
+    transactions: SaleTransaction[]
+    summary: { totalTransactions: number; totalItems: number; totalSales: number }
+    invoiceAvailable: boolean
+    crdrStatus: CrdrStatus | null
+  } => {
+    const empty = {
+      transactions: [] as SaleTransaction[],
+      summary: { totalTransactions: 0, totalItems: 0, totalSales: 0 },
+      invoiceAvailable: false,
+      crdrStatus: null as CrdrStatus | null,
+    }
+    const salesData = salesQuery.data
+    if (!salesData) return empty
+
+    // Sales not uploaded for this date (no invoice) - backend returns success with a message
+    if (salesData.message) {
+      return { ...empty, crdrStatus: salesData.crdrStatus || null }
     }
 
-    const fetchSalesData = async () => {
-      try {
-        const token = localStorage.getItem("token")
-        if (!token) {
-          throw new Error("No authentication token found")
-        }
+    // Map API -> UI model (backend returns { success, data: [{ id, sale_date, total_amount, payment_type, items: [...] }] })
+    const apiSales = Array.isArray(salesData.data)
+      ? salesData.data
+      : Array.isArray(salesData.sales)
+        ? salesData.sales
+        : []
 
-        // Fetch transactions
-        const salesResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/${selectedDate}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        })
-        const salesData = await salesResponse.json()
-        if (!salesResponse.ok || !salesData.success) {
-          throw new Error(salesData.error || "Failed to fetch sales transactions")
-        }
+    const mappedTransactions = apiSales.map((sale: any) => {
+      const saleId = sale.id || sale.sale_id
+      const saleDate = sale.sale_date || sale.saleDate
+      const payment = sale.payment_type || sale.paymentType || ""
+      const total = sale.total_amount ?? sale.totalAmount ?? 0
+      const items = Array.isArray(sale.items) ? sale.items : []
 
-        // Sales not uploaded for this date (no invoice) - backend returns success with a message
-        if (salesData.message) {
-          setTransactions([])
-          setInvoiceAvailable(false)
-          setCrdrStatus(salesData.crdrStatus || null)
-          setSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-          await loadExtraSales(token)
-          setIsRefreshing(false)
-          return
-        }
-
-        // Map API -> UI model (backend returns { success, data: [{ id, sale_date, total_amount, payment_type, items: [...] }] })
-        const apiSales = Array.isArray(salesData.data)
-          ? salesData.data
-          : Array.isArray(salesData.sales)
-            ? salesData.sales
-            : []
-
-        const mappedTransactions = apiSales.map((sale: any) => {
-          const saleId = sale.id || sale.sale_id
-          const saleDate = sale.sale_date || sale.saleDate
-          const payment = sale.payment_type || sale.paymentType || ""
-          const total = sale.total_amount ?? sale.totalAmount ?? 0
-          const items = Array.isArray(sale.items) ? sale.items : []
-
+      return {
+        id: String(saleId ?? ""),
+        time: saleDate ? formatTime(saleDate) : "",
+        date: saleDate || selectedDate,
+        staffMember: String(sale.staff_id ?? sale.staffId ?? ""),
+        items: items.map((item: any) => {
+          const isDecoration = item.is_decoration || (!item.batch_id && item.decoration_sku);
+          const itemName = item.name || "";
+          const displayName = isDecoration ? `🎨 ${itemName}` : itemName;
           return {
-            id: String(saleId ?? ""),
-            time: saleDate ? formatTime(saleDate) : "",
-            date: saleDate || selectedDate,
-            staffMember: String(sale.staff_id ?? sale.staffId ?? ""),
-            items: items.map((item: any) => {
-              const isDecoration = item.is_decoration || (!item.batch_id && item.decoration_sku);
-              const itemName = item.name || "";
-              const displayName = isDecoration ? `🎨 ${itemName}` : itemName;
-              return {
-                name: displayName,
-                quantity: Number(item.quantity || 0),
-                price: Number(item.unit_price ?? item.unitPrice ?? 0),
-                isDecoration: isDecoration,
-                creditedQty: Number(item.creditedQty) || 0,
-                invoicedQty: Number(item.invoicedQty) || 0,
-              };
-            }),
-            totalAmount: Number(total),
-            paymentMethod: payment,
-            customerType: sale.customerType || "walk-in",
-            discount: sale.discount ? Number(sale.discount) : undefined,
-          } as SaleTransaction
-        })
-        setTransactions(mappedTransactions)
-        setInvoiceAvailable(mappedTransactions.length > 0)
-        setCrdrStatus(salesData.crdrStatus || {
-          available: false,
-          extraItems: [],
-          extraItemsTotalValue: 0,
-          grossSales: 0,
-          netSales: 0,
-        })
+            name: displayName,
+            quantity: Number(item.quantity || 0),
+            price: Number(item.unit_price ?? item.unitPrice ?? 0),
+            isDecoration: isDecoration,
+            creditedQty: Number(item.creditedQty) || 0,
+            invoicedQty: Number(item.invoicedQty) || 0,
+          };
+        }),
+        totalAmount: Number(total),
+        paymentMethod: payment,
+        customerType: sale.customerType || "walk-in",
+        discount: sale.discount ? Number(sale.discount) : undefined,
+      } as SaleTransaction
+    })
 
-        // Fetch summary
-        const summaryResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/sales/summary/${selectedDate}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        })
-        const summaryData = await summaryResponse.json()
-        if (!summaryResponse.ok || !summaryData.success) {
-          throw new Error(summaryData.error || "Failed to fetch sales summary")
-        }
-        setSummary({
-          totalTransactions: summaryData.summary.totalTransactions,
-          totalItems: summaryData.summary.totalItems,
-          totalSales: summaryData.summary.totalSales,
-        })
-
-        // Fetch extra-product sales (separate transaction stream)
-        await loadExtraSales(token)
-        setIsRefreshing(false)
-      } catch (err: any) {
-        setError(err.message)
-        setTimeout(() => setError(""), 3000)
-        setTransactions([])
-        setInvoiceAvailable(false)
-        setCrdrStatus(null)
-        setExtraTransactions([])
-        setExtraSummary({ totalTransactions: 0, totalItems: 0, totalSales: 0 })
-        setIsRefreshing(false)
-      }
+    // Summary comes free in the same response — no second computeSalesForDate call
+    const s = salesData.summary || {}
+    return {
+      transactions: mappedTransactions,
+      invoiceAvailable: mappedTransactions.length > 0,
+      crdrStatus: salesData.crdrStatus || {
+        available: false,
+        extraItems: [],
+        extraItemsTotalValue: 0,
+        grossSales: 0,
+        netSales: 0,
+      },
+      summary: {
+        totalTransactions: s.totalTransactions ?? mappedTransactions.length,
+        totalItems: s.totalQuantity ?? 0,
+        totalSales: s.totalValue ?? 0,
+      },
     }
-    fetchSalesData()
-  }, [selectedDate, refreshKey])
+  }, [salesQuery.data, selectedDate])
+
+  const { extraTransactions, extraSummary } = useMemo((): {
+    extraTransactions: ExtraSaleTransaction[]
+    extraSummary: { totalTransactions: number; totalItems: number; totalSales: number }
+  } => {
+    const empty = {
+      extraTransactions: [] as ExtraSaleTransaction[],
+      extraSummary: { totalTransactions: 0, totalItems: 0, totalSales: 0 },
+    }
+    const extraData = extraQuery.data
+    if (!extraData) return empty
+    const mapped = (extraData.data || []).map((s: any) => ({
+      id: s.id,
+      time: s.sale_date ? formatTime(s.sale_date) : "",
+      date: s.sale_date || selectedDate,
+      paymentMethod: s.payment_type || "cash",
+      customerType: s.customer_type || "walk-in",
+      discount: Number(s.discount || 0),
+      grossTotal: Number(s.gross_total || 0),
+      netTotal: Number(s.net_total || 0),
+      itemsCount: Number(s.items_count || 0),
+      items: (s.items || []).map((i: any) => ({
+        name: i.name,
+        quantity: Number(i.quantity || 0),
+        unit_price: Number(i.unit_price || 0),
+        total_price: Number(i.total_price || 0),
+      })),
+    }))
+    return { extraTransactions: mapped, extraSummary: extraData.summary || empty.extraSummary }
+  }, [extraQuery.data, selectedDate])
+
+  const bothAvailable = invoiceAvailable && !!crdrStatus?.available
 
   // Reset admin date back to today when leaving this page
   useEffect(() => {

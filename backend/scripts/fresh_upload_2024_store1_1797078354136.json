@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-12-12T12:25:54.136Z",
+  "year": "2024",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\BULKPDFS\\2024",
+  "invoices": 124,
+  "creditNotes": 258,
+  "rosReceipts": 181,
+  "errors": [
+    {
+      "type": "CREDIT-NOTES",
+      "file": "CRDR_2_R3309_20243322113323.Pdf",
+      "error": "No credit notes found in PDF"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 0,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 312,
+      "totalRecords": 0,
+      "skippedProducts": 0,
+      "aliasMatches": 0,
+      "alreadySynced": 668
+    }
+  }
+}

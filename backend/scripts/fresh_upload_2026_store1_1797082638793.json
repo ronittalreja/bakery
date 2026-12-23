@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-12T13:37:18.793Z",
+  "year": "2026",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\downloadFRESH2\\downloads\\2026",
+  "invoices": 0,
+  "creditNotes": 0,
+  "rosReceipts": 0,
+  "errors": [],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 0,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 320,
+      "totalRecords": 0,
+      "skippedProducts": 0,
+      "aliasMatches": 0,
+      "alreadySynced": 850
+    }
+  }
+}

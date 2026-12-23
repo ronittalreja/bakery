@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('tomorrowAIModelController');
 // Tomorrow AI Model Controller
 // Handles ML model training and prediction generation
 
@@ -24,7 +25,7 @@ async function trainModel(req, res) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
 
-    console.log(`Training model with data from ${startDate} to ${endDate}, store_id: ${storeId}`);
+    logger.debug(`Training model with data from ${startDate} to ${endDate}, store_id: ${storeId}`);
 
     // Get all DISPLAY products (global catalog), one row per ml_group
     const [displayProducts] = await db.execute(`
@@ -34,7 +35,7 @@ async function trainModel(req, res) {
       GROUP BY ml_group_id
     `);
 
-    console.log(`Training models for ${displayProducts.length} products`);
+    logger.debug(`Training models for ${displayProducts.length} products`);
 
     const modelResults = [];
 
@@ -48,7 +49,7 @@ async function trainModel(req, res) {
       });
     }
 
-    console.log(`✓ Model training completed for ${modelResults.length} products`);
+    logger.debug(`✓ Model training completed for ${modelResults.length} products`);
 
     res.json({
       success: true,
@@ -60,7 +61,7 @@ async function trainModel(req, res) {
     });
 
   } catch (error) {
-    console.error('Error training model:', error);
+    logger.error('Error training model:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -108,7 +109,7 @@ async function trainProductModel(mlGroupId, startDate, endDate, storeId) {
     };
 
   } catch (error) {
-    console.error(`Error training model for ${mlGroupId}:`, error);
+    logger.error(`Error training model for ${mlGroupId}:`, error);
     return {
       status: 'error',
       error: error.message
@@ -129,7 +130,7 @@ async function generatePrediction(req, res) {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
 
-    console.log(`Generating predictions for ${targetDate}, store_id: ${storeId}`);
+    logger.debug(`Generating predictions for ${targetDate}, store_id: ${storeId}`);
 
     // Get all DISPLAY products (global catalog)
     const [displayProducts] = await db.execute(`
@@ -165,7 +166,7 @@ async function generatePrediction(req, res) {
       ]);
     }
 
-    console.log(`✓ Generated ${predictions.length} predictions for ${targetDate}`);
+    logger.debug(`✓ Generated ${predictions.length} predictions for ${targetDate}`);
 
     res.json({
       success: true,
@@ -177,7 +178,7 @@ async function generatePrediction(req, res) {
     });
 
   } catch (error) {
-    console.error('Error generating predictions:', error);
+    logger.error('Error generating predictions:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -221,7 +222,7 @@ async function predictForProduct(product, targetDate, storeId) {
     };
 
   } catch (error) {
-    console.error(`Error predicting for ${product.ml_group_id}:`, error);
+    logger.error(`Error predicting for ${product.ml_group_id}:`, error);
     return {
       product_id: product.product_id,
       ml_group_id: product.ml_group_id,
@@ -269,7 +270,7 @@ async function getPredictions(req, res) {
     });
 
   } catch (error) {
-    console.error('Error fetching predictions:', error);
+    logger.error('Error fetching predictions:', error);
     res.status(500).json({
       success: false,
       error: error.message

@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-12-12T13:02:03.642Z",
+  "year": "2026",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\BULKPDFS\\2026",
+  "invoices": 410,
+  "creditNotes": 364,
+  "rosReceipts": 242,
+  "errors": [
+    {
+      "type": "INVOICES",
+      "file": "20261112_Invoice_2_R3309_20263912063905.Pdf",
+      "error": "MUM2627/76072: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261115_Invoice_2_R3309_20261815121839.Pdf",
+      "error": "MUM2627/77060: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261119_Invoice_2_R3309_20264819064853.Pdf",
+      "error": "MUM2627/78365: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261121_Invoice_2_R3309_20260421060413.Pdf",
+      "error": "MUM2627/79026: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261125_Invoice_2_R3309_20260625060639.Pdf",
+      "error": "MUM2627/80353: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261128_Invoice_2_R3309_20265828125813.Pdf",
+      "error": "MUM2627/81327: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261203_Invoice_2_R3309_20265803065833.Pdf",
+      "error": "MUM2627/82972: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "20261207_Invoice_2_R3309_20261107061151.Pdf",
+      "error": "MUM2627/84843: Deadlock found when trying to get lock; try restarting transaction"
+    },
+    {
+      "type": "INVOICES",
+      "file": "Invoice_2_R3309_20260014010015.Pdf",
+      "error": "MUM2526/117506: Deadlock found when trying to get lock; try restarting transaction"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 0,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 502,
+      "totalRecords": 5021,
+      "skippedProducts": 47,
+      "aliasMatches": 4935,
+      "alreadySynced": 668
+    }
+  }
+}

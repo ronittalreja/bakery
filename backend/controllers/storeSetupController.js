@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('storeSetupController');
 // Store Setup controller — powers the developer "Store Setup" wizard.
 // Step 1 creates the store (+ store_manager login); step 2 saves Gmail creds
 // and kicks off OAuth; counts/start/cancel drive the background importer.
@@ -134,7 +135,7 @@ const createSetup = async (req, res) => {
       conn.release();
     }
   } catch (err) {
-    console.error('createSetup error:', err);
+    logger.error('createSetup error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -276,7 +277,7 @@ const oauthCallback = async (req, res) => {
     );
     res.redirect(`${frontend}/gmail-connected?setup=${setupId}`);
   } catch (err) {
-    console.error('OAuth callback error:', err.message);
+    logger.error('OAuth callback error:', err.message);
     res.redirect(`${process.env.FRONTEND_URL || 'https://mongenie.vercel.app'}/gmail-connected?error=${encodeURIComponent(err.message.slice(0, 120))}`);
   }
 };
@@ -682,8 +683,8 @@ const syncNow = async (req, res) => {
     const sync = require('../jobs/storeEmailSync');
     // fire and forget — a full sweep can take minutes across many stores
     sync.syncAllStores()
-      .then((results) => console.log('[sync] sweep complete:', JSON.stringify(results)))
-      .catch((e) => console.error('[sync] sweep failed:', e.message));
+      .then((results) => logger.debug('[sync] sweep complete:', JSON.stringify(results)))
+      .catch((e) => logger.error('[sync] sweep failed:', e.message));
     res.json({ success: true, started: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

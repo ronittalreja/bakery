@@ -1,6 +1,9 @@
 const express = require('express');
 const rosReceiptController = require('../controllers/rosReceiptController');
 const { rosReceiptUpload } = require('../utils/cloudinary');
+const { requestTimeout } = require('../utils/requestTimeout');
+const { uploadLimiter } = require('../utils/uploadRateLimit');
+const UPLOAD_TIMEOUT = 280000;
 
 const router = express.Router();
 
@@ -11,9 +14,9 @@ router.get('/', rosReceiptController.getAllRosReceipts);
 router.get('/:id', rosReceiptController.getRosReceiptById);
 
 // Upload ROS receipt
-router.post('/upload', rosReceiptUpload.single('rosReceipt'), rosReceiptController.uploadRosReceipt);
+router.post('/upload', uploadLimiter, requestTimeout(UPLOAD_TIMEOUT), rosReceiptUpload.single('rosReceipt'), rosReceiptController.uploadRosReceipt);
 
 // Preview ROS receipt
-router.post('/preview', rosReceiptUpload.single('rosReceipt'), rosReceiptController.previewRosReceipt);
+router.post('/preview', uploadLimiter, requestTimeout(UPLOAD_TIMEOUT), rosReceiptUpload.single('rosReceipt'), rosReceiptController.previewRosReceipt);
 
 module.exports = router;

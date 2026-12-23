@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('insightsController');
 const express = require('express');
 const db = require('../config/database');
 const { istDateString } = require('../utils/businessDates');
@@ -12,7 +13,7 @@ const getMonthlyInsights = async (req, res) => {
 
     // If store_id is not found, return error
     if (!storeId) {
-      console.error('User store_id not found for user:', req.user?.username);
+      logger.error('User store_id not found for user:', req.user?.username);
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
     
@@ -23,7 +24,7 @@ const getMonthlyInsights = async (req, res) => {
         return res.status(400).json({ success: false, error: 'Invalid year format' });
       }
 
-      console.log(`Fetching insights for full year: ${year}, store_id: ${storeId}`);
+      logger.debug(`Fetching insights for full year: ${year}, store_id: ${storeId}`);
 
       // Return demo data if demo user
       
@@ -95,7 +96,7 @@ const getMonthlyInsights = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid month format. Use YYYY-MM' });
     }
 
-    console.log(`Fetching insights for month: ${month}`);
+    logger.debug(`Fetching insights for month: ${month}`);
 
     // Return demo data if demo user
     
@@ -157,7 +158,7 @@ const getMonthlyInsights = async (req, res) => {
       extraMRPTotal = Number(extraSalesData[0]?.mrp_total) || 0;
       extraCostTotal = Number(extraSalesData[0]?.cost_total) || 0;
     } catch (e) {
-      console.warn('extra sales query failed (tables may not exist):', e.message);
+      logger.warn('extra sales query failed (tables may not exist):', e.message);
     }
 
     // Calculate total return charges (total loss) from credit notes for the month - filter by store_id
@@ -179,7 +180,7 @@ const getMonthlyInsights = async (req, res) => {
           totalReturnCharges += noteLoss;
         }
       } catch (e) {
-        console.warn(`Error parsing items for credit note:`, e);
+        logger.warn(`Error parsing items for credit note:`, e);
       }
     }
 
@@ -210,7 +211,7 @@ const getMonthlyInsights = async (req, res) => {
 
         totalPackingMaterialCost += packingCost;
       } catch (e) {
-        console.warn(`Error getting items for invoice ${invoice.id}:`, e);
+        logger.warn(`Error getting items for invoice ${invoice.id}:`, e);
       }
     }
 
@@ -328,7 +329,7 @@ const getMonthlyInsights = async (req, res) => {
       totalExpenses: Math.round(totalExpenses)
     };
 
-    console.log('Insights data calculated:', {
+    logger.debug('Insights data calculated:', {
       netRevenue,
       netCost,
       productMRPTotal,
@@ -350,7 +351,7 @@ const getMonthlyInsights = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error fetching monthly insights:', error);
+    logger.error('Error fetching monthly insights:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to fetch insights' });
   }
 };

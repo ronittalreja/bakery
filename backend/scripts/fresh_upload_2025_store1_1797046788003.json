@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-12-12T03:39:48.003Z",
+  "year": "2025",
+  "storeId": 1,
+  "baseDir": "C:\\Users\\RONIT TALREJA\\OneDrive\\Desktop\\code\\bakery server\\backend\\BULKPDFS\\2025",
+  "invoices": 302,
+  "creditNotes": 303,
+  "rosReceipts": 199,
+  "errors": [
+    {
+      "type": "ROS-RECEIPTS",
+      "file": "ROSRECIEPT_DF_R3309_20252810042836.Pdf",
+      "error": "Duplicate entry '1368-credit_note-2453' for key 'ros_receipt_cleared_items.unique_cleared_item'"
+    }
+  ],
+  "warnings": [],
+  "reconciled": {
+    "invoices": 1,
+    "creditNotes": 0
+  },
+  "tomorrowAiSync": {
+    "success": true,
+    "message": "Bulk historical sync completed",
+    "data": {
+      "datesProcessed": 577,
+      "totalRecords": 6968,
+      "skippedProducts": 1113,
+      "aliasMatches": 6885,
+      "alreadySynced": 249
+    }
+  }
+}

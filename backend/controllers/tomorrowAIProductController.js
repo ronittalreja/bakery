@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('tomorrowAIProductController');
 // Tomorrow AI Product Management Controller
 // Handles ML group ID mapping and product classification management
 
@@ -19,10 +20,10 @@ async function ensureMappingStatusColumn() {
         ALTER TABLE tomorrow_ai_product_master
         ADD COLUMN mapping_status ENUM('pending', 'approved', 'notforuse') DEFAULT 'pending'
       `);
-      console.log('Added mapping_status column to tomorrow_ai_product_master');
+      logger.debug('Added mapping_status column to tomorrow_ai_product_master');
     }
   } catch (error) {
-    console.error('Error ensuring mapping_status column:', error);
+    logger.error('Error ensuring mapping_status column:', error);
   }
 }
 
@@ -93,7 +94,7 @@ async function getProducts(req, res) {
       data: products
     });
   } catch (error) {
-    console.error('Error fetching products:', error);
+    logger.error('Error fetching products:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -126,7 +127,7 @@ async function updateProductMLGroup(req, res) {
       message: 'ML group ID updated successfully'
     });
   } catch (error) {
-    console.error('Error updating ML group ID:', error);
+    logger.error('Error updating ML group ID:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -167,7 +168,7 @@ async function updateProductItemType(req, res) {
       message: 'Item type updated successfully'
     });
   } catch (error) {
-    console.error('Error updating item type:', error);
+    logger.error('Error updating item type:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -202,7 +203,7 @@ async function getProductAliases(req, res) {
       data: aliases
     });
   } catch (error) {
-    console.error('Error fetching product aliases:', error);
+    logger.error('Error fetching product aliases:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -235,7 +236,7 @@ async function addProductAlias(req, res) {
       message: 'Product alias added successfully'
     });
   } catch (error) {
-    console.error('Error adding product alias:', error);
+    logger.error('Error adding product alias:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -260,7 +261,7 @@ async function deleteProductAlias(req, res) {
       message: 'Product alias deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting product alias:', error);
+    logger.error('Error deleting product alias:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -297,7 +298,7 @@ async function getMLGroupSummary(req, res) {
       data: summary
     });
   } catch (error) {
-    console.error('Error fetching ML group summary:', error);
+    logger.error('Error fetching ML group summary:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -402,7 +403,7 @@ async function getValidationReport(req, res) {
       }
     });
   } catch (error) {
-    console.error('Error generating validation report:', error);
+    logger.error('Error generating validation report:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -435,7 +436,7 @@ async function approveProduct(req, res) {
       message: 'Product approved successfully'
     });
   } catch (error) {
-    console.error('Error approving product:', error);
+    logger.error('Error approving product:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -468,7 +469,7 @@ async function markNotForUse(req, res) {
       message: 'Product marked as not for use'
     });
   } catch (error) {
-    console.error('Error marking product as not for use:', error);
+    logger.error('Error marking product as not for use:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -544,7 +545,7 @@ async function addAliasAndApprove(req, res) {
     });
   } catch (error) {
     if (connection) await connection.rollback();
-    console.error('Error adding alias and approving:', error);
+    logger.error('Error adding alias and approving:', error);
     res.status(500).json({
       success: false,
       error: error.message
@@ -597,7 +598,7 @@ async function addUnmappedItem(req, res) {
       data: { productId }
     });
   } catch (error) {
-    console.error('Error adding unmapped item:', error);
+    logger.error('Error adding unmapped item:', error);
     res.status(500).json({
       success: false,
       error: error.message

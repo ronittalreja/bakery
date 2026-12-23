@@ -1,3 +1,4 @@
+const logger = require('../utils/logger').createLogger('dailySyncJob');
 // Daily Sync Job
 // Automatically syncs yesterday's invoice/CRDR data to Tomorrow AI tables
 // Runs daily at 2 AM
@@ -11,12 +12,12 @@ async function dailySyncJob() {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    console.log('Starting daily sync job...');
+    logger.info('Starting daily sync job...');
 
     // Get yesterday's date (IST)
     const syncDate = addDaysIST(istToday(), -1);
 
-    console.log(`Syncing data for: ${syncDate}`);
+    logger.info(`Syncing data for: ${syncDate}`);
 
     // Fetch invoice items for yesterday
     const [invoiceItems] = await connection.execute(
@@ -30,7 +31,7 @@ async function dailySyncJob() {
       [syncDate]
     );
 
-    console.log(`Found ${invoiceItems.length} invoice items`);
+    logger.info(`Found ${invoiceItems.length} invoice items`);
 
     // Fetch credit notes for yesterday
     const [creditNotes] = await connection.execute(
@@ -40,7 +41,7 @@ async function dailySyncJob() {
       [syncDate, syncDate]
     );
 
-    console.log(`Found ${creditNotes.length} credit notes`);
+    logger.info(`Found ${creditNotes.length} credit notes`);
 
     // Parse credit notes
     const creditNoteMap = new Map();
@@ -59,7 +60,7 @@ async function dailySyncJob() {
           }
         }
       } catch (e) {
-        console.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
+        logger.warn(`Failed to parse credit note items for CN ${cn.id}:`, e);
       }
     }
 
@@ -112,11 +113,11 @@ async function dailySyncJob() {
 
     await connection.commit();
 
-    console.log(`✓ Daily sync completed: ${recordsInserted} records`);
+    logger.info(`✓ Daily sync completed: ${recordsInserted} records`);
 
   } catch (error) {
     if (connection) await connection.rollback();
-    console.error('Error in daily sync job:', error);
+    logger.error('Error in daily sync job:', error);
     
     if (connection) {
       const syncDate = addDaysIST(istToday(), -1);
@@ -139,10 +140,10 @@ module.exports = { dailySyncJob };
 // If run directly, execute the job
 if (require.main === module) {
   dailySyncJob().then(() => {
-    console.log('Daily sync job completed');
+    logger.info('Daily sync job completed');
     process.exit(0);
   }).catch((error) => {
-    console.error('Daily sync job failed:', error);
+    logger.error('Daily sync job failed:', error);
     process.exit(1);
   });
 }
