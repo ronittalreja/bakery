@@ -1017,11 +1017,18 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       Skipped {counts.skipped}
                     </button>
                     <div className="flex-1" />
-                    {(counts.failed + counts.skipped) > 0 && (
-                      <Button size="sm" variant="outline" onClick={handleRetryTask} disabled={busy} className="text-amber-700 border-amber-300">
-                        <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry {counts.failed + counts.skipped}
-                      </Button>
-                    )}
+                    {(() => {
+                      // Pre-log runs have no item rows — fall back to task counts
+                      const retryable = Math.max(
+                        counts.failed + counts.skipped,
+                        (logTask?.failed_count || 0) + (logTask?.skipped_count || 0)
+                      )
+                      return retryable > 0 ? (
+                        <Button size="sm" variant="outline" onClick={handleRetryTask} disabled={busy} className="text-amber-700 border-amber-300">
+                          <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry {retryable}
+                        </Button>
+                      ) : null
+                    })()}
                   </div>
                   <div className="flex-1 overflow-y-auto border rounded-lg divide-y min-h-[200px]">
                     {logsLoading && itemLogs.length === 0 ? (
