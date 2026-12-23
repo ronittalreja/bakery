@@ -37,6 +37,19 @@ const ensureSetupTables = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  // Per-file outcome log — powers the task drill-down (filename + status + error)
+  await db.execute(`CREATE TABLE IF NOT EXISTS store_setup_item_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    setup_id INT NOT NULL,
+    task_id INT NOT NULL,
+    message_id VARCHAR(255) NOT NULL,
+    filename VARCHAR(500) DEFAULT NULL,
+    status VARCHAR(20) NOT NULL,
+    detail TEXT DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_setup (setup_id),
+    INDEX idx_task (task_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   try {
     await db.execute(`ALTER TABLE store_setups ADD COLUMN extra_senders JSON DEFAULT NULL AFTER sender_email`);
   } catch (e) {
@@ -366,6 +379,89 @@ const retryFailed = async (req, res) => {
   }
 };
 
+// GET /api/store-setup/:id/item-logs?task_id= — per-file outcomes for the
+// task drill-down popup (uploaded/skipped/failed + filename + error).
+const getItemLogs = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const taskId = req.query.task_id ? Number(req.query.task_id) : null;
+    const params = [req.params.id];
+    let sql = `SELECT id, task_id, message_id, filename, status, detail, created_at
+               FROM store_setup_item_log WHERE setup_id = ?`;
+    if (taskId) { sql += ' AND task_id = ?'; params.push(taskId); }
+    sql += ' ORDER BY id DESC LIMIT 2000';
+    const [rows] = await db.execute(sql, params);
+    res.json({ success: true, logs: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/store-setup/:id/retry-task — reprocess ONE task's failed and/or
+// skipped messages. Ids come from the item log (per-file) with
+// failed_message_ids as fallback for pre-log runs.
+const retryTask = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const taskId = Number(req.body?.task_id);
+    const includeSkipped = req.body?.include_skipped !== false; // default true
+    if (!taskId) return res.status(400).json({ success: false, error: 'task_id required' });
+
+    const [tasks] = await db.execute(
+      'SELECT * FROM store_setup_tasks WHERE id = ? AND setup_id = ?',
+      [taskId, req.params.id]
+    );
+    if (!tasks.length) return res.status(404).json({ success: false, error: 'Task not found' });
+    const t = tasks[0];
+
+    // Collect retryable message ids: everything logged failed, plus skipped
+    // unless the caller opts out. Dedupe-skips re-skip cheaply server-side.
+    const statuses = includeSkipped ? ['failed', 'skipped'] : ['failed'];
+    const [logRows] = await db.execute(
+      `SELECT DISTINCT message_id FROM store_setup_item_log
+       WHERE task_id = ? AND status IN (${statuses.map(() => '?').join(',')})`,
+      [taskId, ...statuses]
+    );
+    let ids = [...new Set(logRows.map((r) => r.message_id))];
+
+    // Fallback for tasks processed before item logging existed
+    if (!ids.length) {
+      try {
+        const parsed = JSON.parse(t.failed_message_ids || 'null');
+        if (Array.isArray(parsed)) ids = parsed;
+      } catch { /* ignore */ }
+    }
+    if (!ids.length && (t.failed_count > 0 || (includeSkipped && t.skipped_count > 0))) {
+      // No per-message ids anywhere — full task reprocess
+      await db.execute(
+        `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
+         failed_count = 0, skipped_count = 0, failed_message_ids = NULL,
+         last_error = NULL, finished_at = NULL WHERE id = ?`,
+        [taskId]
+      );
+    } else if (ids.length) {
+      await db.execute(
+        `UPDATE store_setup_tasks SET status = 'pending', message_ids = ?, total_count = ?,
+         processed_index = 0, processed_count = 0, failed_count = 0,
+         skipped_count = 0, failed_message_ids = NULL, last_error = NULL, finished_at = NULL
+         WHERE id = ?`,
+        [JSON.stringify(ids), ids.length, taskId]
+      );
+    } else {
+      return res.status(400).json({ success: false, error: 'Nothing to retry in this task' });
+    }
+
+    await db.execute(
+      `UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`,
+      [req.params.id]
+    );
+    worker.startProcessing(Number(req.params.id));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // POST /api/store-setup/:id/skip — abandon remaining uploads, mark complete.
 // Whatever was already uploaded stays; pending/processing tasks are skipped.
 const skipSetup = async (req, res) => {
@@ -551,6 +647,8 @@ module.exports = {
   startCounts,
   startSetup,
   retryFailed,
+  retryTask,
+  getItemLogs,
   skipSetup,
   cancelSetup,
   deleteSetup,

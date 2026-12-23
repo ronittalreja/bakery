@@ -50,8 +50,29 @@ const ensureTaskColumns = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  await db.execute(`CREATE TABLE IF NOT EXISTS store_setup_item_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    setup_id INT NOT NULL,
+    task_id INT NOT NULL,
+    message_id VARCHAR(255) NOT NULL,
+    filename VARCHAR(500) DEFAULT NULL,
+    status VARCHAR(20) NOT NULL,
+    detail TEXT DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_setup (setup_id),
+    INDEX idx_task (task_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   taskColsEnsured = true;
 };
+
+// Per-file outcome rows — surfaced in the task drill-down popup.
+// Fire-and-forget safe: logging must never break the import loop.
+const logItem = (setupId, taskId, messageId, filename, status, detail) =>
+  db.execute(
+    `INSERT INTO store_setup_item_log (setup_id, task_id, message_id, filename, status, detail)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [setupId, taskId, String(messageId).slice(0, 250), filename ? String(filename).slice(0, 490) : null, status, detail ? String(detail).slice(0, 1000) : null]
+  ).catch((e) => console.warn(`[setup] item log write failed: ${e.message}`));
 
 const getSetup = async (setupId) => {
   const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [setupId]);
@@ -409,8 +430,13 @@ const processTask = async (setup, task) => {
       if (imapMode) {
         const msg = await imap.fetchMessage(conn, messageId);
         const type = classifySubject(msg.subject);
-        if (type !== task.doc_type || !msg.attachments.length) {
+        if (type !== task.doc_type) {
           skipped++;
+          await logItem(setup.id, task.id, messageId, null, 'skipped',
+            `subject is ${type ? `${type} doc` : 'unrecognized'} — expected ${task.doc_type}`);
+        } else if (!msg.attachments.length) {
+          skipped++;
+          await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
         } else {
           for (const att of msg.attachments) {
             try {
@@ -421,11 +447,18 @@ const processTask = async (setup, task) => {
                 storeId,
                 token: uploadJwt,
               });
-              if (result?.__skipped) skipped++; else uploaded++;
+              if (result?.__skipped) {
+                skipped++;
+                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', result.detail || 'already uploaded');
+              } else {
+                uploaded++;
+                await logItem(setup.id, task.id, messageId, att.filename, 'uploaded');
+              }
             } catch (err) {
               failed++;
               failedIds.add(messageId);
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
+              await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
               console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
             }
           }
@@ -437,15 +470,22 @@ const processTask = async (setup, task) => {
       const type = classifySubject(subject);
       if (type !== task.doc_type) {
         skipped++;
+        await logItem(setup.id, task.id, messageId, null, 'skipped',
+          `subject is ${type ? `${type} doc` : 'unrecognized'} — expected ${task.doc_type}`);
       } else {
         const attachments = collectPdfAttachments(msg.payload);
         if (attachments.length === 0) {
           skipped++;
+          await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
         } else {
           for (const att of attachments) {
             try {
               const file = await gmail.getAttachment(gmailToken, messageId, att.attachmentId);
-              if (!file.data || file.data.length === 0) { skipped++; continue; }
+              if (!file.data || file.data.length === 0) {
+                skipped++;
+                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', 'empty attachment');
+                continue;
+              }
               const result = await uploadPdf({
                 buffer: file.data,
                 filename: att.filename || `${messageId}.pdf`,
@@ -453,11 +493,18 @@ const processTask = async (setup, task) => {
                 storeId,
                 token: uploadJwt,
               });
-              if (result?.__skipped) skipped++; else uploaded++;
+              if (result?.__skipped) {
+                skipped++;
+                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', result.detail || 'already uploaded');
+              } else {
+                uploaded++;
+                await logItem(setup.id, task.id, messageId, att.filename, 'uploaded');
+              }
             } catch (err) {
               failed++;
               failedIds.add(messageId);
               lastError = `${att.filename}: ${err.message}`.slice(0, 500);
+              await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
               console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
             }
           }
@@ -467,6 +514,7 @@ const processTask = async (setup, task) => {
       failed++;
       failedIds.add(messageId);
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
+      await logItem(setup.id, task.id, messageId, null, 'failed', err.message);
       console.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
       if (err?.code === 401 || err?.response?.status === 401) {
         fatalError = 'auth';

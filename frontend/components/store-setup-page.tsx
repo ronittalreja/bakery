@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { apiClient } from "@/lib/apiClient"
 
 interface SetupTask {
@@ -92,6 +93,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [setups, setSetups] = useState<Setup[]>([])
   const [setup, setSetup] = useState<Setup | null>(null)
   const [tasks, setTasks] = useState<SetupTask[]>([])
+  const [logTask, setLogTask] = useState<SetupTask | null>(null)
+  const [itemLogs, setItemLogs] = useState<any[]>([])
+  const [logFilter, setLogFilter] = useState<"all" | "uploaded" | "failed" | "skipped">("all")
+  const [logsLoading, setLogsLoading] = useState(false)
+  const logTaskIdRef = useRef<number | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -413,11 +419,53 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const fetchItemLogs = async (taskId: number, silent = false) => {
+    if (!setup) return
+    if (!silent) setLogsLoading(true)
+    try {
+      const d = await apiClient<{ success: boolean; logs: any[] }>(
+        `/api/store-setup/${setup.id}/item-logs?task_id=${taskId}`,
+        { headers: { Authorization: `Bearer ${token()}` } }
+      )
+      setItemLogs(d.logs || [])
+    } catch { /* non-fatal */ } finally {
+      if (!silent) setLogsLoading(false)
+    }
+  }
+
+  const openTaskLogs = (t: SetupTask) => {
+    setLogTask(t)
+    setLogFilter("all")
+    logTaskIdRef.current = t.id
+    fetchItemLogs(t.id)
+  }
+  const closeTaskLogs = () => { setLogTask(null); logTaskIdRef.current = null }
+
+  const handleRetryTask = async () => {
+    if (!setup || !logTask) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/retry-task`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: logTask.id, include_skipped: true }),
+      })
+      await fetchItemLogs(logTask.id)
+      await fetchDetail(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const startProgressPolling = (id: number) => {
     stopPolling()
     pollRef.current = setInterval(async () => {
       try {
         const d = await fetchDetail(id)
+        if (logTaskIdRef.current) fetchItemLogs(logTaskIdRef.current, true)
         const active = d.tasks.some((t) => ["pending", "counted", "processing"].includes(t.status))
         if (!active || ["completed", "failed", "cancelled"].includes(d.setup.status)) {
           stopPolling()
@@ -886,7 +934,12 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 {tasks.map((t) => {
                   const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
                   return (
-                    <div key={t.id} className="border rounded-lg p-3 space-y-1">
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => openTaskLogs(t)}
+                      className="w-full text-left border rounded-lg p-3 space-y-1 hover:border-primary/50 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
                       <div className="flex flex-wrap justify-between gap-2 text-sm">
                         <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
                         <span className="text-slate-500 text-right">
@@ -897,7 +950,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       </div>
                       <Progress value={pct} className="h-1.5" />
                       {t.last_error && <p className="text-xs text-red-500 truncate">{t.last_error}</p>}
-                    </div>
+                    </button>
                   )
                 })}
               </div>
@@ -931,6 +984,70 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             </CardContent>
           </Card>
         )}
+
+        {/* Task file-log drill-down */}
+        <Dialog open={!!logTask} onOpenChange={(o) => { if (!o) closeTaskLogs() }}>
+          <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle>
+                {logTask ? `${DOC_LABELS[logTask.doc_type]} ${logTask.year}` : ""} — File Log
+              </DialogTitle>
+            </DialogHeader>
+            {(() => {
+              const counts = { uploaded: 0, failed: 0, skipped: 0 }
+              for (const l of itemLogs) if (l.status in counts) counts[l.status as keyof typeof counts]++
+              const filtered = logFilter === "all" ? itemLogs : itemLogs.filter((l) => l.status === logFilter)
+              const statusBadge = (s: string) =>
+                s === "uploaded" ? "bg-green-100 text-green-800" :
+                s === "failed" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"
+              const statusLabel = (s: string) => s === "uploaded" ? "Succeeded" : s === "failed" ? "Failed" : "Skipped"
+              return (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setLogFilter("all")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "all" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>
+                      All {itemLogs.length}
+                    </button>
+                    <button type="button" onClick={() => setLogFilter("uploaded")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "uploaded" ? "bg-green-600 text-white" : "bg-green-100 text-green-800"}`}>
+                      Succeeded {counts.uploaded}
+                    </button>
+                    <button type="button" onClick={() => setLogFilter("failed")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "failed" ? "bg-red-600 text-white" : "bg-red-100 text-red-800"}`}>
+                      Failed {counts.failed}
+                    </button>
+                    <button type="button" onClick={() => setLogFilter("skipped")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "skipped" ? "bg-slate-700 text-white" : "bg-slate-100 text-slate-600"}`}>
+                      Skipped {counts.skipped}
+                    </button>
+                    <div className="flex-1" />
+                    {(counts.failed + counts.skipped) > 0 && (
+                      <Button size="sm" variant="outline" onClick={handleRetryTask} disabled={busy} className="text-amber-700 border-amber-300">
+                        <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry {counts.failed + counts.skipped}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex-1 overflow-y-auto border rounded-lg divide-y min-h-[200px]">
+                    {logsLoading && itemLogs.length === 0 ? (
+                      <div className="p-6 text-center text-sm text-slate-400">Loading…</div>
+                    ) : filtered.length === 0 ? (
+                      <div className="p-6 text-center text-sm text-slate-400">
+                        {itemLogs.length === 0 ? "No per-file records for this task yet — logs start with new imports." : "Nothing in this filter."}
+                      </div>
+                    ) : filtered.map((l) => (
+                      <div key={l.id} className="px-3 py-2 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{l.filename || "(email message)"}</div>
+                          {l.detail && <div className="text-xs text-slate-500 break-words">{l.detail}</div>}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${statusBadge(l.status)}`}>{statusLabel(l.status)}</span>
+                          <div className="text-[10px] text-slate-400 mt-0.5">{l.created_at ? new Date(l.created_at).toLocaleString() : ""}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )
+            })()}
+          </DialogContent>
+        </Dialog>
 
         {/* Setup history slider — all past setups with pending/failed counts */}
         <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
