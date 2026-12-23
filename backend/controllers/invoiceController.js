@@ -95,6 +95,12 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         connection
       );
     } else {
+      // The stub existed at check-time — verify it's still there inside the
+      // txn (locking read) before writing items, else invoice_items hits the FK.
+      const [stillThere] = await connection.execute('SELECT id FROM invoices WHERE id = ? FOR UPDATE', [invoiceId]);
+      if (!stillThere.length) {
+        throw new Error(`Invoice stub ${invoiceId} no longer exists`);
+      }
       await connection.execute(
         'UPDATE invoices SET file_reference = ?, total_amount = ?, status = COALESCE(status, ?) WHERE id = ?',
         [fileName, parsedData.totalAmount, 'uploaded', invoiceId]

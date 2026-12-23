@@ -452,10 +452,9 @@ const processTask = async (setup, task) => {
   let lastError = null;
   let sinceFlush = 0;
 
-  // Worker pool: 4 messages in flight. processed_index (or retry_pos in
-  // retry mode) tracks the dispatch cursor — on resume, in-flight items
-  // are simply re-fetched (uploads dedupe).
-  const CONCURRENCY = 6;
+  // Worker pool per task. All tasks now run concurrently, so keep this
+  // modest — 9 tasks × 4 = ~36 in-flight uploads max.
+  const CONCURRENCY = 4;
   let cursor = retryMode ? (task.retry_pos || 0) : (task.processed_index || 0);
   let fatalError = null;
   let cancelled = false;
@@ -630,30 +629,39 @@ const runProcessing = async (setupId) => {
     [setupId]
   );
 
-  const tasks = await getTasks(setupId);
-  const runnable = [];
-  for (const task of tasks) {
-    if (task.status === 'completed' || task.status === 'skipped') continue;
-    const [fresh] = await db.execute('SELECT * FROM store_setup_tasks WHERE id = ?', [task.id]);
-    const t = fresh[0];
-    if ((t.total_count || 0) === 0) {
-      await db.execute(`UPDATE store_setup_tasks SET status = 'skipped', finished_at = NOW() WHERE id = ?`, [t.id]);
-      continue;
-    }
-    runnable.push(t);
-  }
+  // Run ALL pending tasks concurrently — years/doc-types don't batch.
+  const TASK_CONCURRENCY = 99;
 
-  // Run up to 3 tasks concurrently (e.g. invoice + crdr + ros at once)
-  const TASK_CONCURRENCY = 3;
-  let tIdx = 0;
-  await Promise.all(Array.from({ length: TASK_CONCURRENCY }, async () => {
-    while (tIdx < runnable.length) {
-      if (await isCancelled(setupId)) { await markCancelled(setupId); return; }
-      const t = runnable[tIdx++];
-      await processTask(setup, t);
-      await refreshSetupStatus(setupId).catch(() => {});
+  // Loop until nothing runnable remains — picks up tasks queued mid-run
+  // (e.g. retry-task marking a completed task 'pending' while we work).
+  while (true) {
+    const tasks = await getTasks(setupId);
+    const runnable = [];
+    for (const task of tasks) {
+      // 'failed' excluded: a task that dies mid-run (e.g. auth) stays failed
+      // rather than looping forever.
+      if (['completed', 'skipped', 'failed'].includes(task.status)) continue;
+      const [fresh] = await db.execute('SELECT * FROM store_setup_tasks WHERE id = ?', [task.id]);
+      const t = fresh[0];
+      if ((t.total_count || 0) === 0 && !t.retry_ids) {
+        await db.execute(`UPDATE store_setup_tasks SET status = 'skipped', finished_at = NOW() WHERE id = ?`, [t.id]);
+        continue;
+      }
+      runnable.push(t);
     }
-  }));
+    if (!runnable.length) break;
+
+    let tIdx = 0;
+    await Promise.all(Array.from({ length: Math.min(TASK_CONCURRENCY, runnable.length) }, async () => {
+      while (tIdx < runnable.length) {
+        if (await isCancelled(setupId)) { await markCancelled(setupId); return; }
+        const t = runnable[tIdx++];
+        await processTask(setup, t);
+        await refreshSetupStatus(setupId).catch(() => {});
+      }
+    }));
+    if (await isCancelled(setupId)) return;
+  }
 
   const s = await getSetup(setupId);
   if (s && !s.cancel_requested) {
