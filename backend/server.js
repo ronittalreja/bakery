@@ -254,10 +254,13 @@ const cluster = require('cluster');
 const os = require('os');
 
 const CLUSTER_ENABLED = process.env.CLUSTER !== '0';
+// Render instances (512Mi–2Gi) can't feed multiple Node processes + parse
+// pools — default to a single worker there unless CLUSTER_WORKERS is set.
+const IS_RENDER = !!process.env.RENDER;
 const WORKER_COUNT = Math.max(
   1,
   parseInt(process.env.CLUSTER_WORKERS || '0', 10) ||
-    Math.min(os.cpus().length || 2, 4)
+    (IS_RENDER ? 1 : Math.min(os.cpus().length || 2, 4))
 );
 
 // Versioned, tracked migrations (backend/migrations/NNN_*.js).

@@ -16,9 +16,12 @@ const os = require('os');
 const path = require('path');
 
 const WORKER_PATH = path.join(__dirname, 'parseWorker.js');
+// Render's small instances (512Mi) OOM with several pdfjs worker threads —
+// default to 2 there; PARSE_WORKERS still overrides everywhere.
+const DEFAULT_POOL = process.env.RENDER ? 2 : Math.max(1, (os.cpus().length || 2) - 1);
 const POOL_SIZE = Math.max(
   1,
-  Math.min(4, Number(process.env.PARSE_WORKERS) || Math.max(1, (os.cpus().length || 2) - 1))
+  Math.min(4, Number(process.env.PARSE_WORKERS) || DEFAULT_POOL)
 );
 const JOB_TIMEOUT_MS = Number(process.env.PARSE_JOB_TIMEOUT_MS || 180000);
 
