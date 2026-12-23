@@ -9,9 +9,14 @@
 
 const db = require('../config/database');
 const gmail = require('../utils/gmailClient');
+const imap = require('../utils/imapClient');
 const worker = require('./storeSetupWorker');
 const jwt = require('jsonwebtoken');
 const { getJwtSecret } = require('../utils/jwtSecret');
+
+// Mailbox auth: OAuth refresh token (Gmail API) when present, else IMAP with
+// the store's Gmail app password.
+const useImap = (setup) => !setup.oauth_refresh_token && !!setup.gmail_app_password;
 
 const RECEIPT_SENDERS = [
   'receipt@mongini.in',
@@ -70,7 +75,7 @@ const ensureSyncColumns = async () => {
   }
 };
 
-const senderQuery = (setup) => {
+const senderList = (setup) => {
   // Every store watches ALL receipt*@mongini.in senders plus any custom
   // addresses added via extra_senders (and legacy sender_email if set).
   const senders = new Set(RECEIPT_SENDERS);
@@ -81,8 +86,10 @@ const senderQuery = (setup) => {
     const v = String(e || '').trim().toLowerCase();
     if (v) senders.add(v);
   }
-  return `{${[...senders].map((s) => `from:${s}`).join(' ')}}`;
+  return [...senders];
 };
+
+const senderQuery = (setup) => `{${senderList(setup).map((s) => `from:${s}`).join(' ')}}`;
 
 const getState = async (storeId) => {
   const [rows] = await db.execute('SELECT * FROM store_email_sync WHERE store_id = ?', [storeId]);
@@ -235,6 +242,154 @@ const processMessage = async (setup, messageId, ctx) => {
   return { uploaded, skipped, failed, docType, historyId: msg.historyId };
 };
 
+// IMAP variant of processMessage — the message is already parsed, attachments
+// are Buffers, and dedupe keys on the RFC Message-ID (stable across sessions).
+const processImapMessage = async (setup, msg, messageId, ctx) => {
+  const docType = worker.classifySubject(msg.subject);
+  if (!docType || !msg.attachments.length) return { uploaded: 0, skipped: 1 };
+
+  let uploaded = 0, skipped = 0, failed = 0;
+  for (const att of msg.attachments) {
+    try {
+      let targetStoreId = setup.store_id;
+      let targetToken = ctx.uploadJwt;
+      try {
+        const codes = await extractPdfStoreCodes(att.data);
+        if (codes.length === 1) {
+          const mapped = ctx.codeMap?.get(codes[0]);
+          if (mapped && mapped !== setup.store_id) {
+            targetStoreId = mapped;
+            targetToken = await ctx.tokenFor(targetStoreId);
+          }
+        }
+      } catch { /* routing is best-effort — fall back to own store */ }
+
+      const up = await worker.uploadPdf({
+        buffer: att.data,
+        filename: att.filename || `${messageId}.pdf`,
+        docType,
+        storeId: targetStoreId,
+        token: targetToken,
+      });
+      if (up?.__skipped) skipped++; else uploaded++;
+    } catch (err) {
+      failed++;
+      console.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+    }
+  }
+  return { uploaded, skipped, failed, docType };
+};
+
+// Ongoing sync for app-password (IMAP) setups. No Gmail history API exists on
+// IMAP, so each run searches FROM the watched senders SINCE last_sync_at
+// (2-day lookback on first run) and dedupes on RFC Message-ID.
+const syncStoreImap = async (setup, state) => {
+  const storeId = setup.store_id;
+  const seen = new Set(Array.isArray(state?.seen_ids) ? state.seen_ids : (typeof state?.seen_ids === 'string' ? JSON.parse(state.seen_ids || '[]') : []));
+
+  await saveState(storeId, { status: 'syncing', last_error: null });
+
+  const sinceDate = state?.last_sync_at ? new Date(state.last_sync_at) : new Date(Date.now() - 2 * 24 * 3600 * 1000);
+  const sy = sinceDate.getUTCFullYear();
+  const sm = String(sinceDate.getUTCMonth() + 1).padStart(2, '0');
+  const sd = String(sinceDate.getUTCDate()).padStart(2, '0');
+
+  let conn = null;
+  try {
+    conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
+    await imap.openInbox(conn);
+
+    const uids = await imap.searchUids(conn, imap.buildCriteria({
+      senders: senderList(setup),
+      since: { y: sy, m: parseInt(sm, 10), d: parseInt(sd, 10) },
+    }));
+    const metas = await imap.fetchMeta(conn, uids);
+    const fresh = metas
+      .filter((m) => m.hasPdf && m.messageId && !seen.has(m.messageId))
+      .slice(0, MAX_MESSAGES_PER_RUN);
+
+    let uploaded = 0, skipped = 0, failed = 0, processed = 0;
+    let invUp = 0, crdrUp = 0, rosUp = 0;
+
+    const uploadJwt = await worker.uploadTokenFor(setup);
+    const tokens = new Map([[storeId, uploadJwt]]);
+    const ctx = {
+      uploadJwt,
+      codeMap: await loadStoreCodeMap(),
+      tokenFor: async (sid) => {
+        if (!tokens.has(sid)) {
+          const [users] = await db.execute(
+            `SELECT id, username, role FROM users WHERE store_id = ? AND role = 'store_manager' LIMIT 1`,
+            [sid]
+          );
+          const u = users[0];
+          if (!u) throw new Error(`no store_manager user for store ${sid}`);
+          tokens.set(sid, jwt.sign(
+            { id: u.id, username: u.username, role: 'store_manager', store_id: sid },
+            getJwtSecret(),
+            { expiresIn: '6h' }
+          ));
+        }
+        return tokens.get(sid);
+      },
+    };
+
+    for (const meta of fresh) {
+      try {
+        const msg = await imap.fetchMessage(conn, meta.uid);
+        const r = await processImapMessage(setup, msg, meta.messageId, ctx);
+        uploaded += r.uploaded; skipped += r.skipped; failed += r.failed; processed++;
+        if (r.uploaded > 0 && r.docType === 'invoice') invUp += r.uploaded;
+        else if (r.uploaded > 0 && r.docType === 'crdr') crdrUp += r.uploaded;
+        else if (r.uploaded > 0 && r.docType === 'ros') rosUp += r.uploaded;
+        seen.add(meta.messageId);
+      } catch (err) {
+        failed++;
+        console.warn(`[sync] store ${storeId} IMAP msg uid ${meta.uid} failed: ${err.message}`);
+      }
+      await sleep(100);
+    }
+
+    const seenArr = [...seen].slice(-SEEN_IDS_CAP);
+    await saveState(storeId, {
+      status: 'idle',
+      last_sync_at: new Date(),
+      seen_ids: JSON.stringify(seenArr),
+      emails_processed: (state?.emails_processed || 0) + processed,
+      files_uploaded: (state?.files_uploaded || 0) + uploaded,
+      inv_uploaded: (state?.inv_uploaded || 0) + invUp,
+      crdr_uploaded: (state?.crdr_uploaded || 0) + crdrUp,
+      ros_uploaded: (state?.ros_uploaded || 0) + rosUp,
+      last_error: failed ? `${failed} failures this run` : null,
+    });
+
+    if (processed || uploaded) {
+      await db.execute(
+        `INSERT INTO store_email_sync_daily (store_id, day, emails, uploaded, inv, crdr, ros)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           emails = emails + VALUES(emails), uploaded = uploaded + VALUES(uploaded),
+           inv = inv + VALUES(inv), crdr = crdr + VALUES(crdr), ros = ros + VALUES(ros)`,
+        [storeId, istDay(), processed, uploaded, invUp, crdrUp, rosUp]
+      ).catch((e) => console.warn(`[sync] daily rollup failed store ${storeId}:`, e.message));
+    }
+
+    return { storeId, processed, uploaded, skipped, failed, via: 'imap' };
+  } catch (err) {
+    const authFail = /auth|login|credentials|ENOENT|ETIMEDOUT|ECONNREFUSED/i.test(err.message || '');
+    await saveState(storeId, {
+      status: authFail ? 'auth_error' : 'error',
+      last_error: authFail
+        ? 'Gmail app password rejected — update it in Store Setup'
+        : err.message,
+    }).catch(() => {});
+    if (authFail) return { storeId, error: 'auth' };
+    throw err;
+  } finally {
+    if (conn) await imap.end(conn).catch(() => {});
+  }
+};
+
 const syncStore = async (setup) => {
   await ensureSyncTable();
   await ensureSyncColumns();
@@ -247,6 +402,8 @@ const syncStore = async (setup) => {
       Date.now() - new Date(state.updated_at).getTime() < SYNC_STALE_MS) {
     return { storeId, skipped: 'already syncing' };
   }
+
+  if (useImap(setup)) return syncStoreImap(setup, state);
 
   const seen = new Set(Array.isArray(state?.seen_ids) ? state.seen_ids : (typeof state?.seen_ids === 'string' ? JSON.parse(state.seen_ids || '[]') : []));
 
@@ -333,12 +490,13 @@ const syncStore = async (setup) => {
   return { storeId, processed, uploaded, skipped, failed };
 };
 
-// Sync every store that has a Gmail OAuth token. Sequential — gentle on quota.
+// Sync every store that has Gmail credentials (OAuth token or app password).
+// Sequential — gentle on quota.
 const syncAllStores = async () => {
   await ensureSyncTable();
   const [setups] = await db.execute(
     `SELECT s.* FROM store_setups s
-     WHERE s.oauth_refresh_token IS NOT NULL
+     WHERE (s.oauth_refresh_token IS NOT NULL OR s.gmail_app_password IS NOT NULL)
        AND s.status NOT IN ('draft','pending_oauth')
      ORDER BY s.id`
   );

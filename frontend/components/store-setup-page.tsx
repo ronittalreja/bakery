@@ -275,14 +275,20 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     setError("")
     setBusy(true)
     try {
-      const data = await apiClient<{ success: boolean; oauth_url: string }>(`/api/store-setup/${setup.id}/email-config`, {
+      const data = await apiClient<{ success: boolean; oauth_url?: string; ready?: boolean }>(`/api/store-setup/${setup.id}/email-config`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
         body: JSON.stringify({ gmail_address: gmailAddress.trim(), sender_email: senderEmail.trim() || undefined, gmail_app_password: appPassword || undefined, years }),
       })
-      setOauthUrl(data.oauth_url)
-      setStep("oauth-wait")
-      startOAuthPolling(setup.id)
+      if (data.oauth_url) {
+        setOauthUrl(data.oauth_url)
+        setStep("oauth-wait")
+        startOAuthPolling(setup.id)
+      } else {
+        // App-password login verified — mailbox is ready, skip Google sign-in
+        setStep("counts")
+        kickCounts(setup.id)
+      }
     } catch (err: any) {
       setError(err.message || "Failed to save email config")
     } finally {
@@ -431,15 +437,20 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       switch (d.setup.status) {
         case "draft": setStep("email"); break
         case "pending_oauth": {
-          // regenerate the OAuth URL
-          const r = await apiClient<{ success: boolean; oauth_url: string }>(`/api/store-setup/${s.id}/email-config`, {
+          // regenerate the auth path — app password if saved, else OAuth URL
+          const r = await apiClient<{ success: boolean; oauth_url?: string; ready?: boolean }>(`/api/store-setup/${s.id}/email-config`, {
             method: "PATCH",
             headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
             body: JSON.stringify({ gmail_address: d.setup.gmail_address }),
           })
-          setOauthUrl(r.oauth_url)
-          setStep("oauth-wait")
-          startOAuthPolling(s.id)
+          if (r.oauth_url) {
+            setOauthUrl(r.oauth_url)
+            setStep("oauth-wait")
+            startOAuthPolling(s.id)
+          } else {
+            setStep("counts")
+            kickCounts(s.id)
+          }
           break
         }
         case "ready": setStep("counts"); kickCounts(s.id); break
@@ -698,7 +709,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Step 2 — Gmail & Data Range</CardTitle>
-              <CardDescription>The app password is stored for the daily email sync. Historical import uses Google sign-in next.</CardDescription>
+              <CardDescription>Paste the store's Gmail app password — it powers both the historical import and the daily email sync. Leave it empty to use Google sign-in instead.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -723,7 +734,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="appPw">Gmail App Password</Label>
-                <Input id="appPw" type="password" value={appPassword} onChange={(e) => setAppPassword(e.target.value)} placeholder="16-character app password (for daily sync)" />
+                <Input id="appPw" type="password" value={appPassword} onChange={(e) => setAppPassword(e.target.value)} placeholder="16-character app password (recommended)" />
               </div>
               <div className="space-y-2">
                 <Label>Years of data in mail</Label>

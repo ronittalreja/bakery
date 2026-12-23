@@ -14,6 +14,11 @@ const db = require('../config/database');
 const jwt = require('jsonwebtoken');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const gmail = require('../utils/gmailClient');
+const imap = require('../utils/imapClient');
+
+// Mailbox auth: OAuth refresh token (Gmail API) when present, else IMAP with
+// the store's Gmail app password.
+const useImap = (setup) => !setup.oauth_refresh_token && !!setup.gmail_app_password;
 
 const DOC_TYPES = ['invoice', 'crdr', 'ros'];
 
@@ -99,9 +104,79 @@ const refreshSetupStatus = async (setupId) => {
 // For each year: list all message ids from the store's gmail address in that
 // year window, fetch each subject (metadata), bucket ids by doc type, and
 // write them onto the matching task rows. Resumable per-year.
+// IMAP counting: same output as the Gmail path (buckets of message ids per
+// doc type per year) but ids are IMAP UIDs. One connection for the whole pass.
+const runCountingImap = async (setupId, setup) => {
+  const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
+  await db.execute(`UPDATE store_setups SET status = 'counting', last_error = NULL WHERE id = ?`, [setupId]);
+
+  const doneYears = new Set();
+  const existing = await getTasks(setupId);
+  for (const t of existing) {
+    if (['counted', 'processing', 'completed', 'skipped', 'failed'].includes(t.status)) doneYears.add(t.year);
+  }
+  for (const year of years) {
+    for (const type of DOC_TYPES) {
+      await db.execute(
+        `INSERT INTO store_setup_tasks (setup_id, doc_type, year, status)
+         VALUES (?, ?, ?, 'pending')
+         ON DUPLICATE KEY UPDATE setup_id = setup_id`,
+        [setupId, type, year]
+      );
+    }
+  }
+
+  const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
+  try {
+    await imap.openInbox(conn);
+    const senders = setup.sender_email ? [setup.sender_email] : null;
+
+    for (const year of years) {
+      if (doneYears.has(year)) continue;
+      if (await isCancelled(setupId)) return;
+
+      const criteria = imap.buildCriteria({
+        senders,
+        since: { y: year, m: 1, d: 1 },
+        before: { y: year + 1, m: 1, d: 1 },
+      });
+      const uids = await imap.searchUids(conn, criteria);
+      const metas = await imap.fetchMeta(conn, uids);
+      const pdfs = metas.filter((m) => m.hasPdf);
+
+      const buckets = { invoice: [], crdr: [], ros: [] };
+      for (const m of pdfs) {
+        const type = classifySubject(m.subject);
+        if (type) buckets[type].push(String(m.uid));
+      }
+
+      for (const type of DOC_TYPES) {
+        await db.execute(
+          `UPDATE store_setup_tasks
+           SET message_ids = ?, total_count = ?, status = 'counted'
+           WHERE setup_id = ? AND doc_type = ? AND year = ?`,
+          [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
+        );
+      }
+      console.log(`[setup ${setupId}] IMAP year ${year} counted (${uids.length} msgs, ${pdfs.length} pdf):`,
+        DOC_TYPES.map((t) => `${t}=${buckets[t].length}`).join(' '));
+    }
+  } finally {
+    await imap.end(conn);
+  }
+
+  await refreshSetupStatus(setupId).catch(() => {});
+  const s = await getSetup(setupId);
+  if (s && s.status === 'counting') {
+    await db.execute(`UPDATE store_setups SET status = 'ready' WHERE id = ?`, [setupId]);
+  }
+};
+
 const runCounting = async (setupId) => {
   const setup = await getSetup(setupId);
-  if (!setup || !setup.oauth_refresh_token) throw new Error('setup missing or not OAuth-authorized');
+  if (!setup) throw new Error('setup not found');
+  if (useImap(setup)) return runCountingImap(setupId, setup);
+  if (!setup.oauth_refresh_token) throw new Error('setup missing or not OAuth-authorized');
   const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
   const token = setup.oauth_refresh_token;
 
@@ -285,8 +360,12 @@ const processTask = async (setup, task) => {
   await ensureTaskColumns();
   const token = setup.oauth_refresh_token;
   const gmailToken = token;
+  const imapMode = useImap(setup);
   const storeId = setup.store_id;
   const uploadJwt = await uploadTokenFor(setup);
+  const conn = imapMode
+    ? await imap.connect(setup.gmail_address, setup.gmail_app_password).then((c) => imap.openInbox(c).then(() => c))
+    : null;
 
   let ids = [];
   try { ids = JSON.parse(task.message_ids || '[]'); } catch { ids = []; }
@@ -327,6 +406,32 @@ const processTask = async (setup, task) => {
   const processOne = async (i) => {
     const messageId = ids[i];
     try {
+      if (imapMode) {
+        const msg = await imap.fetchMessage(conn, messageId);
+        const type = classifySubject(msg.subject);
+        if (type !== task.doc_type || !msg.attachments.length) {
+          skipped++;
+        } else {
+          for (const att of msg.attachments) {
+            try {
+              const result = await uploadPdf({
+                buffer: att.data,
+                filename: att.filename || `${messageId}.pdf`,
+                docType: task.doc_type,
+                storeId,
+                token: uploadJwt,
+              });
+              if (result?.__skipped) skipped++; else uploaded++;
+            } catch (err) {
+              failed++;
+              failedIds.add(messageId);
+              lastError = `${att.filename}: ${err.message}`.slice(0, 500);
+              console.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+            }
+          }
+        }
+        return;
+      }
       const msg = await gmail.getMessageFull(gmailToken, messageId);
       const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
       const type = classifySubject(subject);
@@ -381,8 +486,12 @@ const processTask = async (setup, task) => {
       if (++sinceFlush >= 5) await flushAbs();
     }
   });
-  await Promise.all(workers);
-  await flushAbs();
+  try {
+    await Promise.all(workers);
+    await flushAbs();
+  } finally {
+    if (conn) await imap.end(conn).catch(() => {});
+  }
 
   if (fatalError === 'auth') {
     await db.execute(

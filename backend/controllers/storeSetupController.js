@@ -52,7 +52,7 @@ const publicSetup = (row) => {
   const { gmail_app_password, oauth_refresh_token, ...rest } = row;
   return {
     ...rest,
-    gmail_connected: !!oauth_refresh_token,
+    gmail_connected: !!(oauth_refresh_token || gmail_app_password),
     has_app_password: !!gmail_app_password,
     years: typeof row.years === 'string' ? JSON.parse(row.years) : row.years,
   };
@@ -192,11 +192,38 @@ const saveEmailConfig = async (req, res) => {
 
     await db.execute(
       `UPDATE store_setups
-       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, sender_email = ?, status = 'pending_oauth', last_error = NULL
+       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, sender_email = ?, last_error = NULL
        WHERE id = ?`,
       [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), finalSender, req.params.id]
     );
 
+    // App-password path: verify the IMAP login and go straight to 'ready' —
+    // no Google OAuth consent screen needed (works in Gmail "testing" mode
+    // and refresh tokens never expire).
+    const [fresh] = await db.execute('SELECT gmail_app_password FROM store_setups WHERE id = ?', [req.params.id]);
+    const storedPassword = fresh[0]?.gmail_app_password;
+    if (storedPassword) {
+      try {
+        const imap = require('../utils/imapClient');
+        await imap.testLogin(finalAddress, storedPassword);
+        await db.execute(
+          `UPDATE store_setups SET status = 'ready', oauth_email = COALESCE(oauth_email, ?) WHERE id = ?`,
+          [finalAddress, req.params.id]
+        );
+        return res.json({ success: true, ready: true });
+      } catch (e) {
+        // Clear the rejected password so resubmitting without one falls
+        // through to the OAuth path instead of retrying the same bad login.
+        await db.execute(`UPDATE store_setups SET gmail_app_password = NULL, last_error = ? WHERE id = ?`,
+          [`App password login failed: ${e.message}`, req.params.id]);
+        return res.status(400).json({
+          success: false,
+          error: `Could not log in with that app password: ${e.message}. It has been cleared — resubmit without it to use Google sign-in, or fix it and try again.`,
+        });
+      }
+    }
+
+    await db.execute(`UPDATE store_setups SET status = 'pending_oauth' WHERE id = ?`, [req.params.id]);
     let oauth_url = null;
     try {
       oauth_url = gmailOAuth.buildAuthUrl(Number(req.params.id));
@@ -237,7 +264,7 @@ const startCounts = async (req, res) => {
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const s = rows[0];
     if (s.status !== 'ready' && s.status !== 'counting') {
-      return res.status(400).json({ success: false, error: `Setup must be OAuth-authorized first (status: ${s.status})` });
+      return res.status(400).json({ success: false, error: `Mailbox not connected yet (status: ${s.status})` });
     }
     worker.startCounting(Number(req.params.id));
     res.json({ success: true, started: true });
