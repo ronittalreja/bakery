@@ -189,9 +189,6 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                   <Target className="h-5 w-5 sm:h-6 sm:w-6" />
                   Business Insights
                 </h1>
-                <p className="text-slate-600 mt-1 text-sm sm:text-base">
-                  Comprehensive financial analysis and performance metrics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
-                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button
@@ -243,6 +240,9 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                 )}
               </div>
             </div>
+            <p className="text-slate-600 text-sm sm:text-base">
+              Comprehensive financial analysis and performance metrics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
+            </p>
           </div>
         </div>
 

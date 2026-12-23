@@ -456,13 +456,6 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
                   <BarChart3 className="h-6 w-6" />
                   Sales Summary
                 </h1>
-                <p className="text-slate-600 mt-1">
-                  {useDateRange
-                    ? dateRange?.from && dateRange?.to
-                      ? `Sales overview for ${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(dateRange.to)}`
-                      : 'Sales overview — select a date range'
-                    : `Complete sales overview with financial totals and analytics for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
-                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button
@@ -513,6 +506,13 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
                 )}
               </div>
             </div>
+            <p className="text-slate-600 text-sm sm:text-base">
+              {useDateRange
+                ? dateRange?.from && dateRange?.to
+                  ? `Sales overview for ${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(dateRange.to)}`
+                  : 'Sales overview — select a date range'
+                : `Complete sales overview with financial totals and analytics for ${selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} ${selectedYear}`}
+            </p>
           </div>
         </div>
 

@@ -487,11 +487,13 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
                 </SelectContent>
               </Select>
               </PeriodNav>
-              <Button onClick={openAddDialog} className="flex shrink-0 items-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3">
-                <Plus className="h-4 w-4" />
-                Add Expense
-              </Button>
             </div>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button onClick={openAddDialog} className="flex items-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3">
+              <Plus className="h-4 w-4" />
+              Add Expense
+            </Button>
           </div>
         </div>
 

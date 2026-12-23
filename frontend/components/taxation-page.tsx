@@ -144,12 +144,14 @@ export function TaxationPage({ month, year }: TaxationPageProps = {}) {
   // Tax position:
   //  TDS paid in invoice      = purchase totals GST
   //  TDS back via credit note = purchase CN GST reversal
+  //  Net TDS paid             = purchase net GST (paid − back)
   //  TCS collected            = sales totals GST
-  //  Net payable to govt      = TCS − (TDS paid − TDS back)
+  //  Net payable to govt      = TCS − net TDS
   const tdsPaid = data?.purchase.totals.gst ?? 0;
   const tdsBack = tdsPaid - (data?.purchase.net.gst ?? 0);
+  const netTds = data?.purchase.net.gst ?? 0;
   const tcs = data?.sales.totals.gst ?? 0;
-  const netPayable = tcs - (tdsPaid - tdsBack);
+  const netPayable = tcs - netTds;
 
   return (
     <div className="space-y-4">
@@ -169,15 +171,23 @@ export function TaxationPage({ month, year }: TaxationPageProps = {}) {
             <Card>
               <CardContent className="p-3 sm:pt-4 sm:px-6">
                 <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
-                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">GST paid in invoice</div>
-                <div className="text-base sm:text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tdsPaid)}</div>
+                <div className="mt-1 space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] sm:text-sm text-muted-foreground leading-tight">Paid in invoice</span>
+                    <span className="text-sm sm:text-base font-bold text-slate-900 whitespace-nowrap">{fmt(tdsPaid)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] sm:text-sm text-muted-foreground leading-tight">Back in credit note</span>
+                    <span className="text-sm sm:text-base font-bold text-emerald-700 whitespace-nowrap">{fmt(tdsBack)}</span>
+                  </div>
+                </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-3 sm:pt-4 sm:px-6">
-                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
-                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">Received back in credit note</div>
-                <div className="text-base sm:text-xl font-bold text-emerald-700 overflow-x-auto whitespace-nowrap">{fmt(tdsBack)}</div>
+                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Net Tax Paid</div>
+                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">TDS</div>
+                <div className="text-base sm:text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(netTds)}</div>
               </CardContent>
             </Card>
             <Card>

@@ -17,11 +17,13 @@ interface MonthPickerProps {
   disabled?: boolean
   nullable?: boolean // show an "All" tile that emits ''
   allLabel?: string
+  allowFuture?: boolean // planning pages (birthdays, events) may need future months
 }
 
-// IST-aware month picker — past months only, ‹ › year arrows, month grid.
-// Emits 'YYYY-MM' like the old native type="month" input.
-export function MonthPicker({ value, onChange, className, disabled, nullable, allLabel = "All" }: MonthPickerProps) {
+// IST-aware month picker — past months only by default, ‹ › year arrows,
+// month grid. Emits 'YYYY-MM' like the old native type="month" input.
+// ‹ › steppers sit outside the field: [‹][ field ][›].
+export function MonthPicker({ value, onChange, className, disabled, nullable, allLabel = "All", allowFuture }: MonthPickerProps) {
   const [open, setOpen] = React.useState(false)
   const current = React.useMemo(() => istMonth(), []) // 'YYYY-MM' IST
   const [viewYear, setViewYear] = React.useState(() => (value || current).slice(0, 4))
@@ -36,7 +38,7 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
   }
   const nextYm = shiftMonth(1)
-  const canStepNext = nextYm <= current
+  const canStepNext = allowFuture || nextYm <= current
 
   const label = value
     ? `${MONTHS[Number(value.slice(5, 7)) - 1]} ${value.slice(0, 4)}`
@@ -73,7 +75,7 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
             variant="ghost"
             size="icon"
             className="h-7 w-7"
-            disabled={!canGoNext}
+            disabled={!allowFuture && !canGoNext}
             onClick={() => setViewYear((y) => String(Number(y) + 1))}
           >
             <ChevronRight className="h-4 w-4" />
@@ -94,7 +96,7 @@ export function MonthPicker({ value, onChange, className, disabled, nullable, al
         <div className="grid grid-cols-3 gap-1.5">
           {MONTHS.map((m, i) => {
             const ym = `${viewYear}-${String(i + 1).padStart(2, "0")}`
-            const future = isFuture(Number(viewYear), i)
+            const future = !allowFuture && isFuture(Number(viewYear), i)
             const active = value === ym
             return (
               <button

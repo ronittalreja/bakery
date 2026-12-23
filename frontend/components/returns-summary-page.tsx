@@ -317,9 +317,6 @@ import { PeriodNav } from "@/components/ui/period-nav";
                   <FileText className="h-5 w-5 sm:h-6 sm:w-6" />
                   Returns Summary
                 </h1>
-                <p className="text-slate-600 mt-1 text-sm sm:text-base">
-                  Returns overview for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
-                </p>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <Button
@@ -371,6 +368,9 @@ import { PeriodNav } from "@/components/ui/period-nav";
                 )}
               </div>
             </div>
+            <p className="text-slate-600 text-sm sm:text-base">
+              Returns overview for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
+            </p>
           </div>
 
           {/* Tab Content */}

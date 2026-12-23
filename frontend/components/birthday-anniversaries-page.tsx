@@ -75,16 +75,6 @@ const getISTMonthKey = (date: string) => {
   return year && month ? `${year}-${month}` : "";
 };
 
-const shiftMonth = (monthKey: string, amount: number) => {
-  const [year, month] = monthKey.split("-").map(Number);
-
-  const date = new Date(Date.UTC(year, month - 1 + amount, 1));
-
-  return `${date.getUTCFullYear()}-${String(
-    date.getUTCMonth() + 1
-  ).padStart(2, "0")}`;
-};
-
 // WhatsApp message templates. Tokens are personalized server-side:
 // {{name}} {{first_name}} {{partner}} {{occasion}} {{store}} {{store_phone}}
 // {{store_address}} {{zomato}} {{swiggy}} {{gmaps}}
@@ -871,33 +861,11 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedMonth((current) => shiftMonth(current, -1))
-              }
-              className="rounded-lg border border-slate-200 p-2 hover:bg-slate-100"
-              aria-label="Previous month"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-
             <MonthPicker
               value={selectedMonth}
               onChange={setSelectedMonth}
-              className="rounded-lg border-slate-200 px-3 py-2 text-sm"
+              allowFuture
             />
-
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedMonth((current) => shiftMonth(current, 1))
-              }
-              className="rounded-lg border border-slate-200 p-2 hover:bg-slate-100"
-              aria-label="Next month"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
 
             <button
               type="button"
