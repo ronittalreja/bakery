@@ -110,8 +110,12 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
 
     dlog(`Invoice ${parsedData.invoiceNo} date: ${parsedData.invoiceDate}, isHistorical: ${isHistorical}`);
 
-    // Process items
-    for (const item of parsedData.items) {
+    // Process items — sorted by item_code so concurrent uploads acquire
+    // product-row locks in the same order (prevents TiDB deadlocks).
+    const sortedItems = [...parsedData.items].sort((a, b) =>
+      String(a.itemCode).localeCompare(String(b.itemCode))
+    );
+    for (const item of sortedItems) {
       dlog(`Processing item: ${item.itemCode} - ${item.itemName}, rate: ${item.rate}`);
       
       let [product] = await connection.execute('SELECT id, invoice_price, sale_price, gst_rate, name FROM products WHERE item_code = ?', [item.itemCode]);

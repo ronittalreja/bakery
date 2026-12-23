@@ -386,6 +386,13 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       if (looksDeduped && !hasError) {
         return { __skipped: true, detail: msg };
       }
+      // TiDB deadlocks / lock-wait timeouts are transient — concurrent
+      // imports contend on the same product rows. Back off and retry the
+      // whole PDF (per-invoice dedupe makes partial progress safe).
+      if (/deadlock|lock wait|try restarting transaction/i.test(String(msg)) && attempt < 5) {
+        await sleep(1500 * (attempt + 1) + Math.floor(Math.random() * 1000));
+        return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1 });
+      }
       const err = new Error(`HTTP ${res.status}: ${msg}`);
       err.status = res.status;
       throw err;
