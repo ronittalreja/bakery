@@ -126,3 +126,8 @@ backend/samples/
 
 # DB backups (never commit)
 backups/
+
+# Google OAuth tokens / credentials (never commit)
+invoice/credentials.json
+invoice/token.json
+invoice/token*.json
