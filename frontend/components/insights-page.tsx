@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { DateRangePicker } from "./date-range-picker";
 import { DateRange } from "react-day-picker";
-import { istMonth, istToday, localDateStr } from "@/lib/businessDates";
+import { istMonth, istToday, localDateStr, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
+import { PeriodArrows } from "@/components/ui/period-arrows";
 
 interface InsightsData {
   month: string;
@@ -210,6 +211,11 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
                 )}
                 {!useDateRange && (
                   <>
+                    <PeriodArrows
+                      onPrev={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, -1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      onNext={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, 1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      canNext={canShiftPeriodNext(selectedMonthOnly, selectedYear)}
+                    />
                     <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
                       <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
                         <SelectValue placeholder="Month" />

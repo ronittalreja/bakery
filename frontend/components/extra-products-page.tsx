@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -597,7 +598,7 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
                   <Label className="text-sm font-semibold flex items-center gap-2">
                     <CalendarDays className="h-4 w-4" /> Stock Date
                   </Label>
-                  <Input type="date" value={stockDate} onChange={e => setStockDate(e.target.value)} className="mt-1.5 max-w-xs" />
+                  <DatePicker value={stockDate} onChange={setStockDate} className="mt-1.5 max-w-xs" />
                 </CardContent>
               </Card>
               <div className="space-y-2">

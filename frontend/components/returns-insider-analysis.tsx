@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar, TrendingUp, Activity, FileText, AlertTriangle } from "lucide-react";
 import { istToday } from "@/lib/businessDates";
@@ -139,11 +139,11 @@ export function ReturnsInsiderAnalysis({ storeId }: ReturnsInsiderAnalysisProps)
           <p className="text-slate-600 mt-1 text-sm">Select an expiry date to compare available vs processed items</p>
         </div>
         <div className="p-4 sm:p-6">
-          <Input
-            type="date"
+          <DatePicker
             value={insiderDate}
-            onChange={(e) => setInsiderDate(e.target.value)}
-            className="w-full sm:w-fit bg-white border-slate-300 focus:border-slate-500"
+            onChange={setInsiderDate}
+            allowFuture
+            className="w-full sm:w-fit bg-white border-slate-300"
           />
         </div>
       </div>

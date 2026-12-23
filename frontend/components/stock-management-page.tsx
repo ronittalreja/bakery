@@ -8,6 +8,7 @@ import { useRefresh } from "@/hooks/use-refresh";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -837,13 +838,12 @@ export function StockManagementPage({ onBack, storeId }: StockManagementPageProp
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="expiryDate" className="text-sm font-medium text-slate-700">Expiry Date</Label>
-                  <Input
-                    id="expiryDate"
-                    type="date"
+                  <DatePicker
                     value={formData.expiryDate}
-                    onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                    onChange={(d) => setFormData({ ...formData, expiryDate: d })}
                     disabled={isLoading}
-                    className="bg-white border-slate-300 focus:border-slate-500"
+                    allowFuture
+                    className="w-full"
                   />
                 </div>
                 </>
@@ -866,12 +866,9 @@ export function StockManagementPage({ onBack, storeId }: StockManagementPageProp
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="invoiceDate" className="text-sm font-medium text-slate-700">Invoice Date</Label>
-                  <Input
-                      id="invoiceDate"
-                      type="date"
+                  <DatePicker
                       value={formData.invoiceDate}
-                      onChange={(e) => {
-                        const newInvoiceDate = e.target.value;
+                      onChange={(newInvoiceDate) => {
                         const expiryDate = calculateExpiryDate(newInvoiceDate, selectedProduct?.shelf_life_days || null);
                         setFormData({ 
                           ...formData, 
@@ -879,10 +876,8 @@ export function StockManagementPage({ onBack, storeId }: StockManagementPageProp
                           expiryDate: expiryDate
                         });
                       }}
-                    required
                     disabled={isLoading}
-                      max={istToday()}
-                      className="bg-white border-slate-300 focus:border-slate-500"
+                      className="w-full"
                   />
                 </div>
                   {selectedProduct?.shelf_life_days && formData.invoiceDate && (

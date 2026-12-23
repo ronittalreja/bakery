@@ -15,7 +15,8 @@ import { TaxationPage } from "@/components/taxation-page";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDisplayDate } from "@/lib/dateUtils";
-import { istToday } from "@/lib/businessDates";
+import { istToday, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
+import { PeriodArrows } from "@/components/ui/period-arrows";
 import { useRefresh } from "@/hooks/use-refresh";
 import { PdfSourceButton } from "@/components/pdf-source-button";
 
@@ -532,6 +533,11 @@ export function PaymentsPage({ onBack }: PaymentsPageProps) {
             </div>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
+            <PeriodArrows
+              onPrev={() => { const p = shiftPeriod(selectedMonth, selectedYear, -1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
+              onNext={() => { const p = shiftPeriod(selectedMonth, selectedYear, 1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
+              canNext={canShiftPeriodNext(selectedMonth, selectedYear)}
+            />
             <Select value={selectedMonth.toString()} onValueChange={(value) => setSelectedMonth(parseInt(value))}>
               <SelectTrigger className="w-40 bg-white border-slate-300 focus:border-slate-500">
                 <SelectValue />

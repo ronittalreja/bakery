@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import { MonthPicker } from "@/components/ui/month-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -1180,12 +1182,10 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
               Date:
             </Label>
           </div>
-          <Input
-            id="view-date"
-            type="date"
+          <DatePicker
             value={viewDate}
-            onChange={(e) => setViewDate(e.target.value)}
-            className="w-40 bg-white border-slate-300 focus:border-slate-500"
+            onChange={setViewDate}
+            className="w-44 bg-white border-slate-300"
           />
           <Button
             variant="outline"
@@ -1373,12 +1373,10 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
               Month:
             </Label>
           </div>
-          <Input
-            id="pending-month"
-            type="month"
+          <MonthPicker
             value={pendingMonth}
-            onChange={(e) => setPendingMonth(e.target.value)}
-            className="w-40 bg-white border-slate-300 focus:border-slate-500"
+            onChange={setPendingMonth}
+            className="w-44 bg-white border-slate-300"
           />
           <Button
             variant="outline"

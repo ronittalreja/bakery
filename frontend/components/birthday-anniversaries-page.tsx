@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import QRCode from "qrcode";
 import { SegmentedSwitch } from "@/components/ui/segmented-switch";
+import { DatePicker } from "@/components/ui/date-picker";
+import { MonthPicker } from "@/components/ui/month-picker";
 
 interface Registration {
   id: number;
@@ -880,16 +882,10 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
               <ChevronLeft className="h-5 w-5" />
             </button>
 
-            <input
-              type="month"
+            <MonthPicker
               value={selectedMonth}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setSelectedMonth(event.target.value);
-                }
-              }}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-pink-400"
-              aria-label="Choose month"
+              onChange={setSelectedMonth}
+              className="rounded-lg border-slate-200 px-3 py-2 text-sm"
             />
 
             <button
@@ -1603,11 +1599,11 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500">Celebration date</label>
-                <input
-                  type="date"
+                <DatePicker
                   value={manualForm.eventDate}
-                  onChange={(e) => setManualForm({ ...manualForm, eventDate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-pink-400"
+                  onChange={(d) => setManualForm({ ...manualForm, eventDate: d })}
+                  allowFuture
+                  className="w-full"
                 />
               </div>
 

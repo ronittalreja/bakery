@@ -374,7 +374,13 @@ const getTaxationSummary = async (req, res) => {
         : Number(r.gst_rate);
       let taxable = r.taxable_value === null || r.taxable_value === undefined ? null : Number(r.taxable_value);
       let gst = r.gst_amount === null || r.gst_amount === undefined ? null : Number(r.gst_amount);
-      if ((taxable === null || gst === null) && rate !== null) {
+      if (rate === 0) {
+        // At 0% GST the invoice line total IS the taxable value by definition —
+        // stored taxable_value/gst_amount are parser-derived and corrupt on
+        // some rows, so don't trust them here.
+        taxable = gross;
+        gst = 0;
+      } else if ((taxable === null || gst === null) && rate !== null) {
         taxable = rate > 0 ? gross / (1 + rate / 100) : gross;
         gst = gross - taxable;
       }
@@ -408,7 +414,10 @@ const getTaxationSummary = async (req, res) => {
         const cGross = Number(it.total ?? it.amount) || 0;
         let cTaxable = Number(it.taxable);
         let cGst = Number(it.amount ?? it.gstAmount);
-        if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && rate !== null && cGross) {
+        if (rate === 0) {
+          cTaxable = cGross;
+          cGst = 0;
+        } else if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && rate !== null && cGross) {
           cTaxable = rate > 0 ? cGross / (1 + rate / 100) : cGross;
           cGst = cGross - cTaxable;
         }
@@ -516,7 +525,10 @@ const exportTaxation = async (req, res) => {
           const cGross = Number(it.total ?? it.amount) || 0;
           let cTaxable = Number(it.taxable);
           let cGst = Number(it.amount ?? it.gstAmount);
-          if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && cRate !== null && cGross) {
+          if (cRate === 0) {
+            cTaxable = cGross;
+            cGst = 0;
+          } else if ((!Number.isFinite(cTaxable) || !Number.isFinite(cGst)) && cRate !== null && cGross) {
             cTaxable = cRate > 0 ? cGross / (1 + cRate / 100) : cGross;
             cGst = cGross - cTaxable;
           }
@@ -552,7 +564,10 @@ const exportTaxation = async (req, res) => {
             : Number(r.gst_rate);
           let taxable = r.taxable_value === null || r.taxable_value === undefined ? null : Number(r.taxable_value);
           let gst = r.gst_amount === null || r.gst_amount === undefined ? null : Number(r.gst_amount);
-          if ((taxable === null || gst === null) && rate !== null) {
+          if (rate === 0) {
+            taxable = gross;
+            gst = 0;
+          } else if ((taxable === null || gst === null) && rate !== null) {
             taxable = rate > 0 ? gross / (1 + rate / 100) : gross;
             gst = gross - taxable;
           }

@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Download, Landmark, TrendingDown, TrendingUp, Receipt, Package } from "lucide-react";
-import { istMonth } from "@/lib/businessDates";
+import { Download, Landmark, Package } from "lucide-react";
+import { useDateContext } from "@/hooks/use-date-context";
 
 interface Bucket {
   rate: number | string;
@@ -41,10 +40,10 @@ function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: st
     <Card>
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">{title}</CardTitle>
+          <CardTitle className="text-base font-bold">{title}</CardTitle>
           {onDownload && (
             <Button variant="outline" size="sm" onClick={onDownload}>
-              <Download className="h-4 w-4 mr-1.5" /> Download
+              <Download className="h-4 w-4 mr-1.5" /> CSV
             </Button>
           )}
         </div>
@@ -57,7 +56,7 @@ function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: st
               <th className="py-2 pr-3">GST Rate</th>
               <th className="py-2 pr-3 text-right">Taxable</th>
               <th className="py-2 pr-3 text-right">GST</th>
-              <th className="py-2 pr-3 text-right">Gross</th>
+              <th className="py-2 pr-3 text-right">Total</th>
               <th className="py-2 text-right">Items</th>
             </tr>
           </thead>
@@ -91,30 +90,21 @@ function BucketTable({ title, buckets, sign = 1, note, onDownload }: { title: st
 }
 
 export function TaxationPage() {
-  const nowMonth = istMonth(); // 'YYYY-MM'
-  const [year, setYear] = useState(parseInt(nowMonth.slice(0, 4), 10));
-  const [month, setMonth] = useState<string>(nowMonth.slice(5)); // 'MM' or 'all'
+  const { adminMainDate } = useDateContext();
+  // Taxation is monthly — derive YYYY-MM from the global date selector
+  const monthParam = useMemo(() => (adminMainDate || "").slice(0, 7), [adminMainDate]);
   const [data, setData] = useState<TaxationData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const years = Array.from({ length: 5 }, (_, i) => year - i);
-  const months = [
-    { value: "01", label: "January" }, { value: "02", label: "February" }, { value: "03", label: "March" },
-    { value: "04", label: "April" }, { value: "05", label: "May" }, { value: "06", label: "June" },
-    { value: "07", label: "July" }, { value: "08", label: "August" }, { value: "09", label: "September" },
-    { value: "10", label: "October" }, { value: "11", label: "November" }, { value: "12", label: "December" },
-    { value: "all", label: "Full Year" },
-  ];
-
   useEffect(() => {
+    if (!/^\d{4}-\d{2}$/.test(monthParam)) return;
     const fetchData = async () => {
       setLoading(true);
       setError("");
       try {
         const token = localStorage.getItem("token");
-        const monthParam = month === "all" ? `${year}-all` : `${year}-${month}`;
-        const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/summary?month=${monthParam}&year=${year}`;
+        const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/summary?month=${monthParam}`;
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         const json = await res.json();
         if (!res.ok || !json.success) throw new Error(json.error || "Failed to load taxation data");
@@ -126,12 +116,11 @@ export function TaxationPage() {
       }
     };
     fetchData();
-  }, [year, month]);
+  }, [monthParam]);
 
   const downloadCsv = async (register: "all" | "purchase" | "sales" | "purchase-returns" = "all") => {
     const token = localStorage.getItem("token");
-    const monthParam = month === "all" ? `${year}-all` : `${year}-${month}`;
-    const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&year=${year}&register=${register}`;
+    const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&register=${register}`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) { setError("Export failed"); return; }
     const blob = await res.blob();
@@ -142,21 +131,16 @@ export function TaxationPage() {
     URL.revokeObjectURL(a.href);
   };
 
+  // Tax position: TCS = GST collected on sales (output), TDS = GST paid on
+  // purchases net of credit-note reversals (input). Net = TCS − TDS.
+  const tcs = data?.sales.totals.gst ?? 0;
+  const tds = data?.purchase.net.gst ?? 0;
+  const net = tcs - tds;
+  const netPayable = net;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={month} onValueChange={setMonth}>
-          <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {months.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={String(year)} onValueChange={(v) => setYear(parseInt(v, 10))}>
-          <SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
-          </SelectContent>
-        </Select>
         <Button variant="outline" size="sm" onClick={() => downloadCsv("all")} disabled={!data}>
           <Download className="h-4 w-4 mr-2" /> Download All CSV
         </Button>
@@ -167,40 +151,45 @@ export function TaxationPage() {
 
       {data && !loading && (
         <>
-          {/* Net position cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Card>
-              <CardContent className="pt-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingDown className="h-4 w-4" /> Input GST (net)</div>
-                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.purchase.net.gst)}</div>
-                <div className="text-xs text-muted-foreground">after credit-note reversals</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingUp className="h-4 w-4" /> Output GST (est.)</div>
-                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.sales.totals.gst)}</div>
-                <div className="text-xs text-muted-foreground">backed out of MRP-inclusive sales</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><Receipt className="h-4 w-4" /> Expenses</div>
-                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(data.expenses.total)}</div>
-                <div className="text-xs text-muted-foreground">non-GST, informational</div>
-              </CardContent>
-            </Card>
-          </div>
+          {/* Tax position — one line, mobile-safe */}
+          <Card>
+            <CardContent className="py-3 overflow-x-auto">
+              <div className="flex items-stretch divide-x divide-slate-200 min-w-[560px]">
+                <div className="flex-1 px-4 first:pl-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">TCS · Collected</div>
+                  <div className="text-lg font-bold text-slate-900 whitespace-nowrap">{fmt(tcs)}</div>
+                  <div className="text-[11px] text-muted-foreground">GST on sales</div>
+                </div>
+                <div className="flex-1 px-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Net · TCS−TDS</div>
+                  <div className={`text-lg font-bold whitespace-nowrap ${net >= 0 ? "text-emerald-700" : "text-red-600"}`}>{fmt(net)}</div>
+                  <div className="text-[11px] text-muted-foreground">after credit notes</div>
+                </div>
+                <div className="flex-1 px-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">TDS · Paid</div>
+                  <div className="text-lg font-bold text-slate-900 whitespace-nowrap">{fmt(tds)}</div>
+                  <div className="text-[11px] text-muted-foreground">GST on purchases, net</div>
+                </div>
+                <div className="flex-1 px-4 last:pr-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Net Payable</div>
+                  <div className={`text-lg font-bold whitespace-nowrap ${netPayable > 0 ? "text-amber-600" : "text-emerald-700"}`}>
+                    {netPayable > 0 ? fmt(netPayable) : "₹0"}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">{netPayable > 0 ? "payable to govt" : "credit / nil"}</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           <BucketTable
-            title="Purchase Register — GST-wise"
+            title="Purchases"
             buckets={data.purchase.buckets}
-            note="Input tax credit side."
+            note="Input side — GST you paid suppliers."
             onDownload={() => downloadCsv("purchase")}
           />
           {data.purchase.creditNotes.buckets.length > 0 && (
             <BucketTable
-              title={`Purchase Returns / Credit Notes (${data.purchase.creditNotes.count})`}
+              title={`Purchase Returns (${data.purchase.creditNotes.count})`}
               buckets={data.purchase.creditNotes.buckets}
               sign={-1}
               note="Reverses input GST — shown negative."
@@ -208,16 +197,16 @@ export function TaxationPage() {
             />
           )}
           <BucketTable
-            title="Sales Register — GST-wise"
+            title="Sales"
             buckets={data.sales.buckets}
-            note="Output tax estimated by backing GST out of MRP using each product's GST rate (same source as Sales Timeline). 'Pending' = no rate mapped yet."
+            note="Output side — GST backed out of MRP per product rate. 'Pending' = no rate mapped."
             onDownload={() => downloadCsv("sales")}
           />
 
           {data.expenses.byCategory.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2"><Package className="h-4 w-4" /> Expenses by Category</CardTitle>
+                <CardTitle className="text-base font-bold flex items-center gap-2"><Package className="h-4 w-4" /> Expenses</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -235,7 +224,7 @@ export function TaxationPage() {
 
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <Landmark className="h-3 w-3" />
-            CGST/SGST split is assumed 50/50 intra-state in the CSV export; IGST is not yet captured per-invoice.
+            CGST/SGST split assumed 50/50 intra-state in CSV; IGST not yet captured per-invoice. Period: {data.period}
           </p>
         </>
       )}

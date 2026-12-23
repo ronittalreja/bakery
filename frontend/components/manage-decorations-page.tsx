@@ -7,6 +7,7 @@ import { usePersistedState } from "@/hooks/use-persisted-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MonthPicker } from "@/components/ui/month-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -847,12 +848,10 @@ export function ManageDecorationsPage({ onBack, storeId }: ManageDecorationsPage
                   <Calendar className="h-5 w-5 text-slate-600" />
                   <div className="flex items-center gap-2">
                     <Label htmlFor="monthFilter" className="text-sm font-medium text-slate-700">Filter by Month:</Label>
-                    <Input
-                      id="monthFilter"
-                      type="month"
+                    <MonthPicker
                       value={selectedMonth}
-                      onChange={(e) => setSelectedMonth(e.target.value)}
-                      className="w-40 bg-white border-slate-300 focus:border-slate-500"
+                      onChange={setSelectedMonth}
+                      className="w-44 bg-white border-slate-300"
                     />
                   </div>
                 </div>

@@ -16,7 +16,8 @@ import { formatDisplayDate, formatTime } from "@/lib/dateUtils";
 import { Alert, AlertDescription } from "./ui/alert";
 import { DateRangePicker } from "./date-range-picker";
 import { DateRange } from "react-day-picker";
-import { istToday, localDateStr } from "@/lib/businessDates";
+import { istToday, localDateStr, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
+import { PeriodArrows } from "@/components/ui/period-arrows";
 
 interface SaleItem {
   id: string;
@@ -480,6 +481,11 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
                 )}
                 {!useDateRange && (
                   <>
+                    <PeriodArrows
+                      onPrev={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, -1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      onNext={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, 1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      canNext={canShiftPeriodNext(selectedMonthOnly, selectedYear)}
+                    />
                     <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
                       <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
                         <SelectValue placeholder="Month" />

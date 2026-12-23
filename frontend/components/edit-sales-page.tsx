@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { ShoppingCart, Plus, Minus, Check, Sparkles, Percent, AlertCircle, Search, Package, Menu, X, ArrowLeft, CalendarIcon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -596,12 +597,10 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="sale-date">Date</Label>
-                <Input
-                  id="sale-date"
-                  type="date"
+                <DatePicker
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="mt-1"
+                  onChange={setSelectedDate}
+                  className="mt-1 w-full"
                 />
               </div>
               <div>

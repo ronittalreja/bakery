@@ -7,6 +7,7 @@ import { usePersistedState } from "@/hooks/use-persisted-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,7 +17,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { Receipt, Plus, Edit, Trash2, Check, Filter, Calendar, TrendingDown, DollarSign, ChevronDown } from "lucide-react";
 import { formatDate } from "@/lib/dateUtils";
-import { istToday } from "@/lib/businessDates";
+import { istToday, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
+import { PeriodArrows } from "@/components/ui/period-arrows";
 
 interface Expense {
   id: string;
@@ -447,6 +449,11 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
               <Calendar className="h-4 w-4 shrink-0 text-slate-500" />
+              <PeriodArrows
+                onPrev={() => { const p = shiftPeriod(selectedMonth, selectedYear, -1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
+                onNext={() => { const p = shiftPeriod(selectedMonth, selectedYear, 1); setSelectedMonth(p.month); setSelectedYear(p.year); }}
+                canNext={canShiftPeriodNext(selectedMonth, selectedYear)}
+              />
               <Select 
                 value={selectedMonth.toString()} 
                 onValueChange={(value) => setSelectedMonth(parseInt(value))}
@@ -651,14 +658,11 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="date" className="text-sm font-medium text-slate-700">Date</Label>
-                  <Input
-                    id="date"
-                    type="date"
+                  <DatePicker
                     value={formData.date}
-                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                    required
+                    onChange={(d) => setFormData({ ...formData, date: d })}
                     disabled={isLoading}
-                    className="w-full bg-white border-slate-300 focus:border-slate-500"
+                    className="w-full"
                   />
                 </div>
                 <div className="space-y-2">

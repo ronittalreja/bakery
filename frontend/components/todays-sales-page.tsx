@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
@@ -309,11 +309,10 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
             </div>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Input
-              type="date"
+            <DatePicker
               value={selectedDate}
-              onChange={(e) => { setSelectedDate(e.target.value); setAdminMainDate(e.target.value); }}
-              className="h-9 w-[160px] bg-white border-slate-300 focus:border-slate-500"
+              onChange={(d) => { setSelectedDate(d); setAdminMainDate(d); }}
+              className="h-9 w-[170px] bg-white border-slate-300"
             />
           </div>
         </div>

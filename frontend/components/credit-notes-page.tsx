@@ -5,14 +5,14 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MonthPicker } from "@/components/ui/month-picker";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CreditCard, Calendar, Search, FileText, ArrowLeft, AlertCircle } from "lucide-react";
 import { useAuth, getAuthToken } from "@/hooks/use-auth";
 import { usePersistedState } from "@/hooks/use-persisted-state";
-import { istMonth } from "@/lib/businessDates";
-import { SegmentedSwitch } from "@/components/ui/segmented-switch";
 import { useRefresh } from "@/hooks/use-refresh";
 import { PdfSourceButton } from "@/components/pdf-source-button";
 
@@ -288,13 +288,12 @@ export default function CreditNotesPage({ onBack, onViewCreditNote, initialMonth
             </div>
           </div>
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <Input
-              type="month"
+            <MonthPicker
               value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-9 w-[160px] bg-white border-slate-300 focus:border-slate-500"
-              max={istMonth()}
-              placeholder="All Months"
+              onChange={setSelectedMonth}
+              nullable
+              allLabel="All Months"
+              className="h-9 w-[150px] bg-white border-slate-300"
             />
           </div>
         </div>

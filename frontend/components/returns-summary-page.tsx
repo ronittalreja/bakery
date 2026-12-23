@@ -1,7 +1,8 @@
 "use client";
 
 // File: components/returns-summary-page.tsx
-import { istMonth, istToday, localDateStr } from "@/lib/businessDates";
+import { istMonth, istToday, localDateStr, shiftPeriod, canShiftPeriodNext } from "@/lib/businessDates";
+import { PeriodArrows } from "@/components/ui/period-arrows";
 
   import { useState, useEffect } from "react";
   import { Button } from "@/components/ui/button";
@@ -338,6 +339,11 @@ import { istMonth, istToday, localDateStr } from "@/lib/businessDates";
                 )}
                 {!useDateRange && (
                   <>
+                    <PeriodArrows
+                      onPrev={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, -1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      onNext={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, 1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                      canNext={canShiftPeriodNext(selectedMonthOnly, selectedYear)}
+                    />
                     <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
                       <SelectTrigger className="h-9 w-[140px] bg-white border-slate-300 focus:border-slate-500">
                         <SelectValue placeholder="Month" />
