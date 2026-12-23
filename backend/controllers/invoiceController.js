@@ -231,8 +231,11 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         } catch (insertError) {
           // Concurrent uploads can race on the same new item_code — the other
           // transaction won the insert. Reuse that row instead of failing.
+          // FOR UPDATE is a locking (current) read — a plain SELECT inside this
+          // transaction uses the REPEATABLE-READ snapshot and can't see rows the
+          // winner committed after we began.
           if (insertError.code === 'ER_DUP_ENTRY') {
-            const [again] = await connection.execute('SELECT id FROM products WHERE item_code = ?', [item.itemCode]);
+            const [again] = await connection.execute('SELECT id FROM products WHERE item_code = ? FOR UPDATE', [item.itemCode]);
             if (again.length) {
               productId = again[0].id;
               dlog(`↺ Product ${item.itemCode} created by concurrent upload — reusing ID ${productId}`);
