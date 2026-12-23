@@ -51,6 +51,7 @@ router.post('/:id/retry-failed', ctrl.retryFailed);
 router.post('/:id/retry-task', ctrl.retryTask);
 router.get('/:id/item-logs', ctrl.getItemLogs);
 router.post('/:id/skip', ctrl.skipSetup);
+router.post('/:id/reset', ctrl.resetSetup);
 router.post('/:id/cancel', ctrl.cancelSetup);
 router.delete('/:id', ctrl.deleteSetup);
 

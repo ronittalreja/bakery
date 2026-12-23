@@ -225,8 +225,20 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
           }
           dlog(`✓ Created new product ${item.itemCode} with ID ${productId}, invoice_price: ${item.rate}, sale_price: ${newMrp}`);
         } catch (insertError) {
-          console.error(`✗ Failed to create product ${item.itemCode}:`, insertError);
-          throw insertError;
+          // Concurrent uploads can race on the same new item_code — the other
+          // transaction won the insert. Reuse that row instead of failing.
+          if (insertError.code === 'ER_DUP_ENTRY') {
+            const [again] = await connection.execute('SELECT id FROM products WHERE item_code = ?', [item.itemCode]);
+            if (again.length) {
+              productId = again[0].id;
+              dlog(`↺ Product ${item.itemCode} created by concurrent upload — reusing ID ${productId}`);
+            } else {
+              throw insertError;
+            }
+          } else {
+            console.error(`✗ Failed to create product ${item.itemCode}:`, insertError);
+            throw insertError;
+          }
         }
       }
 

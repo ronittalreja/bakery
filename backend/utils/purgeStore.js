@@ -3,7 +3,7 @@
 // Deletes every table that has a store_id column, plus child rows in tables
 // that only link through a parent (sale_items, stock_adjustments,
 // tomorrow_ai_product_aliases, device_tokens).
-const purgeStoreData = async (connection, storeId, storeCode = null) => {
+const purgeStoreData = async (connection, storeId, storeCode = null, keep = new Set()) => {
   // Setup tasks link via setup_id, not store_id — clean them before setups go
   await connection.execute(
     `DELETE t FROM store_setup_tasks t JOIN store_setups s ON t.setup_id = s.id WHERE s.store_id = ?`,
@@ -34,6 +34,7 @@ const purgeStoreData = async (connection, storeId, storeCode = null) => {
      WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'store_id'`
   );
   for (const { t } of tables) {
+    if (keep.has(t)) continue;
     await connection.execute(`DELETE FROM \`${t}\` WHERE store_id = ?`, [storeId]);
   }
 };

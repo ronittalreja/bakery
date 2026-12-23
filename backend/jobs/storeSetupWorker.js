@@ -50,6 +50,21 @@ const ensureTaskColumns = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  // Retry side-channel: a task retry processes ONLY these message ids and
+  // reports progress in retry_done/retry_total — the main processed/total
+  // counters stay untouched.
+  for (const col of [
+    `retry_ids MEDIUMTEXT DEFAULT NULL`,
+    `retry_pos INT NOT NULL DEFAULT 0`,
+    `retry_done INT NOT NULL DEFAULT 0`,
+    `retry_total INT NOT NULL DEFAULT 0`,
+  ]) {
+    try {
+      await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN ${col}`);
+    } catch (e) {
+      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+    }
+  }
   await db.execute(`CREATE TABLE IF NOT EXISTS store_setup_item_log (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     setup_id INT NOT NULL,
@@ -66,13 +81,25 @@ const ensureTaskColumns = async () => {
 };
 
 // Per-file outcome rows — surfaced in the task drill-down popup.
+// One row per (task, message, filename): a re-process REPLACES the old row
+// so the dialog always shows the latest outcome, never duplicates.
 // Fire-and-forget safe: logging must never break the import loop.
-const logItem = (setupId, taskId, messageId, filename, status, detail) =>
-  db.execute(
-    `INSERT INTO store_setup_item_log (setup_id, task_id, message_id, filename, status, detail)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [setupId, taskId, String(messageId).slice(0, 250), filename ? String(filename).slice(0, 490) : null, status, detail ? String(detail).slice(0, 1000) : null]
-  ).catch((e) => console.warn(`[setup] item log write failed: ${e.message}`));
+const logItem = async (setupId, taskId, messageId, filename, status, detail) => {
+  const fname = filename ? String(filename).slice(0, 490) : '';
+  try {
+    await db.execute(
+      `DELETE FROM store_setup_item_log WHERE task_id = ? AND message_id = ? AND COALESCE(filename, '') = ?`,
+      [taskId, String(messageId).slice(0, 250), fname]
+    );
+    await db.execute(
+      `INSERT INTO store_setup_item_log (setup_id, task_id, message_id, filename, status, detail)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [setupId, taskId, String(messageId).slice(0, 250), fname || null, status, detail ? String(detail).slice(0, 1000) : null]
+    );
+  } catch (e) {
+    console.warn(`[setup] item log write failed: ${e.message}`);
+  }
+};
 
 const getSetup = async (setupId) => {
   const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [setupId]);
@@ -349,7 +376,14 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // "No new X uploaded" = every document in the PDF was already in the DB —
       // that's a successful dedupe, not a failure.
       const msg = body?.error || body?.message || text.slice(0, 200);
-      if (/no new|already uploaded|already exists|debit note/i.test(String(msg))) {
+      // "No new X uploaded" / "Already uploaded" = every document in the PDF
+      // was already in the DB — a successful dedupe, not a failure.
+      // BUT the endpoint prefixes partial failures with the same phrase
+      // ("No new invoices uploaded. ITEM: Deadlock found...") — anything
+      // carrying an error indicator is a REAL failure and must be retried.
+      const looksDeduped = /no new|already uploaded|already exists|debit note/i.test(String(msg));
+      const hasError = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i.test(String(msg));
+      if (looksDeduped && !hasError) {
         return { __skipped: true, detail: msg };
       }
       const err = new Error(`HTTP ${res.status}: ${msg}`);
@@ -388,8 +422,12 @@ const processTask = async (setup, task) => {
     ? await imap.connect(setup.gmail_address, setup.gmail_app_password).then((c) => imap.openInbox(c).then(() => c))
     : null;
 
+  // Retry mode: task.retry_ids holds ONLY the messages being retried. The
+  // main message_ids/total_count/processed_count stay untouched — retry
+  // progress lives in retry_pos/retry_done/retry_total.
+  const retryMode = !!(task.retry_ids && task.retry_ids !== '[]' && task.retry_ids !== 'null');
   let ids = [];
-  try { ids = JSON.parse(task.message_ids || '[]'); } catch { ids = []; }
+  try { ids = JSON.parse(retryMode ? task.retry_ids : (task.message_ids || '[]')); } catch { ids = []; }
   const total = ids.length;
 
   await db.execute(
@@ -400,27 +438,37 @@ const processTask = async (setup, task) => {
   let uploaded = task.uploaded_count || 0;
   let failed = task.failed_count || 0;
   let skipped = task.skipped_count || 0;
-  let done = task.processed_count || 0; // completed items — drives the UI %
+  let done = retryMode ? (task.retry_done || 0) : (task.processed_count || 0); // completed items — drives the UI %
   const failedIds = new Set(
     (() => { try { return JSON.parse(task.failed_message_ids || '[]'); } catch { return []; } })()
   );
   let lastError = null;
   let sinceFlush = 0;
 
-  // Worker pool: 4 messages in flight. processed_index tracks the dispatch
-  // cursor — on resume, in-flight items are simply re-fetched (uploads dedupe).
+  // Worker pool: 4 messages in flight. processed_index (or retry_pos in
+  // retry mode) tracks the dispatch cursor — on resume, in-flight items
+  // are simply re-fetched (uploads dedupe).
   const CONCURRENCY = 6;
-  let cursor = task.processed_index || 0;
+  let cursor = retryMode ? (task.retry_pos || 0) : (task.processed_index || 0);
   let fatalError = null;
   let cancelled = false;
 
   const flushAbs = async () => {
-    await db.execute(
-      `UPDATE store_setup_tasks
-       SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
-       WHERE id = ?`,
-      [cursor, done, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
-    );
+    if (retryMode) {
+      await db.execute(
+        `UPDATE store_setup_tasks
+         SET retry_pos = ?, retry_done = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
+         WHERE id = ?`,
+        [cursor, done, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
+      );
+    } else {
+      await db.execute(
+        `UPDATE store_setup_tasks
+         SET processed_index = ?, processed_count = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
+         WHERE id = ?`,
+        [cursor, done, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
+      );
+    }
     sinceFlush = 0;
   };
 
@@ -555,7 +603,9 @@ const processTask = async (setup, task) => {
   }
 
   await db.execute(
-    `UPDATE store_setup_tasks SET status = 'completed', finished_at = NOW() WHERE id = ?`,
+    `UPDATE store_setup_tasks SET status = 'completed', finished_at = NOW(),
+     retry_ids = NULL, retry_pos = 0, retry_done = 0, retry_total = 0
+     WHERE id = ?`,
     [task.id]
   );
   return 'completed';

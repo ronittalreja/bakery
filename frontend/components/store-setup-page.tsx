@@ -24,6 +24,8 @@ interface SetupTask {
   uploaded_count: number
   failed_count: number
   skipped_count: number
+  retry_total?: number
+  retry_done?: number
   last_error?: string
 }
 
@@ -117,6 +119,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [copied, setCopied] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Setup | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [resetDialogOpen, setResetDialogOpen] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [liveMap, setLiveMap] = useState<Record<number, { setup: Setup; tasks: SetupTask[] }>>({})
 
@@ -453,6 +457,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       })
       await fetchItemLogs(logTask.id)
       await fetchDetail(setup.id)
+      startProgressPolling(setup.id)
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -532,6 +537,29 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     } catch (e: any) {
       setError(e.message)
       setDeleteDialogOpen(false)
+    }
+  }
+
+  const handleReset = async () => {
+    if (!setup) return
+    setResetBusy(true)
+    setError("")
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/reset`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setResetDialogOpen(false)
+      stopPolling()
+      closeTaskLogs()
+      // Back to counts — status is 'ready', kickCounts recounts the mailbox
+      await fetchDetail(setup.id)
+      setStep("counts")
+      kickCounts(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setResetBusy(false)
     }
   }
 
@@ -900,6 +928,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 <Button variant="outline" onClick={handleSkip} disabled={busy} className="flex items-center gap-2 text-slate-600">
                   Skip Remaining
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setResetDialogOpen(true)}
+                  disabled={busy || resetBusy}
+                  className="flex items-center gap-2 text-red-600 border-red-300 hover:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4" /> Reset
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -946,6 +982,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
                           {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
                           {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
+                          {(t.retry_total || 0) > 0 && (
+                            <span className="text-amber-600 font-medium"> · retry {t.retry_done || 0}/{t.retry_total}</span>
+                          )}
                         </span>
                       </div>
                       <Progress value={pct} className="h-1.5" />
@@ -980,6 +1019,15 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                     <RefreshCw className="h-4 w-4" /> Back to Summary
                   </Button>
                 )}
+                <div className="flex-1" />
+                <Button
+                  variant="outline"
+                  onClick={() => setResetDialogOpen(true)}
+                  disabled={busy || resetBusy}
+                  className="flex items-center gap-2 text-red-600 border-red-300 hover:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4" /> Reset Import
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -994,9 +1042,19 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               </DialogTitle>
             </DialogHeader>
             {(() => {
+              // Latest outcome per file — API returns id DESC, first seen wins.
+              // (Pre-dedupe runs may contain duplicate rows for the same file.)
+              const seenFiles = new Set<string>()
+              const latestLogs = itemLogs.filter((l) => {
+                const k = `${l.message_id}|${l.filename || ""}`
+                if (seenFiles.has(k)) return false
+                seenFiles.add(k)
+                return true
+              })
               const counts = { uploaded: 0, failed: 0, skipped: 0 }
-              for (const l of itemLogs) if (l.status in counts) counts[l.status as keyof typeof counts]++
-              const filtered = logFilter === "all" ? itemLogs : itemLogs.filter((l) => l.status === logFilter)
+              for (const l of latestLogs) if (l.status in counts) counts[l.status as keyof typeof counts]++
+              const filtered = logFilter === "all" ? latestLogs : latestLogs.filter((l) => l.status === logFilter)
+              const retryRunning = (logTask?.retry_total || 0) > 0
               const statusBadge = (s: string) =>
                 s === "uploaded" ? "bg-green-100 text-green-800" :
                 s === "failed" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"
@@ -1005,7 +1063,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={() => setLogFilter("all")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "all" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>
-                      All {itemLogs.length}
+                      All {latestLogs.length}
                     </button>
                     <button type="button" onClick={() => setLogFilter("uploaded")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "uploaded" ? "bg-green-600 text-white" : "bg-green-100 text-green-800"}`}>
                       Succeeded {counts.uploaded}
@@ -1016,8 +1074,13 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                     <button type="button" onClick={() => setLogFilter("skipped")} className={`px-3 py-1 rounded-full text-xs font-medium ${logFilter === "skipped" ? "bg-slate-700 text-white" : "bg-slate-100 text-slate-600"}`}>
                       Skipped {counts.skipped}
                     </button>
+                    {retryRunning && (
+                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                        Retrying {logTask?.retry_done || 0}/{logTask?.retry_total}
+                      </span>
+                    )}
                     <div className="flex-1" />
-                    {(() => {
+                    {!retryRunning && (() => {
                       // Pre-log runs have no item rows — fall back to task counts
                       const retryable = Math.max(
                         counts.failed + counts.skipped,
@@ -1035,7 +1098,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       <div className="p-6 text-center text-sm text-slate-400">Loading…</div>
                     ) : filtered.length === 0 ? (
                       <div className="p-6 text-center text-sm text-slate-400">
-                        {itemLogs.length === 0 ? "No per-file records for this task yet — logs start with new imports." : "Nothing in this filter."}
+                        {latestLogs.length === 0 ? "No per-file records for this task yet — logs start with new imports." : "Nothing in this filter."}
                       </div>
                     ) : filtered.map((l) => (
                       <div key={l.id} className="px-3 py-2 flex items-start justify-between gap-3">
@@ -1143,6 +1206,26 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             </div>
           </SheetContent>
         </Sheet>
+
+        {/* Reset import confirmation — wipes all imported data, keeps login + Gmail */}
+        <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-red-600">Reset this import?</AlertDialogTitle>
+              <AlertDialogDescription className="space-y-2">
+                <p>This <strong>permanently deletes ALL imported data</strong> for {setup?.store_name || setup?.store_code || "this store"} — invoices, credit notes, ROS receipts, sales and stock.</p>
+                <p>The store, its login and Gmail settings are kept. Afterwards you can start the import again from scratch.</p>
+                <p className="text-red-600 font-medium">This action cannot be undone.</p>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleReset} disabled={resetBusy} className="bg-red-600 hover:bg-red-700">
+                {resetBusy ? "Resetting..." : "Delete Everything & Restart"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Delete setup confirmation */}
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

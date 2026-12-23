@@ -37,6 +37,18 @@ const ensureSetupTables = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  for (const col of [
+    `retry_ids MEDIUMTEXT DEFAULT NULL`,
+    `retry_pos INT NOT NULL DEFAULT 0`,
+    `retry_done INT NOT NULL DEFAULT 0`,
+    `retry_total INT NOT NULL DEFAULT 0`,
+  ]) {
+    try {
+      await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN ${col}`);
+    } catch (e) {
+      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+    }
+  }
   // Per-file outcome log — powers the task drill-down (filename + status + error)
   await db.execute(`CREATE TABLE IF NOT EXISTS store_setup_item_log (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -168,7 +180,7 @@ const getSetup = async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const [tasks] = await db.execute(
-      'SELECT id, doc_type, year, status, total_count, processed_count, uploaded_count, failed_count, skipped_count, last_error FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
+      'SELECT id, doc_type, year, status, total_count, processed_count, uploaded_count, failed_count, skipped_count, retry_total, retry_done, last_error FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
       [req.params.id]
     );
     res.json({ success: true, setup: publicSetup(rows[0]), tasks });
@@ -397,9 +409,24 @@ const getItemLogs = async (req, res) => {
   }
 };
 
+// Skips that can NEVER succeed on retry — pure dedupe and structural
+// problems. Skips carrying an error indicator (deadlock, duplicate key,
+// timeout...) ARE retryable even though the endpoint labeled them "no new".
+const SKIP_PERMANENT = [
+  /^already uploaded:/i,
+  /^no new [\w -]+ uploaded\.?\s*$/i,
+  /no pdf attachments/i,
+  /empty attachment/i,
+  /subject is .+expected/i,
+];
+const SKIP_ERRORISH = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i;
+const skipIsRetryable = (detail) =>
+  !!detail && SKIP_ERRORISH.test(detail) && !SKIP_PERMANENT.some((p) => p.test(detail));
+
 // POST /api/store-setup/:id/retry-task — reprocess ONE task's failed and/or
-// skipped messages. Ids come from the item log (per-file) with
-// failed_message_ids as fallback for pre-log runs.
+// retryable-skipped messages as a SIDE retry: the task's main
+// processed/total counters are untouched; progress shows in retry_done/
+// retry_total and successful uploads still grow uploaded_count.
 const retryTask = async (req, res) => {
   try {
     await ensureSetupTables();
@@ -413,50 +440,87 @@ const retryTask = async (req, res) => {
     );
     if (!tasks.length) return res.status(404).json({ success: false, error: 'Task not found' });
     const t = tasks[0];
+    if (t.retry_total > 0 && ['pending', 'counted', 'processing'].includes(t.status)) {
+      return res.status(400).json({ success: false, error: `Retry already running (${t.retry_done}/${t.retry_total})` });
+    }
 
-    // Collect retryable message ids: everything logged failed, plus skipped
-    // unless the caller opts out. Dedupe-skips re-skip cheaply server-side.
-    const statuses = includeSkipped ? ['failed', 'skipped'] : ['failed'];
+    // Latest outcome per (message, file) — rows come id DESC so first seen wins.
     const [logRows] = await db.execute(
-      `SELECT DISTINCT message_id FROM store_setup_item_log
-       WHERE task_id = ? AND status IN (${statuses.map(() => '?').join(',')})`,
-      [taskId, ...statuses]
+      'SELECT message_id, filename, status, detail FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
+      [taskId]
     );
-    let ids = [...new Set(logRows.map((r) => r.message_id))];
+    const seenFiles = new Set();
+    const perMsg = new Map(); // message_id -> { failed, skipped } (any retryable row)
+    for (const r of logRows) {
+      const key = `${r.message_id}|${r.filename || ''}`;
+      if (seenFiles.has(key)) continue;
+      seenFiles.add(key);
+      const m = perMsg.get(r.message_id) || { failed: false, skipped: false };
+      if (r.status === 'failed') m.failed = true;
+      else if (r.status === 'skipped' && skipIsRetryable(r.detail)) m.skipped = true;
+      perMsg.set(r.message_id, m);
+    }
 
-    // Fallback for tasks processed before item logging existed
-    if (!ids.length) {
+    const retryIds = [...perMsg.entries()]
+      .filter(([, m]) => m.failed || (includeSkipped && m.skipped))
+      .map(([id]) => id);
+
+    let ids = retryIds;
+    let decFailed = 0;
+    let decSkipped = 0;
+    if (ids.length) {
+      // Pre-decrement the counters for messages entering retry — outcomes
+      // re-increment them, so a skip→upload moves skipped→uploaded cleanly.
+      const retrySet = new Set(ids);
+      for (const [id, m] of perMsg) {
+        if (!retrySet.has(id)) continue;
+        if (m.failed) decFailed++;
+        if (includeSkipped && m.skipped) decSkipped++;
+      }
+    } else {
+      // Fallback for tasks processed before item logging existed
       try {
         const parsed = JSON.parse(t.failed_message_ids || 'null');
         if (Array.isArray(parsed)) ids = parsed;
       } catch { /* ignore */ }
+      if (!ids.length && (t.failed_count > 0 || (includeSkipped && t.skipped_count > 0))) {
+        // No per-message info anywhere — last resort: full task reprocess
+        // through the normal path (dedupe makes re-uploads cheap skips).
+        await db.execute(
+          `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
+           failed_count = 0, skipped_count = 0, failed_message_ids = NULL,
+           last_error = NULL, finished_at = NULL WHERE id = ?`,
+          [taskId]
+        );
+        await db.execute(
+          `UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`,
+          [req.params.id]
+        );
+        worker.startProcessing(Number(req.params.id));
+        return res.json({ success: true, mode: 'full' });
+      }
     }
-    if (!ids.length && (t.failed_count > 0 || (includeSkipped && t.skipped_count > 0))) {
-      // No per-message ids anywhere — full task reprocess
-      await db.execute(
-        `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
-         failed_count = 0, skipped_count = 0, failed_message_ids = NULL,
-         last_error = NULL, finished_at = NULL WHERE id = ?`,
-        [taskId]
-      );
-    } else if (ids.length) {
-      await db.execute(
-        `UPDATE store_setup_tasks SET status = 'pending', message_ids = ?, total_count = ?,
-         processed_index = 0, processed_count = 0, failed_count = 0,
-         skipped_count = 0, failed_message_ids = NULL, last_error = NULL, finished_at = NULL
-         WHERE id = ?`,
-        [JSON.stringify(ids), ids.length, taskId]
-      );
-    } else {
-      return res.status(400).json({ success: false, error: 'Nothing to retry in this task' });
+
+    if (!ids.length) {
+      return res.status(400).json({ success: false, error: 'Nothing retryable in this task' });
     }
+
+    await db.execute(
+      `UPDATE store_setup_tasks SET status = 'pending',
+       retry_ids = ?, retry_total = ?, retry_pos = 0, retry_done = 0,
+       failed_count = GREATEST(failed_count - ?, 0),
+       skipped_count = GREATEST(skipped_count - ?, 0),
+       last_error = NULL, finished_at = NULL
+       WHERE id = ?`,
+      [JSON.stringify(ids), ids.length, decFailed, decSkipped, taskId]
+    );
 
     await db.execute(
       `UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`,
       [req.params.id]
     );
     worker.startProcessing(Number(req.params.id));
-    res.json({ success: true });
+    res.json({ success: true, mode: 'retry', retry_count: ids.length });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -542,6 +606,61 @@ const deleteSetup = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/:id/reset — wipe ALL imported data for the store and
+// reset the setup so Start-again re-imports from scratch. Keeps the store
+// row, its login (users), Gmail credentials and sync config.
+const RESET_KEEP_TABLES = new Set([
+  'users', 'stores', 'store_setups', 'store_email_sync', 'store_email_sync_daily',
+  // Shared catalog — products are global by item_code across ALL stores;
+  // deleting a store's product rows would orphan other stores' references.
+  'products', 'product_gst_history', 'product_price_changes',
+]);
+const resetSetup = async (req, res) => {
+  const connection = await db.getConnection();
+  try {
+    await ensureSetupTables();
+    const [rows] = await connection.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, error: 'Setup not found' });
+    }
+    const setup = rows[0];
+    const storeId = setup.store_id;
+
+    // Stop any running work first — workers check cancel between messages
+    await connection.execute(
+      `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
+      [setup.id]
+    );
+
+    await connection.beginTransaction();
+    const [st] = await connection.execute('SELECT store_code FROM stores WHERE id = ?', [storeId]);
+    // storeCode=null → device_tokens (app logins) are preserved too
+    await purgeStoreData(connection, storeId, null, RESET_KEEP_TABLES);
+
+    // Setup-scoped rows don't have store_id — remove explicitly
+    await connection.execute('DELETE FROM store_setup_item_log WHERE setup_id = ?', [setup.id]);
+    await connection.execute('DELETE FROM store_setup_tasks WHERE setup_id = ?', [setup.id]);
+    // Fresh sync state — otherwise seen_ids would block re-upload of docs
+    // the purge just removed (bulk re-import covers the full history anyway)
+    await connection.execute('DELETE FROM store_email_sync WHERE store_id = ?', [storeId]).catch(() => {});
+    await connection.execute('DELETE FROM store_email_sync_daily WHERE store_id = ?', [storeId]).catch(() => {});
+
+    await connection.execute(
+      `UPDATE store_setups SET status = 'ready', last_error = NULL, cancel_requested = 0 WHERE id = ?`,
+      [setup.id]
+    );
+
+    await connection.commit();
+    res.json({ success: true });
+  } catch (err) {
+    await connection.rollback();
+    res.status(500).json({ success: false, error: err.message });
+  } finally {
+    connection.release();
+  }
+};
+
 // POST /api/store-setup/sync-now — kick the ongoing email sync for all stores.
 // Auth: super_admin JWT (via router) or x-monitor-token (GitHub Action).
 // Runs async — progress is visible in store_email_sync / /monitor.
@@ -568,7 +687,7 @@ const syncStatus = async (req, res) => {
        FROM store_setups s
        JOIN stores st ON st.id = s.store_id
        LEFT JOIN store_email_sync ses ON ses.store_id = s.store_id
-       WHERE s.oauth_refresh_token IS NOT NULL
+       WHERE (s.oauth_refresh_token IS NOT NULL OR s.gmail_app_password IS NOT NULL)
        ORDER BY s.store_id`
     );
     // A 'syncing' status older than 10 min means the run died mid-sync
@@ -649,6 +768,7 @@ module.exports = {
   retryFailed,
   retryTask,
   getItemLogs,
+  resetSetup,
   skipSetup,
   cancelSetup,
   deleteSetup,
