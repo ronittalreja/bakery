@@ -165,33 +165,33 @@ export function TaxationPage({ month, year }: TaxationPageProps = {}) {
       {data && !loading && (
         <>
           {/* Tax position — two lines */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             <Card>
-              <CardContent className="pt-4">
-                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
-                <div className="text-sm text-muted-foreground">GST paid in invoice</div>
-                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tdsPaid)}</div>
+              <CardContent className="p-3 sm:pt-4 sm:px-6">
+                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
+                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">GST paid in invoice</div>
+                <div className="text-base sm:text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tdsPaid)}</div>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="pt-4">
-                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
-                <div className="text-sm text-muted-foreground">Received back in credit note</div>
-                <div className="text-xl font-bold text-emerald-700 overflow-x-auto whitespace-nowrap">{fmt(tdsBack)}</div>
+              <CardContent className="p-3 sm:pt-4 sm:px-6">
+                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">TDS</div>
+                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">Received back in credit note</div>
+                <div className="text-base sm:text-xl font-bold text-emerald-700 overflow-x-auto whitespace-nowrap">{fmt(tdsBack)}</div>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="pt-4">
-                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">TCS</div>
-                <div className="text-sm text-muted-foreground">Collected from customers</div>
-                <div className="text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tcs)}</div>
+              <CardContent className="p-3 sm:pt-4 sm:px-6">
+                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">TCS</div>
+                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">Collected from customers</div>
+                <div className="text-base sm:text-xl font-bold text-slate-900 overflow-x-auto whitespace-nowrap">{fmt(tcs)}</div>
               </CardContent>
             </Card>
             <Card className={netPayable > 0 ? "border-amber-300 bg-amber-50/50" : "border-emerald-200 bg-emerald-50/40"}>
-              <CardContent className="pt-4">
-                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Net Payable</div>
-                <div className="text-sm text-muted-foreground">to Govt.</div>
-                <div className={`text-xl font-bold overflow-x-auto whitespace-nowrap ${netPayable > 0 ? "text-amber-600" : "text-emerald-700"}`}>
+              <CardContent className="p-3 sm:pt-4 sm:px-6">
+                <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Net Payable</div>
+                <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight">to Govt.</div>
+                <div className={`text-base sm:text-xl font-bold overflow-x-auto whitespace-nowrap ${netPayable > 0 ? "text-amber-600" : "text-emerald-700"}`}>
                   {netPayable > 0 ? fmt(netPayable) : "₹0"}
                 </div>
               </CardContent>
