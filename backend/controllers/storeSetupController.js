@@ -396,13 +396,26 @@ const retryFailed = async (req, res) => {
 const getItemLogs = async (req, res) => {
   try {
     await ensureSetupTables();
-    const taskId = req.query.task_id ? Number(req.query.task_id) : null;
-    const params = [req.params.id];
-    let sql = `SELECT id, task_id, message_id, filename, status, detail, created_at
-               FROM store_setup_item_log WHERE setup_id = ?`;
-    if (taskId) { sql += ' AND task_id = ?'; params.push(taskId); }
-    sql += ' ORDER BY id DESC LIMIT 2000';
-    const [rows] = await db.execute(sql, params);
+    const taskId = Number(req.query.task_id);
+    // task_id is REQUIRED — without it this would leak every task's logs
+    // for the setup into one dialog.
+    if (!taskId || !Number.isFinite(taskId)) {
+      return res.status(400).json({ success: false, error: 'task_id query param required' });
+    }
+    // Verify the task actually belongs to this setup before returning rows
+    const [taskCheck] = await db.execute(
+      'SELECT id FROM store_setup_tasks WHERE id = ? AND setup_id = ?',
+      [taskId, req.params.id]
+    );
+    if (!taskCheck.length) {
+      return res.status(404).json({ success: false, error: 'Task not found for this setup' });
+    }
+    const [rows] = await db.execute(
+      `SELECT id, task_id, message_id, filename, status, detail, created_at
+       FROM store_setup_item_log WHERE setup_id = ? AND task_id = ?
+       ORDER BY id DESC LIMIT 2000`,
+      [req.params.id, taskId]
+    );
     res.json({ success: true, logs: rows });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

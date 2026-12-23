@@ -431,7 +431,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         `/api/store-setup/${setup.id}/item-logs?task_id=${taskId}`,
         { headers: { Authorization: `Bearer ${token()}` } }
       )
-      setItemLogs(d.logs || [])
+      // Functional update: a silent refresh that returns empty while we
+      // already have rows is treated as transient (server busy mid-import)
+      // and keeps the last-good list instead of blanking the dialog.
+      setItemLogs((prev) => (silent && d.logs && d.logs.length === 0 && prev.length > 0 ? prev : d.logs || []))
     } catch { /* non-fatal */ } finally {
       if (!silent) setLogsLoading(false)
     }
@@ -440,6 +443,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const openTaskLogs = (t: SetupTask) => {
     setLogTask(t)
     setLogFilter("all")
+    setItemLogs([])
     logTaskIdRef.current = t.id
     fetchItemLogs(t.id)
   }
@@ -467,10 +471,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
 
   const startProgressPolling = (id: number) => {
     stopPolling()
+    let tick = 0
     pollRef.current = setInterval(async () => {
       try {
+        tick++
         const d = await fetchDetail(id)
-        if (logTaskIdRef.current) fetchItemLogs(logTaskIdRef.current, true)
+        // File logs refresh every other tick (~5s) — each fetch is heavy
+        // and the server is busiest exactly while uploads are running.
+        if (logTaskIdRef.current && tick % 2 === 0) fetchItemLogs(logTaskIdRef.current, true)
         const active = d.tasks.some((t) => ["pending", "counted", "processing"].includes(t.status))
         if (!active || ["completed", "failed", "cancelled"].includes(d.setup.status)) {
           stopPolling()
