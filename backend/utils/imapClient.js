@@ -25,7 +25,14 @@ const connect = (user, pass) =>
       authTimeout: 60000,
     });
     imap.once('ready', () => resolve(imap));
-    imap.once('error', reject);
+    imap.once('error', (err) => {
+      // Gmail's auth failures carry the real reason in the server response —
+      // surface it so "Invalid credentials" isn't all we see.
+      const detail = err?.responseText || err?.execResp || err?.source || '';
+      const enriched = new Error(detail ? `${err.message} [${detail}]` : err.message);
+      enriched.cause = err;
+      reject(enriched);
+    });
     imap.connect();
   });
 
@@ -77,9 +84,9 @@ const buildCriteria = ({ senders, since, before }) => {
 };
 
 const searchUids = (imap, criteria) =>
-  new Promise((resolve, reject) => {
+  guard(imap, new Promise((resolve, reject) => {
     imap.search(criteria, (err, uids) => (err ? reject(err) : resolve(uids || [])));
-  });
+  }));
 
 // Parse an unfolded RFC822 header block into a lowercase-key map.
 const parseHeaders = (text) => {
@@ -104,6 +111,35 @@ const parseHeaders = (text) => {
 // processing stage re-validates mimeType anyway.
 const structHasPdf = (struct) => /\bpdf\b|\.pdf/i.test(JSON.stringify(struct || ''));
 
+const FETCH_TIMEOUT_MS = 120000;
+
+// Reject all in-flight ops when the connection dies — without this a dropped
+// socket leaves fetch promises pending forever and the worker hangs.
+const trackPending = (imap) => {
+  if (imap.__pending) return;
+  imap.__pending = new Set();
+  const failAll = (err) => {
+    for (const reject of imap.__pending) reject(err);
+    imap.__pending.clear();
+  };
+  imap.once('error', failAll);
+  imap.once('end', () => failAll(new Error('IMAP connection closed')));
+  imap.once('close', () => failAll(new Error('IMAP connection closed')));
+};
+
+const guard = (imap, promise) => {
+  trackPending(imap);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      imap.__pending.delete(reject);
+      reject(new Error('IMAP fetch timed out'));
+    }, FETCH_TIMEOUT_MS);
+    const done = (fn, val) => { clearTimeout(timer); imap.__pending.delete(reject); fn(val); };
+    imap.__pending.add(reject);
+    promise.then((v) => done(resolve, v), (e) => done(reject, e));
+  });
+};
+
 const FETCH_HEADERS = 'HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)';
 
 // Fetch metadata for a list of UIDs (chunked — huge lists would blow the
@@ -112,7 +148,7 @@ const fetchMeta = async (imap, uids, { chunk = 200, onProgress } = {}) => {
   const out = [];
   for (let i = 0; i < uids.length; i += chunk) {
     const slice = uids.slice(i, i + chunk);
-    const batch = await new Promise((resolve, reject) => {
+    const batch = await guard(imap, new Promise((resolve, reject) => {
       const results = [];
       const fetch = imap.fetch(slice, { bodies: [FETCH_HEADERS], struct: true });
       fetch.on('message', (msg) => {
@@ -136,7 +172,7 @@ const fetchMeta = async (imap, uids, { chunk = 200, onProgress } = {}) => {
       });
       fetch.once('error', reject);
       fetch.once('end', () => resolve(results));
-    });
+    }));
     out.push(...batch);
     if (onProgress) onProgress(out.length, uids.length);
   }
@@ -146,7 +182,7 @@ const fetchMeta = async (imap, uids, { chunk = 200, onProgress } = {}) => {
 // Fetch one full message by UID and parse it. Returns
 // { subject, messageId, date, attachments: [{ filename, contentType, data }] }.
 const fetchMessage = (imap, uid) =>
-  new Promise((resolve, reject) => {
+  guard(imap, new Promise((resolve, reject) => {
     let raw = '';
     const fetch = imap.fetch(String(uid), { bodies: [''] });
     fetch.on('message', (msg) => {
@@ -175,7 +211,7 @@ const fetchMessage = (imap, uid) =>
         reject(err);
       }
     });
-  });
+  }));
 
 module.exports = {
   connect,

@@ -454,8 +454,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           break
         }
         case "ready": setStep("counts"); kickCounts(s.id); break
-        case "counting": setStep("counts"); startStatusPolling(s.id, "counts"); break
-        case "running": setStep("progress"); startProgressPolling(s.id); break
+        case "counting":
+          // re-kick counting in case the worker died mid-pass, then poll
+          apiClient(`/api/store-setup/${s.id}/counts`, { method: "POST", headers: { Authorization: `Bearer ${token()}` } }).catch(() => {})
+          setStep("counts"); startStatusPolling(s.id, "counts"); break
+        case "running":
+          // re-kick processing — no-op if the worker is genuinely alive
+          apiClient(`/api/store-setup/${s.id}/start`, { method: "POST", headers: { Authorization: `Bearer ${token()}` } }).catch(() => {})
+          setStep("progress"); startProgressPolling(s.id); break
         default: setStep("progress"); startProgressPolling(s.id); break
       }
     } catch (e: any) {

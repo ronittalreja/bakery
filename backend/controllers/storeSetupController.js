@@ -176,7 +176,7 @@ const saveEmailConfig = async (req, res) => {
       return res.status(400).json({ success: false, error: `Cannot change email config while setup is ${existing.status}` });
     }
 
-    const finalAddress = gmail_address || existing.gmail_address;
+    const finalAddress = (gmail_address || existing.gmail_address || '').trim().toLowerCase();
     const finalYears = Array.isArray(years) && years.length
       ? years.map(Number).filter((y) => y >= 2000 && y <= 2100)
       : (typeof existing.years === 'string' ? JSON.parse(existing.years || '[]') : (existing.years || []));
@@ -300,7 +300,9 @@ const startSetup = async (req, res) => {
     const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const s = rows[0];
-    if (!['ready', 'completed', 'failed', 'cancelled'].includes(s.status)) {
+    // 'running' is allowed so a dead/zombie worker can be re-kicked — the
+    // worker's own in-flight guard makes this a no-op when it's alive.
+    if (!['ready', 'completed', 'failed', 'cancelled', 'running'].includes(s.status)) {
       return res.status(400).json({ success: false, error: `Cannot start from status: ${s.status}` });
     }
     const [taskRows] = await db.execute(
