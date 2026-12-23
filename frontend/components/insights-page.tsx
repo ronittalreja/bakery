@@ -182,67 +182,59 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
         {/* Header */}
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-          <div className="flex flex-col gap-3">
-            <div className="flex items-start sm:items-center justify-between gap-3">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
-                  <Target className="h-5 w-5 sm:h-6 sm:w-6" />
-                  Business Insights
-                </h1>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <Button
-                  variant={useDateRange ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setUseDateRange(!useDateRange)}
-                >
-                  <Calendar className="h-4 w-4 mr-2" />
-                  {useDateRange ? "Use Month" : "Use Range"}
-                </Button>
-                {useDateRange && (
-                  <DateRangePicker
-                    dateRange={dateRange}
-                    onDateRangeChange={setDateRange}
-                    onApply={() => {}}
-                  />
-                )}
-                {!useDateRange && (
-                  <PeriodNav
-                    onPrev={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, -1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
-                    onNext={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, 1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
-                    canNext={canShiftPeriodNext(selectedMonthOnly, selectedYear)}
-                  >
-                    <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
-                      <SelectTrigger className="h-9 w-[130px] sm:w-[140px] bg-white border-slate-300 focus:border-slate-500">
-                        <SelectValue placeholder="Month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {getAvailableMonths(selectedYear).map((month) => (
-                          <SelectItem key={month.value} value={month.value.toString()}>
-                            {month.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select value={selectedYear.toString()} onValueChange={(value) => setSelectedYear(parseInt(value))}>
-                      <SelectTrigger className="h-9 w-[90px] sm:w-[100px] bg-white border-slate-300 focus:border-slate-500">
-                        <SelectValue placeholder="Year" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {getAvailableYears().map((year) => (
-                          <SelectItem key={year.value} value={year.value.toString()}>
-                            {year.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </PeriodNav>
-                )}
-              </div>
-            </div>
-            <p className="text-slate-600 text-sm sm:text-base">
-              Comprehensive financial analysis and performance metrics for {selectedMonthOnly === 0 ? 'Full Year' : getAvailableMonths(selectedYear).find(m => m.value === selectedMonthOnly)?.label} {selectedYear}
-            </p>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <Target className="h-5 w-5 sm:h-6 sm:w-6" />
+              Business Insights
+            </h1>
+            <Button
+              variant={useDateRange ? "default" : "outline"}
+              size="sm"
+              onClick={() => setUseDateRange(!useDateRange)}
+            >
+              <Calendar className="h-4 w-4 mr-2" />
+              {useDateRange ? "Use Month" : "Use Range"}
+            </Button>
+          </div>
+          <div className="mt-3">
+            {useDateRange ? (
+              <DateRangePicker
+                dateRange={dateRange}
+                onApply={(range) => setDateRange(range)}
+              />
+            ) : (
+              <PeriodNav
+                className="w-full"
+                onPrev={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, -1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                onNext={() => { const p = shiftPeriod(selectedMonthOnly, selectedYear, 1); setSelectedMonthOnly(p.month); setSelectedYear(p.year); }}
+                canNext={canShiftPeriodNext(selectedMonthOnly, selectedYear)}
+              >
+                <Select value={selectedMonthOnly.toString()} onValueChange={(value) => setSelectedMonthOnly(parseInt(value))}>
+                  <SelectTrigger className="h-9 flex-1 min-w-[7rem] bg-white border-slate-300 focus:border-slate-500">
+                    <SelectValue placeholder="Month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {getAvailableMonths(selectedYear).map((month) => (
+                      <SelectItem key={month.value} value={month.value.toString()}>
+                        {month.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={selectedYear.toString()} onValueChange={(value) => setSelectedYear(parseInt(value))}>
+                  <SelectTrigger className="h-9 flex-1 min-w-[4.5rem] bg-white border-slate-300 focus:border-slate-500">
+                    <SelectValue placeholder="Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {getAvailableYears().map((year) => (
+                      <SelectItem key={year.value} value={year.value.toString()}>
+                        {year.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </PeriodNav>
+            )}
           </div>
         </div>
 

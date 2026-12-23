@@ -489,12 +489,6 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
               </PeriodNav>
             </div>
           </div>
-          <div className="mt-3 flex justify-end">
-            <Button onClick={openAddDialog} className="flex items-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3">
-              <Plus className="h-4 w-4" />
-              Add Expense
-            </Button>
-          </div>
         </div>
 
         {successMessage && (
@@ -533,6 +527,11 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
             </div>
           </div>
         </div>
+
+        <Button onClick={openAddDialog} className="w-full flex items-center justify-center gap-1.5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-semibold shadow-sm px-3 py-2.5">
+          <Plus className="h-4 w-4" />
+          Add Expense
+        </Button>
 
         <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg">
           <div className="p-4 sm:p-6 border-b border-slate-200">

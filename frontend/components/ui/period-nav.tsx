@@ -29,7 +29,7 @@ export function PeriodNav({ onPrev, onNext, canPrev = true, canNext = true, clas
       >
         <ChevronLeft className="h-4 w-4" />
       </Button>
-      <div className="flex items-center gap-2">{children}</div>
+      <div className="flex flex-1 items-center gap-2">{children}</div>
       <Button
         type="button"
         variant="outline"
