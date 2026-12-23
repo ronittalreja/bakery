@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 // Upload/parse endpoints accept up to 10MB PDFs and trigger Cloudinary +
 // worker parsing + DB inserts — an abusive or buggy client could spam them.
@@ -10,7 +10,7 @@ const uploadLimiter = rateLimit({
   limit: parseInt(process.env.UPLOAD_RATE_LIMIT_MAX || '6000', 10),
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => `u:${req.user?.id || req.ip}`,
+  keyGenerator: (req) => (req.user?.id ? `u:${req.user.id}` : ipKeyGenerator(req.ip)),
   message: { success: false, error: 'Too many uploads — try again later' },
 });
 
