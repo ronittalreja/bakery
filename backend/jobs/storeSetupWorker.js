@@ -386,7 +386,10 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
   const route = UPLOAD_ROUTES[docType];
   const form = new FormData();
   form.append('store_id', String(storeId)); // before file so multer parses it first
-  form.append(route.field, new Blob([buffer], { type: 'application/pdf' }), filename);
+  // mailparser/IMAP can hand back a binary string — Blob would utf8-encode
+  // it and corrupt the PDF. Normalize to bytes first.
+  const buf = typeof buffer === 'string' ? Buffer.from(buffer, 'binary') : buffer;
+  form.append(route.field, new Blob([buf || Buffer.alloc(0)], { type: 'application/pdf' }), filename);
   // Email-source reference — lets the backend re-fetch this exact attachment
   // from the store's mailbox later (Cloudinary is only a 7-day backup).
   if (sourceRef?.uid) form.append('imap_uid', String(sourceRef.uid));
@@ -412,8 +415,13 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // BUT the endpoint prefixes partial failures with the same phrase
       // ("No new invoices uploaded. ITEM: Deadlock found...") — anything
       // carrying an error indicator is a REAL failure and must be retried.
-      const looksDeduped = /no new|already uploaded|already exists|debit note|duplicate(?! entry)/i.test(String(msg));
-      const hasError = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i.test(String(msg));
+      // Strip a leading "HTTP 400:"-style prefix first: the status is known
+      // from res.status, and the prefix must not trip the error keywords
+      // (it once turned "HTTP 400: ROS receipt ... already exists" into a
+      // failure instead of a dedupe-skip).
+      const cleanMsg = String(msg).replace(/^https?\s*\d{3}\s*:?\s*/i, '');
+      const looksDeduped = /no new|already uploaded|already exists|debit note|duplicate(?! entry)/i.test(cleanMsg);
+      const hasError = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|exception|failed/i.test(cleanMsg);
       if (looksDeduped && !hasError) {
         return { __skipped: true, detail: msg };
       }
@@ -476,6 +484,18 @@ const processTask = async (setup, task) => {
   let uploaded = task.uploaded_count || 0;
   let failed = task.failed_count || 0;
   let skipped = task.skipped_count || 0;
+  // Retry-run outcome tallies — "out of the retried messages, how many
+  // succeeded / failed / stayed skipped". Persisted per flush so the UI can
+  // show the result even after the retry completes.
+  let retryOk = task.retry_ok || 0;
+  let retryBad = task.retry_bad || 0;
+  let retrySkip = task.retry_skip || 0;
+  const bumpRetry = (kind) => {
+    if (!retryMode) return;
+    if (kind === 'ok') retryOk++;
+    else if (kind === 'bad') retryBad++;
+    else retrySkip++;
+  };
   let done = retryMode ? (task.retry_done || 0) : (task.processed_count || 0); // completed items — drives the UI %
   const failedIds = new Set(
     (() => { try { return JSON.parse(task.failed_message_ids || '[]'); } catch { return []; } })()
@@ -495,9 +515,10 @@ const processTask = async (setup, task) => {
     if (retryMode) {
       await db.execute(
         `UPDATE store_setup_tasks
-         SET retry_pos = ?, retry_done = ?, uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
+         SET retry_pos = ?, retry_done = ?, retry_ok = ?, retry_bad = ?, retry_skip = ?,
+             uploaded_count = ?, failed_count = ?, skipped_count = ?, failed_message_ids = ?, last_error = ?
          WHERE id = ?`,
-        [cursor, done, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
+        [cursor, done, retryOk, retryBad, retrySkip, uploaded, failed, skipped, JSON.stringify([...failedIds]), lastError, task.id]
       );
     } else {
       await db.execute(
@@ -515,20 +536,31 @@ const processTask = async (setup, task) => {
     try {
       if (imapMode) {
         const msg = await imap.fetchMessage(conn, messageId);
+        if (!msg) throw new Error('IMAP returned empty message');
         const type = classifySubject(msg.subject);
         if (type !== task.doc_type) {
           skipped++;
+          bumpRetry('skip');
           await logItem(setup.id, task.id, messageId, null, 'skipped',
             `subject is ${type ? `${type} doc` : 'unrecognized'} — expected ${task.doc_type}`);
-        } else if (!msg.attachments.length) {
+        } else if (!(msg.attachments || []).length) {
           skipped++;
+          bumpRetry('skip');
           await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
         } else {
-          for (const att of msg.attachments) {
+          for (const att of msg.attachments || []) {
+            if (!att) continue;
+            const attName = att.filename || `${messageId}.pdf`;
             try {
+              if (!att.data || att.data.length === 0) {
+                skipped++;
+                bumpRetry('skip');
+                await logItem(setup.id, task.id, messageId, attName, 'skipped', 'empty attachment');
+                continue;
+              }
               const result = await uploadPdf({
                 buffer: att.data,
-                filename: att.filename || `${messageId}.pdf`,
+                filename: attName,
                 docType: task.doc_type,
                 storeId,
                 token: uploadJwt,
@@ -536,69 +568,82 @@ const processTask = async (setup, task) => {
               });
               if (result?.__skipped) {
                 skipped++;
-                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', result.detail || 'already uploaded');
+                bumpRetry('skip');
+                await logItem(setup.id, task.id, messageId, attName, 'skipped', result.detail || 'already uploaded');
               } else {
                 uploaded++;
-                await logItem(setup.id, task.id, messageId, att.filename, 'uploaded');
+                bumpRetry('ok');
+                await logItem(setup.id, task.id, messageId, attName, 'uploaded');
               }
             } catch (err) {
               failed++;
+              bumpRetry('bad');
               failedIds.add(messageId);
-              lastError = `${att.filename}: ${err.message}`.slice(0, 500);
-              await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
-              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+              lastError = `${attName}: ${err.message}`.slice(0, 500);
+              await logItem(setup.id, task.id, messageId, attName, 'failed', err.message);
+              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${attName}: ${err.message}`);
             }
           }
         }
         return;
       }
       const msg = await gmail.getMessageFull(gmailToken, messageId);
-      const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
+      if (!msg?.payload) throw new Error('Gmail returned empty message');
+      const subject = (msg.payload?.headers || []).find((h) => h?.name?.toLowerCase() === 'subject')?.value || '';
       const type = classifySubject(subject);
       if (type !== task.doc_type) {
         skipped++;
+        bumpRetry('skip');
         await logItem(setup.id, task.id, messageId, null, 'skipped',
           `subject is ${type ? `${type} doc` : 'unrecognized'} — expected ${task.doc_type}`);
       } else {
         const attachments = collectPdfAttachments(msg.payload);
         if (attachments.length === 0) {
           skipped++;
+          bumpRetry('skip');
           await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
         } else {
           for (const att of attachments) {
+            if (!att) continue;
+            const attName = att.filename || `${messageId}.pdf`;
             try {
               const file = await gmail.getAttachment(gmailToken, messageId, att.attachmentId);
-              if (!file.data || file.data.length === 0) {
+              if (!file?.data || file.data.length === 0) {
                 skipped++;
-                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', 'empty attachment');
+                bumpRetry('skip');
+                await logItem(setup.id, task.id, messageId, attName, 'skipped', 'empty attachment');
                 continue;
               }
               const result = await uploadPdf({
                 buffer: file.data,
-                filename: att.filename || `${messageId}.pdf`,
+                filename: attName,
                 docType: task.doc_type,
                 storeId,
                 token: uploadJwt,
               });
               if (result?.__skipped) {
                 skipped++;
-                await logItem(setup.id, task.id, messageId, att.filename, 'skipped', result.detail || 'already uploaded');
+                bumpRetry('skip');
+                await logItem(setup.id, task.id, messageId, attName, 'skipped', result.detail || 'already uploaded');
               } else {
                 uploaded++;
-                await logItem(setup.id, task.id, messageId, att.filename, 'uploaded');
+                bumpRetry('ok');
+                await logItem(setup.id, task.id, messageId, attName, 'uploaded');
               }
             } catch (err) {
               failed++;
+              bumpRetry('bad');
               failedIds.add(messageId);
-              lastError = `${att.filename}: ${err.message}`.slice(0, 500);
-              await logItem(setup.id, task.id, messageId, att.filename, 'failed', err.message);
-              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${att.filename}: ${err.message}`);
+              lastError = `${attName}: ${err.message}`.slice(0, 500);
+              await logItem(setup.id, task.id, messageId, attName, 'failed', err.message);
+              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${attName}: ${err.message}`);
             }
           }
         }
       }
     } catch (err) {
       failed++;
+      bumpRetry('bad');
       failedIds.add(messageId);
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
       await logItem(setup.id, task.id, messageId, null, 'failed', err.message);
@@ -641,9 +686,12 @@ const processTask = async (setup, task) => {
     return 'cancelled';
   }
 
+  // Keep retry_done/total/ok/bad/skip after completion — the UI shows the
+  // retry outcome ("out of N retried: x ok, y failed, z skipped") until the
+  // next retry resets them. retry_ids/pos are the queue — clear those.
   await db.execute(
     `UPDATE store_setup_tasks SET status = 'completed', finished_at = NOW(),
-     retry_ids = NULL, retry_pos = 0, retry_done = 0, retry_total = 0
+     retry_ids = NULL, retry_pos = 0
      WHERE id = ?`,
     [task.id]
   );

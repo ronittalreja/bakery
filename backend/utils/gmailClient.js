@@ -91,7 +91,7 @@ const getMessageSubject = async (refreshToken, messageId) => {
     { label: 'messages.get(metadata)' }
   );
   const headers = res.payload?.headers || [];
-  const get = (n) => headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value || '';
+  const get = (n) => headers.find((h) => h?.name?.toLowerCase() === n.toLowerCase())?.value || '';
   return { subject: get('Subject'), from: get('From'), date: get('Date') };
 };
 

@@ -200,7 +200,8 @@ const extractPdfStoreCodes = async (buffer, maxPages = 5) => {
 
 const processMessage = async (setup, messageId, ctx) => {
   const msg = await gmail.getMessageFull(setup.oauth_refresh_token, messageId);
-  const subject = (msg.payload?.headers || []).find((h) => h.name.toLowerCase() === 'subject')?.value || '';
+  if (!msg?.payload) return { uploaded: 0, skipped: 1 };
+  const subject = (msg.payload?.headers || []).find((h) => h?.name?.toLowerCase() === 'subject')?.value || '';
   const docType = worker.classifySubject(subject);
   if (!docType) return { uploaded: 0, skipped: 1 };
 
@@ -211,7 +212,7 @@ const processMessage = async (setup, messageId, ctx) => {
   for (const att of atts) {
     try {
       const file = await gmail.getAttachment(setup.oauth_refresh_token, messageId, att.attachmentId);
-      if (!file.data?.length) { skipped++; continue; }
+      if (!file?.data?.length) { skipped++; continue; }
 
       // Route by receiver store code (Rxxxx) when unambiguous; else own store
       let targetStoreId = setup.store_id;
@@ -237,7 +238,7 @@ const processMessage = async (setup, messageId, ctx) => {
       if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
       failed++;
-      logger.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+      logger.warn(`[sync] store ${setup.store_id} upload fail ${att?.filename}: ${err.message}`);
     }
   }
   return { uploaded, skipped, failed, docType, historyId: msg.historyId };
@@ -251,7 +252,8 @@ const processImapMessage = async (setup, msg, source, ctx) => {
   const refName = source?.messageId || source?.uid || 'message';
 
   let uploaded = 0, skipped = 0, failed = 0;
-  for (const att of msg.attachments) {
+  for (const att of msg.attachments || []) {
+    if (!att?.data?.length) { skipped++; continue; }
     try {
       let targetStoreId = setup.store_id;
       let targetToken = ctx.uploadJwt;
@@ -277,7 +279,7 @@ const processImapMessage = async (setup, msg, source, ctx) => {
       if (up?.__skipped) skipped++; else uploaded++;
     } catch (err) {
       failed++;
-      logger.warn(`[sync] store ${setup.store_id} upload fail ${att.filename}: ${err.message}`);
+      logger.warn(`[sync] store ${setup.store_id} upload fail ${att?.filename}: ${err.message}`);
     }
   }
   return { uploaded, skipped, failed, docType };

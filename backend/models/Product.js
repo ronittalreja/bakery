@@ -15,7 +15,8 @@ class Product {
       };
       return { category: map[prefix] || 'cakes', shelf_life_days: 3 };
     }
-    if (prefix === 'ID') {
+    if (prefix === 'ID' || prefix === 'SR') {
+      // SR* = service charges (radio/NACH fees) — stockable like packing material, never sold
       return { category: 'packing_material', shelf_life_days: 0 };
     }
     if (ninetyDay.has(prefix)) {

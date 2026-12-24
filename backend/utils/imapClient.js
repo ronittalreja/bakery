@@ -195,7 +195,7 @@ const fetchMessage = (imap, uid) =>
       try {
         const parsed = await simpleParser(Buffer.from(raw, 'binary'));
         const attachments = (parsed.attachments || [])
-          .filter((a) => /pdf/i.test(a.contentType || '') || /\.pdf$/i.test(a.filename || ''))
+          .filter((a) => a && (/pdf/i.test(a.contentType || '') || /\.pdf$/i.test(a.filename || '')))
           .map((a) => ({
             filename: a.filename || 'attachment.pdf',
             contentType: a.contentType || 'application/pdf',

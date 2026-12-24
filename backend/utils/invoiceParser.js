@@ -42,8 +42,16 @@ function formatDate(dateStr) {
   return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
 }
 
-// Item row: "<sl> <code4-5> <description> <hsn8> <qty> <uom> <6 numbers>"
-const ITEM_LINE_RE = /^(\d+)\s+([A-Z0-9]{4,5})\s+(.+?)\s+(\d{8})\s+(.+)$/;
+// Item row: "<sl> <code4-5> <description> <hsn/sac 4-8> <qty> <uom> <6 numbers>"
+// HSN is 8 digits for goods but SAC service codes (TAX INVOICE - SERVICE,
+// e.g. 997159/998315) are 6 — accept 4-8 so service-charge invoices parse.
+const ITEM_LINE_RE = /^(\d+)\s+([A-Z0-9]{4,5})\s+(.+?)\s+(\d{4,8})\s+(.+)$/;
+// Start of an item row whose description wrapped onto the next line(s)
+// (pdfjs y-grouping splits long descriptions) — sl + code + non-numeric text.
+// The code must contain a digit so summary lines ("1 ITEMS TOTAL", HSN
+// totals like "998315 INSTORE ...") can't false-trigger a merge.
+const ITEM_START_RE = /^(\d{1,5})\s+(?=[A-Z0-9]*\d)[A-Z0-9]{4,5}\s+\D/;
+const ITEM_END_RE = /^Total\s+\d|Tax Summary|Term & Condition|Gross Value|Net Value/;
 // Invoice start: must have BOTH "Invoice No. :" and "Invoice Date :"
 // (footer "Invoice No. & Date :" fails both patterns)
 const INVOICE_START_RE = /Invoice No\.?\s*:\s*([A-Z0-9\/]+)/i;
@@ -185,11 +193,41 @@ class InvoiceParserV2 {
    * (or Tax Summary / Term & Condition if Total is missing). Column-header
    * repeats and page noise simply don't match the item regex and are skipped.
    */
+  /**
+   * Item rows whose description wraps onto the next pdfjs line arrive as
+   * "<sl> <code> <desc…>" with no numeric tail. Join up to 3 following lines
+   * until the full "… HSN qty uom rate total disc taxable gstRate gst" tail
+   * lands. Merging stops at the items-end markers or a fresh item start so a
+   * false start can never swallow the next row.
+   */
+  mergeWrappedItemLines(lines) {
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      if (ITEM_START_RE.test(line) && !this.looksLikeItemTail(line)) {
+        let candidate = line;
+        for (let j = 1; j <= 3; j++) {
+          const nxt = lines[i + j];
+          if (nxt === undefined || ITEM_END_RE.test(nxt) || ITEM_START_RE.test(nxt)) break;
+          candidate = `${candidate} ${nxt}`;
+          if (ITEM_LINE_RE.test(candidate) && this.looksLikeItemTail(candidate)) {
+            line = candidate;
+            i += j;
+            break;
+          }
+        }
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
   extractItems(lines) {
     const items = [];
+    const mergedLines = this.mergeWrappedItemLines(lines);
     let inItems = false;
 
-    for (const line of lines) {
+    for (const line of mergedLines) {
       // Enter items region at first plausible item row
       if (!inItems) {
         if (ITEM_LINE_RE.test(line) && this.looksLikeItemTail(line)) {

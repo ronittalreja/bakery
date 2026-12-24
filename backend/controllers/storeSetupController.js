@@ -43,6 +43,9 @@ const ensureSetupTables = async () => {
     `retry_pos INT NOT NULL DEFAULT 0`,
     `retry_done INT NOT NULL DEFAULT 0`,
     `retry_total INT NOT NULL DEFAULT 0`,
+    `retry_ok INT NOT NULL DEFAULT 0`,
+    `retry_bad INT NOT NULL DEFAULT 0`,
+    `retry_skip INT NOT NULL DEFAULT 0`,
   ]) {
     try {
       await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN ${col}`);
@@ -181,7 +184,7 @@ const getSetup = async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const [tasks] = await db.execute(
-      'SELECT id, doc_type, year, status, total_count, processed_count, uploaded_count, failed_count, skipped_count, retry_total, retry_done, last_error FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
+      'SELECT id, doc_type, year, status, total_count, processed_count, uploaded_count, failed_count, skipped_count, retry_total, retry_done, retry_ok, retry_bad, retry_skip, last_error FROM store_setup_tasks WHERE setup_id = ? ORDER BY year, doc_type',
       [req.params.id]
     );
     res.json({ success: true, setup: publicSetup(rows[0]), tasks });
@@ -371,7 +374,9 @@ const retryFailed = async (req, res) => {
         await db.execute(
           `UPDATE store_setup_tasks SET status = 'pending', message_ids = ?, total_count = ?,
            processed_index = 0, processed_count = 0, uploaded_count = 0, failed_count = 0,
-           skipped_count = 0, failed_message_ids = NULL, last_error = NULL, finished_at = NULL
+           skipped_count = 0, failed_message_ids = NULL, last_error = NULL, finished_at = NULL,
+           retry_ids = NULL, retry_pos = 0, retry_done = 0, retry_total = 0,
+           retry_ok = 0, retry_bad = 0, retry_skip = 0
            WHERE id = ?`,
           [JSON.stringify(failedIds), failedIds.length, t.id]
         );
@@ -379,7 +384,9 @@ const retryFailed = async (req, res) => {
         // No per-message ids recorded (older runs) — full task reprocess
         await db.execute(
           `UPDATE store_setup_tasks SET status = 'pending', processed_index = 0, processed_count = 0,
-           failed_count = 0, last_error = NULL, finished_at = NULL WHERE id = ?`,
+           failed_count = 0, last_error = NULL, finished_at = NULL,
+           retry_ids = NULL, retry_pos = 0, retry_done = 0, retry_total = 0,
+           retry_ok = 0, retry_bad = 0, retry_skip = 0 WHERE id = ?`,
           [t.id]
         );
       }
@@ -445,7 +452,11 @@ const retryTask = async (req, res) => {
   try {
     await ensureSetupTables();
     const taskId = Number(req.body?.task_id);
-    const includeSkipped = req.body?.include_skipped !== false; // default true
+    // scope: 'failed' | 'skipped' | 'all' — the UI offers two buttons.
+    // Backward compat: no scope → include_skipped flag decides (default all).
+    const scope = ['failed', 'skipped', 'all'].includes(req.body?.scope)
+      ? req.body.scope
+      : (req.body?.include_skipped === false ? 'failed' : 'all');
     if (!taskId) return res.status(400).json({ success: false, error: 'task_id required' });
 
     const [tasks] = await db.execute(
@@ -475,8 +486,10 @@ const retryTask = async (req, res) => {
       perMsg.set(r.message_id, m);
     }
 
+    const wantsFailed = scope === 'failed' || scope === 'all';
+    const wantsSkipped = scope === 'skipped' || scope === 'all';
     const retryIds = [...perMsg.entries()]
-      .filter(([, m]) => m.failed || (includeSkipped && m.skipped))
+      .filter(([, m]) => (wantsFailed && m.failed) || (wantsSkipped && m.skipped))
       .map(([id]) => id);
 
     let ids = retryIds;
@@ -488,16 +501,16 @@ const retryTask = async (req, res) => {
       const retrySet = new Set(ids);
       for (const [id, m] of perMsg) {
         if (!retrySet.has(id)) continue;
-        if (m.failed) decFailed++;
-        if (includeSkipped && m.skipped) decSkipped++;
+        if (wantsFailed && m.failed) decFailed++;
+        if (wantsSkipped && m.skipped) decSkipped++;
       }
     } else {
       // Fallback for tasks processed before item logging existed
       try {
         const parsed = JSON.parse(t.failed_message_ids || 'null');
-        if (Array.isArray(parsed)) ids = parsed;
+        if (Array.isArray(parsed) && scope !== 'skipped') ids = parsed;
       } catch { /* ignore */ }
-      if (!ids.length && (t.failed_count > 0 || (includeSkipped && t.skipped_count > 0))) {
+      if (!ids.length && ((scope !== 'skipped' && t.failed_count > 0) || (wantsSkipped && t.skipped_count > 0))) {
         // No per-message info anywhere — last resort: full task reprocess
         // through the normal path (dedupe makes re-uploads cheap skips).
         await db.execute(
@@ -522,6 +535,7 @@ const retryTask = async (req, res) => {
     await db.execute(
       `UPDATE store_setup_tasks SET status = 'pending',
        retry_ids = ?, retry_total = ?, retry_pos = 0, retry_done = 0,
+       retry_ok = 0, retry_bad = 0, retry_skip = 0,
        failed_count = GREATEST(failed_count - ?, 0),
        skipped_count = GREATEST(skipped_count - ?, 0),
        last_error = NULL, finished_at = NULL
@@ -534,7 +548,7 @@ const retryTask = async (req, res) => {
       [req.params.id]
     );
     worker.startProcessing(Number(req.params.id));
-    res.json({ success: true, mode: 'retry', retry_count: ids.length });
+    res.json({ success: true, mode: 'retry', retry_count: ids.length, scope });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

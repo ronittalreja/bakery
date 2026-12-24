@@ -26,6 +26,9 @@ interface SetupTask {
   skipped_count: number
   retry_total?: number
   retry_done?: number
+  retry_ok?: number
+  retry_bad?: number
+  retry_skip?: number
   last_error?: string
 }
 
@@ -449,7 +452,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   }
   const closeTaskLogs = () => { setLogTask(null); logTaskIdRef.current = null }
 
-  const handleRetryTask = async () => {
+  const handleRetryTask = async (scope: "failed" | "skipped") => {
     if (!setup || !logTask) return
     setError("")
     setBusy(true)
@@ -457,7 +460,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       await apiClient(`/api/store-setup/${setup.id}/retry-task`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ task_id: logTask.id, include_skipped: true }),
+        body: JSON.stringify({ task_id: logTask.id, scope }),
       })
       await fetchItemLogs(logTask.id)
       await fetchDetail(setup.id)
@@ -991,7 +994,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
                           {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
                           {(t.retry_total || 0) > 0 && (
-                            <span className="text-amber-600 font-medium"> · retry {t.retry_done || 0}/{t.retry_total}</span>
+                            <span className="text-amber-600 font-medium">
+                              {" · retry "}{t.retry_done || 0}/{t.retry_total}
+                              {(t.retry_done || 0) >= (t.retry_total || 0) && t.retry_total > 0 && (
+                                <span className="text-slate-500 font-normal">
+                                  {" "}(✓{t.retry_ok || 0} ✗{t.retry_bad || 0}{(t.retry_skip || 0) > 0 ? ` skip ${t.retry_skip}` : ""})
+                                </span>
+                              )}
+                            </span>
                           )}
                         </span>
                       </div>
@@ -1062,7 +1072,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               const counts = { uploaded: 0, failed: 0, skipped: 0 }
               for (const l of latestLogs) if (l.status in counts) counts[l.status as keyof typeof counts]++
               const filtered = logFilter === "all" ? latestLogs : latestLogs.filter((l) => l.status === logFilter)
-              const retryRunning = (logTask?.retry_total || 0) > 0
+              const retryTotal = logTask?.retry_total || 0
+              const retryDone = logTask?.retry_done || 0
+              const retryRunning = retryTotal > 0 && retryDone < retryTotal
+              const retryFinished = retryTotal > 0 && retryDone >= retryTotal
               const statusBadge = (s: string) =>
                 s === "uploaded" ? "bg-green-100 text-green-800" :
                 s === "failed" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"
@@ -1084,21 +1097,34 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                     </button>
                     {retryRunning && (
                       <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                        Retrying {logTask?.retry_done || 0}/{logTask?.retry_total}
+                        Retrying {retryDone}/{retryTotal}
+                        {(logTask?.retry_ok || logTask?.retry_bad || logTask?.retry_skip) ? ` · ✓${logTask?.retry_ok || 0} ✗${logTask?.retry_bad || 0}${(logTask?.retry_skip || 0) > 0 ? ` skip ${logTask?.retry_skip}` : ""}` : ""}
+                      </span>
+                    )}
+                    {retryFinished && (
+                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                        Retry {retryDone}/{retryTotal} · ✓{logTask?.retry_ok || 0} ✗{logTask?.retry_bad || 0}{(logTask?.retry_skip || 0) > 0 ? ` skip ${logTask?.retry_skip}` : ""}
                       </span>
                     )}
                     <div className="flex-1" />
                     {!retryRunning && (() => {
                       // Pre-log runs have no item rows — fall back to task counts
-                      const retryable = Math.max(
-                        counts.failed + counts.skipped,
-                        (logTask?.failed_count || 0) + (logTask?.skipped_count || 0)
+                      const failedN = latestLogs.length ? counts.failed : (logTask?.failed_count || 0)
+                      const skippedN = latestLogs.length ? counts.skipped : (logTask?.skipped_count || 0)
+                      return (
+                        <div className="flex items-center gap-2">
+                          {failedN > 0 && (
+                            <Button size="sm" variant="outline" onClick={() => handleRetryTask("failed")} disabled={busy} className="text-red-700 border-red-300">
+                              <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry Failed ({failedN})
+                            </Button>
+                          )}
+                          {skippedN > 0 && (
+                            <Button size="sm" variant="outline" onClick={() => handleRetryTask("skipped")} disabled={busy} className="text-slate-600 border-slate-300">
+                              <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry Skipped ({skippedN})
+                            </Button>
+                          )}
+                        </div>
                       )
-                      return retryable > 0 ? (
-                        <Button size="sm" variant="outline" onClick={handleRetryTask} disabled={busy} className="text-amber-700 border-amber-300">
-                          <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry {retryable}
-                        </Button>
-                      ) : null
                     })()}
                   </div>
                   <div className="flex-1 overflow-y-auto border rounded-lg divide-y min-h-[200px]">
