@@ -236,26 +236,37 @@ const bulkUpdateProducts = async (req, res) => {
       return res.status(400).json({ error: 'Maximum 500 products per bulk update' });
     }
 
-    const results = [];
+    // Validate + normalize first (cheap, sync), then run the DB updates in
+    // bounded-parallel chunks — sequential awaits made a 500-product bulk
+    // edit take ~1000 sequential round-trips.
+    const jobs = [];
     for (const u of updates) {
-      if (!u || !u.id) { results.push({ id: u?.id, ok: false, error: 'missing id' }); continue; }
+      if (!u || !u.id) { jobs.push(Promise.resolve({ id: u?.id, ok: false, error: 'missing id' })); continue; }
       const data = {};
       if (u.category !== undefined) data.category = u.category;
       if (u.shelfLifeDays !== undefined) data.shelf_life_days = u.shelfLifeDays;
       if (u.gstRate !== undefined) {
         data.gst_rate = u.gstRate === null ? null : Number(u.gstRate);
         if (data.gst_rate !== null && (isNaN(data.gst_rate) || data.gst_rate < 0 || data.gst_rate > 100)) {
-          results.push({ id: u.id, ok: false, error: 'invalid gstRate' });
+          jobs.push(Promise.resolve({ id: u.id, ok: false, error: 'invalid gstRate' }));
           continue;
         }
       }
-      if (Object.keys(data).length === 0) { results.push({ id: u.id, ok: true, skipped: true }); continue; }
-      try {
-        const product = await Product.update(u.id, data);
-        results.push({ id: u.id, ok: !!product });
-      } catch (e) {
-        results.push({ id: u.id, ok: false, error: e.message });
+      if (Object.keys(data).length === 0) {
+        jobs.push(Promise.resolve({ id: u.id, ok: true, skipped: true }));
+        continue;
       }
+      jobs.push(
+        Product.update(u.id, data)
+          .then((product) => ({ id: u.id, ok: !!product }))
+          .catch((e) => ({ id: u.id, ok: false, error: e.message }))
+      );
+    }
+
+    const results = [];
+    const CHUNK = 10;
+    for (let i = 0; i < jobs.length; i += CHUNK) {
+      results.push(...(await Promise.all(jobs.slice(i, i + CHUNK))));
     }
 
     const updated = results.filter(r => r.ok && !r.skipped).length;

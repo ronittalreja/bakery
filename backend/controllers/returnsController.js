@@ -143,14 +143,16 @@ const processGrmReturn = async (req, res) => {
         return res.status(400).json({ success: false, error: 'Invalid item data' });
       }
 
-      // Check if sufficient stock is available
+      // Check if sufficient stock is available — batch must belong to this
+      // store AND this product, else a crafted batchId could write returns
+      // against another store's stock.
       const [stockCheck] = await connection.execute(
-        `SELECT 
-          sb.quantity - 
+        `SELECT
+          sb.quantity -
           COALESCE((SELECT SUM(si.quantity) FROM sale_items si WHERE si.batch_id = sb.id), 0) -
           COALESCE((SELECT SUM(r.quantity) FROM returns r WHERE r.batch_id = sb.id), 0) AS available
-        FROM stock_batches sb WHERE sb.id = ?`,
-        [batchId]
+        FROM stock_batches sb WHERE sb.id = ? AND sb.store_id = ? AND sb.product_id = ?`,
+        [batchId, storeId, productId]
       );
 
       if (!stockCheck.length || stockCheck[0].available < quantity) {
@@ -331,14 +333,15 @@ const processGvnDamage = async (req, res) => {
         return res.status(400).json({ success: false, error: 'Invalid item data' });
       }
 
-      // Check if sufficient stock is available
+      // Check if sufficient stock is available — batch must belong to this
+      // store AND this product (see processGrmReturn).
       const [stockCheck] = await connection.execute(
-        `SELECT 
-          sb.quantity - 
+        `SELECT
+          sb.quantity -
           COALESCE((SELECT SUM(si.quantity) FROM sale_items si WHERE si.batch_id = sb.id), 0) -
           COALESCE((SELECT SUM(r.quantity) FROM returns r WHERE r.batch_id = sb.id), 0) AS available
-        FROM stock_batches sb WHERE sb.id = ?`,
-        [batchId]
+        FROM stock_batches sb WHERE sb.id = ? AND sb.store_id = ? AND sb.product_id = ?`,
+        [batchId, storeId, productId]
       );
 
       if (!stockCheck.length || stockCheck[0].available < quantity) {

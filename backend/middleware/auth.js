@@ -3,13 +3,14 @@ const db = require('../config/database');
 
 // Sessions reset daily at midnight IST — reject tokens issued on a
 // previous IST calendar day even if the JWT exp hasn't been reached.
-const istDayKey = (d) =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
+// Module-level formatter — per-call construction is wasteful on every request.
+const IST_DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const istDayKey = (d) => IST_DAY_FORMAT.format(d);
 
 const auth = async (req, res, next) => {
   try {

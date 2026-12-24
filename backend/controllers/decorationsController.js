@@ -156,13 +156,19 @@ const updateDecorationStock = async (decorationId, quantitySold) => {
   }
 };
 
-// Get decoration by ID for stock checking
-const getDecorationForSale = async (decorationId) => {
+// Get decoration by ID for stock checking — storeId optional but enforced
+// when provided so a sale can't pull another store's decoration stock.
+const getDecorationForSale = async (decorationId, storeId = null) => {
   try {
-    const [rows] = await db.execute(
-      'SELECT id, sku, name, category, sale_price, stock_quantity, image_url FROM decorations WHERE id = ? AND is_active = 1',
-      [decorationId]
-    );
+    const [rows] = storeId
+      ? await db.execute(
+          'SELECT id, sku, name, category, sale_price, stock_quantity, image_url FROM decorations WHERE id = ? AND is_active = 1 AND store_id = ?',
+          [decorationId, storeId]
+        )
+      : await db.execute(
+          'SELECT id, sku, name, category, sale_price, stock_quantity, image_url FROM decorations WHERE id = ? AND is_active = 1',
+          [decorationId]
+        );
     
     if (!rows.length) {
       return null;

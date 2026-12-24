@@ -112,14 +112,16 @@ router.post('/record', async (req, res) => {
     const mysqlDateTime = istDateTimeString(saleDate);
     logger.debug(`add-sales sale_date: ${saleDate} -> ${mysqlDateTime}`);
     
+    // Admins may record on behalf of another store via body.store_id/storeId
+    const storeId = resolveStoreId(req, req.body?.storeId ?? req.body?.store_id) || req.user?.store_id || req.store_id || null;
+
     // Create sale record
     const saleResult = await Sale.create({
       saleDate: mysqlDateTime,
       totalAmount,
       paymentType,
       staffId,
-      // Admins may record on behalf of another store via body.store_id/storeId
-      storeId: resolveStoreId(req, req.body?.storeId ?? req.body?.store_id) || req.user?.store_id || req.store_id || null
+      storeId
     }, connection);
 
     const saleId = saleResult.saleId;
@@ -133,8 +135,8 @@ router.post('/record', async (req, res) => {
         const [decorationCheck] = await connection.execute(`
           SELECT stock_quantity
           FROM decorations
-          WHERE id = ?
-        `, [productId]);
+          WHERE id = ? AND store_id = ?
+        `, [productId, storeId]);
 
         const availableStock = Number(decorationCheck[0]?.stock_quantity || 0);
 
@@ -170,12 +172,12 @@ router.post('/record', async (req, res) => {
           itemType: 'decoration'
         }, connection);
 
-        // Update decoration stock
+        // Update decoration stock (scoped to store — batchId-style IDOR guard)
         await connection.execute(`
           UPDATE decorations
           SET stock_quantity = stock_quantity - ?
-          WHERE id = ?
-        `, [quantity, productId]);
+          WHERE id = ? AND store_id = ?
+        `, [quantity, productId, storeId]);
 
       } else {
         // Handle product items
@@ -183,8 +185,8 @@ router.post('/record', async (req, res) => {
         const [grmCheck] = await connection.execute(`
           SELECT SUM(r.quantity) as total_grm_quantity
           FROM returns r
-          WHERE r.type = 'GRM' AND r.product_id = ? AND r.batch_id = ? AND r.return_date = DATE(?)
-        `, [productId, batchId, saleDate]);
+          WHERE r.type = 'GRM' AND r.product_id = ? AND r.batch_id = ? AND r.return_date = DATE(?) AND r.store_id = ?
+        `, [productId, batchId, saleDate, storeId]);
 
         const totalGrmQuantity = Number(grmCheck[0]?.total_grm_quantity || 0);
 
@@ -192,8 +194,8 @@ router.post('/record', async (req, res) => {
         const [stockCheck] = await connection.execute(`
           SELECT quantity
           FROM stock_batches
-          WHERE id = ? AND product_id = ?
-        `, [batchId, productId]);
+          WHERE id = ? AND product_id = ? AND store_id = ?
+        `, [batchId, productId, storeId]);
 
         const availableStock = Number(stockCheck[0]?.quantity || 0);
 
@@ -252,9 +254,9 @@ router.post('/record', async (req, res) => {
           const [grmRecords] = await connection.execute(`
             SELECT id, quantity
             FROM returns
-            WHERE type = 'GRM' AND r.product_id = ? AND r.batch_id = ? AND r.return_date = DATE(?)
+            WHERE type = 'GRM' AND product_id = ? AND batch_id = ? AND return_date = DATE(?) AND store_id = ?
             ORDER BY id ASC
-          `, [productId, batchId, saleDate]);
+          `, [productId, batchId, saleDate, storeId]);
 
           let remainingReduction = grmReduction;
           for (const record of grmRecords) {

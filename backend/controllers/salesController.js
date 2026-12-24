@@ -70,7 +70,7 @@ const recordSale = async (req, res) => {
       }
 
       // Check if this is a decoration item
-      const decoration = await getDecorationForSale(item.productId);
+      const decoration = await getDecorationForSale(item.productId, storeId);
       if (decoration) {
         // Handle decoration item
         if (decoration.stock_quantity < Number(item.quantity)) {
@@ -104,8 +104,8 @@ const recordSale = async (req, res) => {
         // For historical sales, skip stock validation since we're recording past sales
         if (!hist) {
           const [batchRows] = await connection.execute(
-            `SELECT id, quantity, expiry_date FROM stock_batches WHERE id = ? AND product_id = ? AND expiry_date > ?`,
-            [item.batchId, item.productId, referenceDate]
+            `SELECT id, quantity, expiry_date FROM stock_batches WHERE id = ? AND product_id = ? AND store_id = ? AND expiry_date > ?`,
+            [item.batchId, item.productId, storeId, referenceDate]
           );
           if (!batchRows.length || Number(batchRows[0].quantity) < Number(item.quantity)) {
             await connection.rollback();
@@ -117,8 +117,8 @@ const recordSale = async (req, res) => {
         } else {
           // For historical sales, just verify the batch exists
           const [batchRows] = await connection.execute(
-            `SELECT id, quantity, expiry_date FROM stock_batches WHERE id = ? AND product_id = ?`,
-            [item.batchId, item.productId]
+            `SELECT id, quantity, expiry_date FROM stock_batches WHERE id = ? AND product_id = ? AND store_id = ?`,
+            [item.batchId, item.productId, storeId]
           );
           if (!batchRows.length) {
             await connection.rollback();
@@ -149,12 +149,12 @@ const recordSale = async (req, res) => {
       if (hist) {
         // For historical sales, just find any batch for this product
         const [batches] = await connection.execute(
-          `SELECT id, quantity, expiry_date 
-           FROM stock_batches 
-           WHERE product_id = ?
+          `SELECT id, quantity, expiry_date
+           FROM stock_batches
+           WHERE product_id = ? AND store_id = ?
            ORDER BY expiry_date ASC, invoice_date ASC, id ASC
            LIMIT 1`,
-          [item.productId]
+          [item.productId, storeId]
         );
         
         if (!batches.length) {
@@ -181,11 +181,11 @@ const recordSale = async (req, res) => {
       } else {
         // Regular sales - use FEFO allocation
         const [batches] = await connection.execute(
-          `SELECT id, quantity, expiry_date 
-           FROM stock_batches 
-           WHERE product_id = ? AND quantity > 0 AND expiry_date > ?
+          `SELECT id, quantity, expiry_date
+           FROM stock_batches
+           WHERE product_id = ? AND store_id = ? AND quantity > 0 AND expiry_date > ?
            ORDER BY expiry_date ASC, invoice_date ASC, id ASC`,
-          [item.productId, referenceDate]
+          [item.productId, storeId, referenceDate]
         );
 
         let remaining = Number(item.quantity);
@@ -355,10 +355,10 @@ const recordSale = async (req, res) => {
         // Check if this item exists in returns for the same date
         const saleDate = istDateString(saleDateTime);
         const [returnRows] = await connection.execute(
-          `SELECT id, quantity FROM returns 
-           WHERE product_id = ? AND return_date = ? AND type IN ('GRM', 'GVN')
+          `SELECT id, quantity FROM returns
+           WHERE product_id = ? AND return_date = ? AND type IN ('GRM', 'GVN') AND store_id = ?
            ORDER BY id ASC`,
-          [item.productId, saleDate]
+          [item.productId, saleDate, storeId]
         );
 
         if (returnRows.length > 0) {

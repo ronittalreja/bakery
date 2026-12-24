@@ -335,9 +335,10 @@ const uploadCreditNoteHandler = async (req, res) => {
           if (returnDate) {
             logger.debug(`Auto-comparing credit note ${creditNote.creditNoteNumber} for date ${returnDate}`);
             
-            // Get pending returns for this date
+            // Get pending returns for this date — scoped to this store so a
+            // credit note can't consume/mutate another store's returns.
             const [pendingReturns] = await db.execute(`
-              SELECT 
+              SELECT
                 r.id,
                 p.item_code,
                 r.quantity,
@@ -348,10 +349,11 @@ const uploadCreditNoteHandler = async (req, res) => {
                 p.name as product_name
               FROM returns r
               LEFT JOIN products p ON r.product_id = p.id
-              WHERE r.credit_status = 'pending' 
+              WHERE r.credit_status = 'pending'
+              AND r.store_id = ?
               AND DATE(r.return_date) = ?
               ORDER BY p.item_code, r.quantity
-            `, [returnDate]);
+            `, [effectiveStoreId, returnDate]);
             
             // Get credit note items for this specific credit note
             const storeId = resolveStoreId(req, req.body?.store_id || req.query.store_id) || req.user?.store_id;

@@ -55,13 +55,15 @@ app.use(morgan(
 
 // Sessions reset daily at midnight IST — reject tokens issued on a
 // previous IST calendar day even if the JWT exp hasn't been reached.
-const istDayKey = (d) =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
+// Formatter is module-level: constructing Intl.DateTimeFormat per request
+// is surprisingly expensive on the hot auth path.
+const IST_DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const istDayKey = (d) => IST_DAY_FORMAT.format(d);
 
 // Auth middleware
 const authMiddleware = (roles = []) => async (req, res, next) => {
