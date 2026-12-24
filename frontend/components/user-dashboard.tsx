@@ -169,7 +169,7 @@ useEffect(() => {
       page: "returns-summary" as AdminPage,
       color: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-200",
     },
-    { divider: "light" },
+    { divider: "heavy" },
     {
       title: "Expenses",
       description: "Track business expenses",
