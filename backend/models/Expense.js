@@ -5,9 +5,14 @@ class Expense {
   static async findAll(month, year, storeId) {
     let query = 'SELECT * FROM expenses';
     const params = [];
-    if (month && year) {
+    const m = parseInt(month, 10);
+    const y = parseInt(year, 10);
+    if (Number.isFinite(m) && m >= 1 && m <= 12 && Number.isFinite(y)) {
       query += ' WHERE MONTH(expense_date) = ? AND YEAR(expense_date) = ?';
-      params.push(parseInt(month), parseInt(year));
+      params.push(m, y);
+    } else if (Number.isFinite(y)) {
+      query += ' WHERE YEAR(expense_date) = ?';
+      params.push(y);
     }
     if (storeId) {
       query += (params.length > 0 ? ' AND' : ' WHERE') + ' store_id = ?';
@@ -41,9 +46,14 @@ class Expense {
   static async getSummary(month, year, storeId) {
     let query = 'SELECT category, SUM(amount) as total FROM expenses';
     const params = [];
-    if (month && year) {
+    const m = parseInt(month, 10);
+    const y = parseInt(year, 10);
+    if (Number.isFinite(m) && m >= 1 && m <= 12 && Number.isFinite(y)) {
       query += ' WHERE MONTH(expense_date) = ? AND YEAR(expense_date) = ?';
-      params.push(parseInt(month), parseInt(year));
+      params.push(m, y);
+    } else if (Number.isFinite(y)) {
+      query += ' WHERE YEAR(expense_date) = ?';
+      params.push(y);
     }
     if (storeId) {
       query += (params.length > 0 ? ' AND' : ' WHERE') + ' store_id = ?';

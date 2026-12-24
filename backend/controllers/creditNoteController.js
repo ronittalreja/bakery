@@ -949,7 +949,7 @@ const getAllCreditNotes = async (req, res) => {
         FROM credit_notes
         WHERE YEAR(${dateExpr}) = ?
         ${storeId ? 'AND store_id = ?' : ''}
-        ORDER BY date DESC, created_at DESC LIMIT 100
+        ORDER BY date DESC, created_at DESC LIMIT 5000
       `;
       
       const params = [yearToUse];
@@ -1037,7 +1037,7 @@ const getAllCreditNotes = async (req, res) => {
       params.push(storeId);
     }
     
-    query += ` ORDER BY date DESC, created_at DESC LIMIT 100`; // Added limit for performance
+    query += ` ORDER BY date DESC, created_at DESC LIMIT 1000`;
     
     const [creditNotes] = await db.execute(query, params);
     
@@ -1413,15 +1413,25 @@ const getCreditNotesInRos = async (req, res) => {
     `;
     
     const params = [...storeParams];
-    
-    if (month) {
-      query += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?` : ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
-      params.push(month);
-    } else if (storeParams.length) {
-      query += ` WHERE store_id = ?`;
-    }
-    
-    query += ` ORDER BY date DESC, created_at DESC LIMIT 100`;
+
+    // Month filter: supports 'YYYY-MM', 'YYYY-all' (Full Year), bare 'YYYY', 'all'
+    const cnMonthStr = String(month || '');
+    const cnAllMatch = cnMonthStr.match(/^(\d{4})-all$/);
+    const cnIsYear = cnAllMatch || /^\d{4}$/.test(cnMonthStr);
+    const cnMonthCond = cnIsYear
+      ? 'YEAR(COALESCE(return_date, date)) = ?'
+      : (cnMonthStr && cnMonthStr !== 'all'
+          ? `DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`
+          : null);
+    const cnMonthParam = cnAllMatch ? cnAllMatch[1] : cnMonthStr;
+
+    const cnWhere = [];
+    if (storeParams.length) cnWhere.push('store_id = ?');
+    if (cnMonthCond) cnWhere.push(cnMonthCond);
+    if (cnWhere.length) query += ` WHERE ${cnWhere.join(' AND ')}`;
+    if (cnMonthCond) params.push(cnMonthParam);
+
+    query += ` ORDER BY date DESC, created_at DESC LIMIT 5000`;
     
     const [creditNotes] = await db.execute(query, params);
     
@@ -1556,15 +1566,25 @@ const getCreditNotesNotInRos = async (req, res) => {
     `;
     
     const params = [...storeParams];
-    
-    if (month) {
-      query += storeParams.length ? ` WHERE store_id = ? AND DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?` : ` WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`;
-      params.push(month);
-    } else if (storeParams.length) {
-      query += ` WHERE store_id = ?`;
-    }
-    
-    query += ` ORDER BY date DESC, created_at DESC LIMIT 100`;
+
+    // Month filter: supports 'YYYY-MM', 'YYYY-all' (Full Year), bare 'YYYY', 'all'
+    const cnMonthStr = String(month || '');
+    const cnAllMatch = cnMonthStr.match(/^(\d{4})-all$/);
+    const cnIsYear = cnAllMatch || /^\d{4}$/.test(cnMonthStr);
+    const cnMonthCond = cnIsYear
+      ? 'YEAR(COALESCE(return_date, date)) = ?'
+      : (cnMonthStr && cnMonthStr !== 'all'
+          ? `DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`
+          : null);
+    const cnMonthParam = cnAllMatch ? cnAllMatch[1] : cnMonthStr;
+
+    const cnWhere = [];
+    if (storeParams.length) cnWhere.push('store_id = ?');
+    if (cnMonthCond) cnWhere.push(cnMonthCond);
+    if (cnWhere.length) query += ` WHERE ${cnWhere.join(' AND ')}`;
+    if (cnMonthCond) params.push(cnMonthParam);
+
+    query += ` ORDER BY date DESC, created_at DESC LIMIT 5000`;
     
     const [creditNotes] = await db.execute(query, params);
     
@@ -1637,16 +1657,32 @@ const getTotalReturnCharges = async (req, res) => {
       return res.status(400).json({ success: false, error: 'User store_id not found' });
     }
     
+    // Month filter: supports 'YYYY-MM', 'YYYY-all' (Full Year), bare 'YYYY', 'all'
+    const mStr = String(month || '');
+    const allMatch = mStr.match(/^(\d{4})-all$/);
+    const isYear = allMatch || /^\d{4}$/.test(mStr);
+    const dateCond = isYear
+      ? 'YEAR(COALESCE(return_date, date)) = ?'
+      : (mStr && mStr !== 'all'
+          ? `DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ?`
+          : null);
+    const dateParam = allMatch ? allMatch[1] : mStr;
+
     // Calculate total loss from credit note items - filter by store_id
-    const query = `
-      SELECT 
+    let query = `
+      SELECT
         id,
         items
       FROM credit_notes
-      WHERE DATE_FORMAT(COALESCE(return_date, date), '%Y-%m') = ? AND store_id = ?
+      WHERE store_id = ?
     `;
-    
-    const [creditNotes] = await db.execute(query, [month, storeId]);
+    const params = [storeId];
+    if (dateCond) {
+      query += ` AND ${dateCond}`;
+      params.push(dateParam);
+    }
+
+    const [creditNotes] = await db.execute(query, params);
     
     let totalLoss = 0;
     let creditNoteCount = 0;

@@ -1479,62 +1479,42 @@ const getTotalPackingMaterialCosts = async (req, res) => {
     }
     
     logger.debug(`Getting packing material costs for month=${month}, year=${year}, store_id=${storeId}`);
-    
-    // Get all invoices for the month - filter by store_id
-    const query = `
-      SELECT 
-        id,
-        invoice_number
-      FROM invoices
-      WHERE MONTH(invoice_date) = ? AND YEAR(invoice_date) = ? AND store_id = ?
-    `;
-    
-    const [invoices] = await db.execute(query, [month, year, storeId]);
-    logger.debug(`Found ${invoices.length} invoices for the month`);
-    
-    let totalPackingCost = 0;
-    let invoiceCount = 0;
-    
-    // For each invoice, get its items and sum packing material costs
-    for (const invoice of invoices) {
-      try {
-        const itemsQuery = `
-          SELECT 
-            p.category,
-            ii.total
-          FROM invoice_items ii
-          LEFT JOIN products p ON ii.item_code = p.item_code
-          WHERE ii.invoice_id = ?
-        `;
-        
-        const [items] = await db.execute(itemsQuery, [invoice.id]);
-        
-        const packingCost = items.reduce((sum, item) => {
-          const category = item.category?.toLowerCase();
-          if (category === 'packing_material' || category === 'packaging' || category === 'packing') {
-            return sum + Number(item.total || 0);
-          }
-          return sum;
-        }, 0);
-        
-        if (packingCost > 0) {
-          totalPackingCost += packingCost;
-          invoiceCount++;
-          logger.debug(`Invoice ${invoice.id} has packing cost: ${packingCost}`);
-        }
-      } catch (e) {
-        logger.warn(`Error getting items for invoice ${invoice.id}:`, e);
-      }
+
+    // Month 0 / 'all' means full year — filter by year only
+    const mNum = parseInt(month, 10);
+    const yNum = parseInt(year, 10);
+    const useMonth = Number.isFinite(mNum) && mNum >= 1 && mNum <= 12;
+    if (!Number.isFinite(yNum)) {
+      return res.status(400).json({ success: false, error: 'Valid year parameter is required' });
     }
-    
+
+    const dateCond = useMonth
+      ? 'MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ?'
+      : 'YEAR(i.invoice_date) = ?';
+    const dateParams = useMonth ? [mNum, yNum] : [yNum];
+
+    // Single grouped query — sums packing-material line totals per invoice
+    const [rows] = await db.execute(`
+      SELECT i.id, COALESCE(SUM(ii.total), 0) AS packing_cost
+      FROM invoices i
+      JOIN invoice_items ii ON ii.invoice_id = i.id
+      LEFT JOIN products p ON ii.item_code = p.item_code
+      WHERE i.store_id = ? AND ${dateCond}
+        AND LOWER(COALESCE(p.category, '')) IN ('packing_material', 'packaging', 'packing')
+      GROUP BY i.id
+      HAVING packing_cost > 0
+    `, [storeId, ...dateParams]);
+
+    const totalPackingCost = rows.reduce((sum, r) => sum + Number(r.packing_cost || 0), 0);
+    const invoiceCount = rows.length;
     logger.debug(`Total packing cost: ${totalPackingCost}, Invoice count: ${invoiceCount}`);
-    
+
     res.json({
       success: true,
       totalPackingCost,
       invoiceCount,
-      month: parseInt(month),
-      year: parseInt(year)
+      month: useMonth ? mNum : 0,
+      year: yNum
     });
   } catch (error) {
     logger.error('Error getting total packing material costs:', error);

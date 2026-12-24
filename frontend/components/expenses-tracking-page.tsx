@@ -136,9 +136,9 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
 
       // Get total return charges from new backend endpoint
       try {
-        const monthStr = selectedMonth.toString().padStart(2, '0');
+        const monthStr = selectedMonth === 0 ? 'all' : selectedMonth.toString().padStart(2, '0');
         const yearStr = selectedYear.toString();
-        const monthYear = `${yearStr}-${monthStr}`;
+        const monthYear = selectedMonth === 0 ? `${yearStr}-all` : `${yearStr}-${monthStr}`;
         
         const token = getAuthToken();
         if (!token) return;
@@ -158,7 +158,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
           if (data.success && data.totalLoss > 0) {
             autoExpenses.push({
               id: `auto-return-charges-${selectedMonth}-${selectedYear}`,
-              date: `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-01`,
+              date: selectedMonth === 0 ? `${selectedYear}-01-01` : `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-01`,
               category: "Return Charges",
               description: `Total return charges from ${data.creditNoteCount} credit notes`,
               amount: data.totalLoss,
@@ -189,7 +189,7 @@ export function ExpensesTrackingPage({ onBack }: ExpensesTrackingPageProps) {
           if (data.success && data.totalPackingCost > 0) {
             autoExpenses.push({
               id: `auto-packing-material-${selectedMonth}-${selectedYear}`,
-              date: `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-01`,
+              date: selectedMonth === 0 ? `${selectedYear}-01-01` : `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-01`,
               category: "Packing Material",
               description: `Total packing material costs from ${data.invoiceCount} invoices`,
               amount: data.totalPackingCost,

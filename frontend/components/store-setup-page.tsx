@@ -996,7 +996,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           {(t.retry_total || 0) > 0 && (
                             <span className="text-amber-600 font-medium">
                               {" · retry "}{t.retry_done || 0}/{t.retry_total}
-                              {(t.retry_done || 0) >= (t.retry_total || 0) && t.retry_total > 0 && (
+                              {(t.retry_done || 0) >= (t.retry_total || 0) && (t.retry_total || 0) > 0 && (
                                 <span className="text-slate-500 font-normal">
                                   {" "}(✓{t.retry_ok || 0} ✗{t.retry_bad || 0}{(t.retry_skip || 0) > 0 ? ` skip ${t.retry_skip}` : ""})
                                 </span>
