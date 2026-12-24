@@ -83,14 +83,16 @@ const sourceMetaFromBody = (body = {}) => ({
 });
 
 const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoiceId = null, sourceMeta = null) => {
-  // Retry on InnoDB deadlocks - concurrent bulk workers can lock stock_batches/products
+  // Retry on InnoDB/TiDB deadlocks and lock-wait timeouts — concurrent bulk
+  // workers contend on the same product/stock rows.
+  let healId = null; // set when a commit-time dup reveals an item-less stub
   for (let attempt = 1; attempt <= 4; attempt++) {
     const connection = await db.getConnection();
     try {
     await connection.beginTransaction();
 
     // Create invoice (or reuse existing stub row)
-    let invoiceId = existingInvoiceId;
+    let invoiceId = existingInvoiceId || healId;
     if (!invoiceId) {
       invoiceId = await Invoice.create(
         {
@@ -347,9 +349,43 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
     return invoiceId;
     } catch (error) {
       await connection.rollback().catch(() => {});
-      if (error.code === 'ER_LOCK_DEADLOCK' && attempt < 4) {
-        await new Promise(r => setTimeout(r, 200 * attempt + Math.random() * 300));
+      const errMsg = String(error.sqlMessage || error.message || '');
+      const isDeadlock = error.code === 'ER_LOCK_DEADLOCK' || /deadlock/i.test(errMsg);
+      const isLockWait = error.code === 'ER_LOCK_WAIT_TIMEOUT' || /lock wait timeout/i.test(errMsg);
+      if ((isDeadlock || isLockWait) && attempt < 4) {
+        await new Promise(r => setTimeout(r, 300 * attempt + Math.random() * 500));
         continue;
+      }
+      if (error.code === 'ER_DUP_ENTRY') {
+        // TiDB runs optimistic transactions — duplicate keys surface at COMMIT,
+        // outside the per-item catches. Two cases:
+        //  a) uq_invoices_store_number — the invoice already exists. If it has
+        //     items it's a true duplicate → report as skipped; if it's an
+        //     item-less stub (ROS-created) retry once as a heal.
+        //  b) products.item_code / other — a concurrent txn won the insert and
+        //     has committed; retrying re-reads it via the SELECT/FOR UPDATE paths.
+        if (/uq_invoices_store_number|`?invoices`?\./i.test(errMsg)) {
+          const [ex] = await db.execute(
+            'SELECT id FROM invoices WHERE invoice_number = ? AND store_id = ?',
+            [parsedData.invoiceNo, storeId]
+          );
+          if (ex.length) {
+            const [[{ c }]] = await db.execute(
+              'SELECT COUNT(*) AS c FROM invoice_items WHERE invoice_id = ?',
+              [ex[0].id]
+            );
+            if (Number(c) > 0) return { duplicate: true, invoiceId: ex[0].id };
+            healId = ex[0].id;
+            if (attempt < 4) {
+              await new Promise(r => setTimeout(r, 300 * attempt + Math.random() * 500));
+              continue;
+            }
+          }
+        }
+        if (attempt < 4) {
+          await new Promise(r => setTimeout(r, 300 * attempt + Math.random() * 500));
+          continue;
+        }
       }
       throw error;
     } finally {
@@ -602,12 +638,17 @@ const uploadInvoice = async (req, res) => {
           continue;
         }
 
-        await insertInvoiceRecord(inv, storeId, fileName, null, sourceMetaFromBody(req.body));
-        successfulUploads.push({
-          invoiceNo: inv.invoiceNo,
-          itemsCount: inv.items.length,
-          totalAmount: inv.totalAmount,
-        });
+        const insResult = await insertInvoiceRecord(inv, storeId, fileName, null, sourceMetaFromBody(req.body));
+        if (insResult && insResult.duplicate) {
+          // Lost a commit-time race — invoice was inserted by a concurrent upload
+          skippedUploads.push({ invoiceNo: inv.invoiceNo });
+        } else {
+          successfulUploads.push({
+            invoiceNo: inv.invoiceNo,
+            itemsCount: inv.items.length,
+            totalAmount: inv.totalAmount,
+          });
+        }
       } catch (invError) {
         logger.error(`Error processing invoice ${inv?.invoiceNo || 'unknown'}:`, invError);
         failedUploads.push({ invoiceNo: inv?.invoiceNo || 'Unknown', error: invError.message });

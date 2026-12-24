@@ -23,6 +23,28 @@ const useImap = (setup) => !setup.oauth_refresh_token && !!setup.gmail_app_passw
 
 const DOC_TYPES = ['invoice', 'crdr', 'ros'];
 
+// Senders watched during bulk counting — sender_email plus any extra_senders
+// the user added for this store (same set the ongoing sync uses, minus the
+// global receipt*@mongini.in list: counting must NOT widen the filter or a
+// shared Gmail would import other stores' docs). Empty = no FROM filter.
+const setupSenders = (setup) => {
+  const list = [];
+  if (setup.sender_email) list.push(String(setup.sender_email).trim().toLowerCase());
+  let extra = [];
+  try { extra = JSON.parse(setup.extra_senders || '[]'); } catch { extra = []; }
+  for (const e of Array.isArray(extra) ? extra : []) {
+    const v = String(e || '').trim().toLowerCase();
+    if (v) list.push(v);
+  }
+  return [...new Set(list)];
+};
+
+// Gmail FROM clause: single `from:x`, multi `{from:a from:b}` (OR group), none = ''.
+const gmailSenderFilter = (senders) =>
+  senders.length === 1 ? `from:${senders[0]} `
+    : senders.length > 1 ? `{${senders.map((s) => `from:${s}`).join(' ')}} `
+    : '';
+
 // Subject markers — mirrors the Python scripts in /invoice
 const SUBJECT_MATCH = {
   invoice: ['INVOICE-EMAIL', 'INVOICE NO'],
@@ -178,7 +200,7 @@ const runCountingImap = async (setupId, setup) => {
   const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
   try {
     await imap.openInbox(conn);
-    const senders = setup.sender_email ? [setup.sender_email] : null;
+    const senders = setupSenders(setup);
 
     for (const year of years) {
       if (doneYears.has(year)) continue;
@@ -256,8 +278,10 @@ const runCounting = async (setupId) => {
 
     const nextYear = year + 1;
     // Optional sender filter isolates this store's mails when one Gmail
-    // receives feeds from multiple receipt*@mongini.in addresses.
-    const senderFilter = setup.sender_email ? `from:${setup.sender_email} ` : '';
+    // receives feeds from multiple receipt*@mongini.in addresses. Includes
+    // sender_email + extra_senders (previously extra_senders was ignored here
+    // while the ongoing sync watched it — undercounted buckets).
+    const senderFilter = gmailSenderFilter(setupSenders(setup));
     const query = `${senderFilter}has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
     logger.info(`[setup ${setupId}] counting year ${year}: ${query}`);
 
@@ -374,7 +398,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: form,
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(Number(process.env.UPLOAD_TIMEOUT_MS || 300000)),
     });
     const text = await res.text();
     let body;
@@ -388,7 +412,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // BUT the endpoint prefixes partial failures with the same phrase
       // ("No new invoices uploaded. ITEM: Deadlock found...") — anything
       // carrying an error indicator is a REAL failure and must be retried.
-      const looksDeduped = /no new|already uploaded|already exists|debit note/i.test(String(msg));
+      const looksDeduped = /no new|already uploaded|already exists|debit note|duplicate(?! entry)/i.test(String(msg));
       const hasError = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i.test(String(msg));
       if (looksDeduped && !hasError) {
         return { __skipped: true, detail: msg };
@@ -396,7 +420,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // TiDB deadlocks / lock-wait timeouts are transient — concurrent
       // imports contend on the same product rows. Back off and retry the
       // whole PDF (per-invoice dedupe makes partial progress safe).
-      if (/deadlock|lock wait|try restarting transaction/i.test(String(msg)) && attempt < 5) {
+      if (/deadlock|lock wait|try restarting transaction|duplicate entry/i.test(String(msg)) && attempt < 5) {
         await sleep(1500 * (attempt + 1) + Math.floor(Math.random() * 1000));
         return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1 });
       }

@@ -30,7 +30,23 @@ const makeStorage = (type) => ({
     const chunks = [];
     file.stream.on('data', (c) => chunks.push(c));
     const stream = cloudinary.uploader.upload_stream(params, (err, result) => {
-      if (err) return cb(err);
+      if (err) {
+        // Cloudinary is only the backup copy — the controller already has the
+        // bytes via the buffer tee above (and email-source refs allow re-fetch).
+        // A Cloudinary outage must not fail the whole document upload.
+        logger.warn(`[cloudinary] upload failed for ${file.originalname}: ${err.message} — continuing buffer-only`);
+        return cb(null, {
+          fieldname: file.fieldname,
+          filename: file.originalname || 'upload.pdf',
+          originalname: file.originalname,
+          mimetype: file.mimetype,
+          path: null,
+          url: null,
+          secure_url: null,
+          public_id: null,
+          buffer: Buffer.concat(chunks),
+        });
+      }
       cb(null, {
         fieldname: file.fieldname,
         filename: result.public_id, // controllers bind this — must never be undefined
@@ -50,6 +66,7 @@ const makeStorage = (type) => ({
     file.stream.pipe(stream);
   },
   _removeFile(req, file, cb) {
+    if (!file?.public_id) return cb(null);
     cloudinary.uploader.destroy(file.public_id, { resource_type: 'raw' }, cb);
   },
 });
@@ -116,7 +133,8 @@ const downloadFileFromCloudinary = async (publicId) => {
     
     // Fetch the file using axios
     const response = await axios.get(url, {
-      responseType: 'arraybuffer'
+      responseType: 'arraybuffer',
+      timeout: 30000
     });
     
     return Buffer.from(response.data);
