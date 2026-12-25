@@ -201,6 +201,9 @@ function startBackgroundJobs() {
 
   // Daily upload digest email - 23:55 IST (no-ops until EMAIL_* env vars set)
   require('./jobs/uploadDigestJob').start();
+
+  // Cloudinary backup cleanup - daily 23:59 IST, deletes raw PDFs older than CLOUDINARY_RETENTION_DAYS (default 7)
+  require('./jobs/cloudinaryCleanupJob').start();
 }
 
 

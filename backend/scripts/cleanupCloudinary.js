@@ -8,6 +8,8 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
+const PREFIX = 'monginis/'; // covers monginis/stores/<storeId>/<type>/ and legacy flat folders
+
 /**
  * Clean up old files from Cloudinary
  * @param {number} daysOld - Delete files older than this many days (default: 7)
@@ -19,91 +21,66 @@ async function cleanupCloudinary(daysOld = 7) {
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
-    const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
 
-    console.log(`🕐 Cutoff date: ${cutoffDateStr}`);
+    console.log(`🕐 Cutoff date: ${cutoffDate.toISOString()}`);
 
     let totalDeleted = 0;
     let totalErrors = 0;
+    let totalScanned = 0;
 
-    // Clean up each folder
-    const folders = ['monginis/invoices', 'monginis/credit-notes', 'monginis/ros-receipts'];
+    // Paginate through ALL resources under the stores prefix
+    let nextCursor = null;
+    do {
+      const result = await cloudinary.api.resources({
+        type: 'upload',
+        prefix: PREFIX,
+        resource_type: 'raw',
+        max_results: 500,
+        next_cursor: nextCursor || undefined
+      });
 
-    for (const folder of folders) {
-      console.log(`\n📁 Processing folder: ${folder}`);
+      totalScanned += result.resources.length;
+      const oldFiles = result.resources.filter(
+        (r) => new Date(r.created_at) < cutoffDate
+      );
 
-      try {
-        // List all resources in the folder
-        const result = await cloudinary.api.resources({
-          type: 'upload',
-          prefix: folder,
-          resource_type: 'raw',
-          max_results: 500
-        });
+      console.log(`� Scanned ${result.resources.length} (total ${totalScanned}), ${oldFiles.length} older than ${daysOld}d`);
 
-        console.log(`📊 Found ${result.resources.length} files in ${folder}`);
-
-        if (result.resources.length === 0) {
-          console.log(`✅ No files to delete in ${folder}`);
-          continue;
-        }
-
-        // Filter files older than cutoff date
-        const oldFiles = result.resources.filter(resource => {
-          const createdAt = new Date(resource.created_at);
-          return createdAt < cutoffDate;
-        });
-
-        console.log(`🗑️  Found ${oldFiles.length} files older than ${daysOld} days in ${folder}`);
-
-        if (oldFiles.length === 0) {
-          console.log(`✅ No old files to delete in ${folder}`);
-          continue;
-        }
-
-        // Delete old files
-        for (const file of oldFiles) {
-          try {
-            const deleteResult = await cloudinary.uploader.destroy(file.public_id, {
-              resource_type: 'raw'
-            });
-
-            if (deleteResult.result === 'ok') {
-              console.log(`✅ Deleted: ${file.public_id} (${file.created_at})`);
-              totalDeleted++;
-            } else {
-              console.log(`⚠️  Failed to delete: ${file.public_id} - ${deleteResult.result}`);
-              totalErrors++;
-            }
-          } catch (error) {
-            console.error(`❌ Error deleting ${file.public_id}:`, error.message);
+      // Delete in parallel batches — sequential deletes take hours on large libraries
+      const CONCURRENCY = 10;
+      for (let i = 0; i < oldFiles.length; i += CONCURRENCY) {
+        const batch = oldFiles.slice(i, i + CONCURRENCY);
+        const results = await Promise.allSettled(
+          batch.map((file) =>
+            cloudinary.uploader.destroy(file.public_id, { resource_type: 'raw' })
+          )
+        );
+        results.forEach((res, j) => {
+          const file = batch[j];
+          if (res.status === 'fulfilled' && ['ok', 'not found'].includes(res.value.result)) {
+            totalDeleted++;
+          } else {
+            const reason = res.status === 'rejected' ? res.reason?.message : res.value?.result;
+            console.log(`⚠️  Failed to delete: ${file.public_id} - ${reason}`);
             totalErrors++;
           }
-        }
-
-      } catch (error) {
-        console.error(`❌ Error processing folder ${folder}:`, error.message);
-        totalErrors++;
+        });
       }
-    }
+
+      nextCursor = result.next_cursor || null;
+    } while (nextCursor);
 
     console.log('\n=== CLEANUP SUMMARY ===');
+    console.log(`📊 Total scanned: ${totalScanned}`);
     console.log(`✅ Total files deleted: ${totalDeleted}`);
     console.log(`❌ Total errors: ${totalErrors}`);
     console.log('🧹 Cloudinary cleanup completed');
 
-    return {
-      success: true,
-      totalDeleted,
-      totalErrors
-    };
+    return { success: true, totalScanned, totalDeleted, totalErrors };
 
   } catch (error) {
     console.error('❌ Cloudinary cleanup failed:', error);
-    return {
-      success: false,
-      error: error.message
-    };
+    return { success: false, error: error.message };
   }
 }
 
@@ -111,7 +88,7 @@ async function cleanupCloudinary(daysOld = 7) {
 if (require.main === module) {
   const daysOld = process.argv[2] ? parseInt(process.argv[2]) : 7;
   cleanupCloudinary(daysOld)
-    .then(result => {
+    .then((result) => {
       if (result.success) {
         console.log('\n✅ Cleanup completed successfully');
         process.exit(0);
@@ -120,7 +97,7 @@ if (require.main === module) {
         process.exit(1);
       }
     })
-    .catch(error => {
+    .catch((error) => {
       console.error('❌ Fatal error:', error);
       process.exit(1);
     });
