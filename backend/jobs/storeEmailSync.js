@@ -108,6 +108,45 @@ const saveState = async (storeId, fields) => {
   );
 };
 
+// Per-file upload log — powers the live "Uploads today" feed in Store Setup
+// and the daily digest email. store_id = the store the file was uploaded FOR
+// (may differ from source_store_id when PDF store-code routing reroutes it).
+let uploadLogEnsured = false;
+const ensureUploadLogTable = async () => {
+  if (uploadLogEnsured) return;
+  await db.execute(`CREATE TABLE IF NOT EXISTS store_upload_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    store_id INT NOT NULL,
+    source_store_id INT DEFAULT NULL,
+    doc_type VARCHAR(10) NOT NULL,
+    filename VARCHAR(500) DEFAULT NULL,
+    message_id VARCHAR(255) DEFAULT NULL,
+    status VARCHAR(20) NOT NULL,
+    detail VARCHAR(500) DEFAULT NULL,
+    day CHAR(10) NOT NULL,
+    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_day (day),
+    INDEX idx_uploaded_at (uploaded_at),
+    INDEX idx_store (store_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  uploadLogEnsured = true;
+};
+
+const logUpload = async ({ sourceStoreId, storeId, docType, filename, messageId, status, detail }) => {
+  try {
+    await ensureUploadLogTable();
+    await db.execute(
+      `INSERT INTO store_upload_log (store_id, source_store_id, doc_type, filename, message_id, status, detail, day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [storeId, sourceStoreId ?? null, docType, filename ? String(filename).slice(0, 490) : null,
+       messageId ? String(messageId).slice(0, 250) : null, status,
+       detail ? String(detail).slice(0, 490) : null, istDay()]
+    );
+  } catch (e) {
+    logger.warn(`[sync] upload log write failed: ${e.message}`);
+  }
+};
+
 // Returns array of {id, historyId?} new message candidates for this store.
 const fetchNewMessageIds = async (setup, state) => {
   const token = setup.oauth_refresh_token;
@@ -235,10 +274,17 @@ const processMessage = async (setup, messageId, ctx) => {
         storeId: targetStoreId,
         token: targetToken,
       });
-      if (up?.__skipped) skipped++; else uploaded++;
+      if (up?.__skipped) {
+        skipped++;
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId, status: 'duplicate', detail: up.detail });
+      } else {
+        uploaded++;
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId, status: 'uploaded' });
+      }
     } catch (err) {
       failed++;
       logger.warn(`[sync] store ${setup.store_id} upload fail ${att?.filename}: ${err.message}`);
+      await logUpload({ sourceStoreId: setup.store_id, storeId: setup.store_id, docType, filename: att?.filename, messageId, status: 'failed', detail: err.message });
     }
   }
   return { uploaded, skipped, failed, docType, historyId: msg.historyId };
@@ -276,10 +322,18 @@ const processImapMessage = async (setup, msg, source, ctx) => {
         token: targetToken,
         sourceRef: { uid: source?.uid, messageId: source?.messageId, filename: att.filename },
       });
-      if (up?.__skipped) skipped++; else uploaded++;
+      const imapMsgId = source?.messageId || String(source?.uid || '');
+      if (up?.__skipped) {
+        skipped++;
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId: imapMsgId, status: 'duplicate', detail: up.detail });
+      } else {
+        uploaded++;
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId: imapMsgId, status: 'uploaded' });
+      }
     } catch (err) {
       failed++;
       logger.warn(`[sync] store ${setup.store_id} upload fail ${att?.filename}: ${err.message}`);
+      await logUpload({ sourceStoreId: setup.store_id, storeId: setup.store_id, docType, filename: att?.filename, messageId: source?.messageId || String(source?.uid || ''), status: 'failed', detail: err.message });
     }
   }
   return { uploaded, skipped, failed, docType };
@@ -521,4 +575,4 @@ const syncAllStores = async () => {
   return results;
 };
 
-module.exports = { syncAllStores, syncStore, ensureSyncTable };
+module.exports = { syncAllStores, syncStore, ensureSyncTable, ensureUploadLogTable };

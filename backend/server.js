@@ -22,6 +22,8 @@ const app = express();
 // Middleware
 const allowedOrigins = [
   'http://localhost:3000',
+  'http://localhost:3001',
+  'http://localhost:3002',
   'https://mongenie.vercel.app',
   process.env.FRONTEND_URL // Allow custom frontend URL
 ].filter(Boolean);
@@ -193,6 +195,12 @@ function startBackgroundJobs() {
 
   // Events AI auto-sync - daily 23:55 IST (today) + 00:30 IST (yesterday), all stores
   require('./jobs/tomorrowAISyncJob').start();
+
+  // Hourly per-store email sync (replaces flaky GH Actions cron) + run summary email
+  require('./jobs/storeSyncJob').start();
+
+  // Daily upload digest email - 23:55 IST (no-ops until EMAIL_* env vars set)
+  require('./jobs/uploadDigestJob').start();
 }
 
 

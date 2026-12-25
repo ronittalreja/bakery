@@ -84,7 +84,26 @@ interface SyncStore {
   last_error?: string | null
 }
 
+interface UploadEntry {
+  id: number
+  store_id: number
+  store_code?: string
+  store_name?: string
+  source_store_code?: string | null
+  doc_type: "invoice" | "crdr" | "ros"
+  filename?: string | null
+  status: "uploaded" | "duplicate" | "failed" | string
+  detail?: string | null
+  uploaded_at?: string | null
+}
+
 const DOC_LABELS: Record<string, string> = { invoice: "Invoices", crdr: "Credit Notes", ros: "ROS Receipts" }
+const DOC_SHORT: Record<string, string> = { invoice: "INV", crdr: "CRDR", ros: "ROS" }
+const UPLOAD_STATUS_STYLE: Record<string, string> = {
+  uploaded: "bg-green-100 text-green-700",
+  duplicate: "bg-slate-100 text-slate-500",
+  failed: "bg-red-100 text-red-600",
+}
 const YEARS = [2023, 2024, 2025, 2026]
 
 export function StoreSetupPage({ onBack }: { onBack: () => void }) {
@@ -92,6 +111,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<Tab>("import")
   const [syncStores, setSyncStores] = useState<SyncStore[]>([])
   const [syncBusy, setSyncBusy] = useState(false)
+  const [syncReportBusy, setSyncReportBusy] = useState(false)
+  const [uploads, setUploads] = useState<UploadEntry[]>([])
+  const [uploadSummary, setUploadSummary] = useState({ total: 0, uploaded: 0, duplicate: 0, failed: 0 })
+  const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+  const [uploadDate, setUploadDate] = useState(todayIST)
   const [senderDraft, setSenderDraft] = useState("")
   const [senderTarget, setSenderTarget] = useState<number | null>(null)
   const [senderBusy, setSenderBusy] = useState(false)
@@ -156,6 +180,19 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }, [])
 
+  const fetchUploads = useCallback(async () => {
+    try {
+      const data = await apiClient<{ success: boolean; uploads: UploadEntry[]; summary: typeof uploadSummary }>(
+        `/api/store-setup/uploads-today?date=${uploadDate}`,
+        { headers: { Authorization: `Bearer ${token()}` } }
+      )
+      setUploads(data.uploads || [])
+      setUploadSummary(data.summary || { total: 0, uploaded: 0, duplicate: 0, failed: 0 })
+    } catch {
+      // feed is best-effort — don't surface transient errors over the sync UI
+    }
+  }, [uploadDate])
+
   const parseExtras = (raw?: string | null): string[] => {
     try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v : [] } catch { return [] }
   }
@@ -192,15 +229,15 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   }
 
   useEffect(() => {
-    if (tab === "sync") fetchSyncStatus()
-  }, [tab, fetchSyncStatus])
+    if (tab === "sync") { fetchSyncStatus(); fetchUploads() }
+  }, [tab, fetchSyncStatus, fetchUploads])
 
   // Auto-refresh: sync tab polls every 15s (5s while a sync is running);
   // import list polls every 20s so resumed setups update live.
   const anySyncing = syncStores.some((s) => s.status === "syncing")
   useEffect(() => {
     if (tab === "sync") {
-      const iv = setInterval(fetchSyncStatus, anySyncing ? 5000 : 15000)
+      const iv = setInterval(() => { fetchSyncStatus(); fetchUploads() }, anySyncing ? 5000 : 15000)
       return () => clearInterval(iv)
     }
     if (tab === "import" && step === "list") {
@@ -245,6 +282,23 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       setError(e.message)
     } finally {
       setSyncBusy(false)
+    }
+  }
+
+  // Runs the full hourly job manually: sync + per-store summary email
+  const handleRunSync = async () => {
+    setSyncReportBusy(true)
+    setError("")
+    try {
+      await apiClient("/api/store-setup/run-sync", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}` },
+      })
+      setTimeout(() => { fetchSyncStatus(); fetchUploads() }, 3000)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setSyncReportBusy(false)
     }
   }
 
@@ -644,10 +698,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex justify-end">
-                <Button onClick={handleSyncNow} disabled={syncBusy} size="sm" className="flex items-center gap-2">
+              <div className="flex justify-end gap-2">
+                <Button onClick={handleSyncNow} disabled={syncBusy || syncReportBusy} size="sm" variant="outline" className="flex items-center gap-2">
                   {syncBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
                   Sync Now
+                </Button>
+                <Button onClick={handleRunSync} disabled={syncBusy || syncReportBusy} size="sm" className="flex items-center gap-2">
+                  {syncReportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                  Sync + Email Report
                 </Button>
               </div>
               {syncStores.length === 0 ? (
@@ -711,6 +769,61 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   ))}
                 </div>
               )}
+
+              {/* Live uploads feed — every file the sync uploaded today */}
+              <div className="border-t pt-4">
+                <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
+                  <p className="text-sm font-medium flex items-center gap-2">
+                    Uploads
+                    <Input
+                      type="date"
+                      value={uploadDate}
+                      max={todayIST()}
+                      onChange={(e) => e.target.value && setUploadDate(e.target.value)}
+                      className="h-7 w-36 text-xs"
+                    />
+                    {uploadDate === todayIST() && <span className="text-xs text-slate-400 font-normal">(live)</span>}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {uploadSummary.total} files ·{" "}
+                    <span className="text-green-600">{uploadSummary.uploaded} new</span>
+                    {uploadSummary.duplicate > 0 && <span className="text-slate-400"> · {uploadSummary.duplicate} dup</span>}
+                    {uploadSummary.failed > 0 && <span className="text-red-500"> · {uploadSummary.failed} failed</span>}
+                  </p>
+                </div>
+                {uploads.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">
+                    {uploadDate === todayIST()
+                      ? "No uploads yet today — new receipt emails appear here after each sync run."
+                      : `No uploads recorded on ${uploadDate}.`}
+                  </p>
+                ) : (
+                  <div className="max-h-80 overflow-y-auto rounded border divide-y">
+                    {uploads.map((u) => (
+                      <div key={u.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                        <span className="text-slate-400 tabular-nums shrink-0 w-14">
+                          {u.uploaded_at ? new Date(u.uploaded_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--:--"}
+                        </span>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0">
+                          {DOC_SHORT[u.doc_type] || u.doc_type}
+                        </Badge>
+                        <span className="font-medium shrink-0">
+                          {u.store_name || u.store_code || `Store ${u.store_id}`}
+                          {u.source_store_code && u.source_store_code !== u.store_code && (
+                            <span className="text-slate-400 font-normal"> via {u.source_store_code}</span>
+                          )}
+                        </span>
+                        <span className="text-slate-500 truncate flex-1" title={u.filename || ""}>
+                          {u.filename || "—"}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${UPLOAD_STATUS_STYLE[u.status] || "bg-slate-100 text-slate-500"}`}>
+                          {u.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         )}

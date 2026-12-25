@@ -759,6 +759,70 @@ const syncStatus = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/run-sync — manual trigger for the hourly sync job:
+// runs syncAllStores AND emails the per-store run summary when done.
+// Super admin only (router-level). Fire-and-forget like sync-now.
+const runSync = async (req, res) => {
+  try {
+    const job = require('../jobs/storeSyncJob');
+    job.runAndReport()
+      .then(() => logger.debug('[run-sync] manual run complete'))
+      .catch((e) => logger.error('[run-sync] manual run failed:', e.message));
+    res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// GET /api/store-setup/uploads-today?date=YYYY-MM-DD — live per-file upload
+// feed for the ongoing email sync (defaults to today, IST). Powers the
+// "Uploads today" tracker on the Email Sync tab.
+const uploadsToday = async (req, res) => {
+  try {
+    const sync = require('../jobs/storeEmailSync');
+    await sync.ensureUploadLogTable();
+
+    const istDay = (offsetDays = 0) => {
+      const d = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    };
+    let day = istDay(0);
+    if (req.query.date && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)) day = req.query.date;
+
+    // `day` is the explicit IST calendar date stamped at insert time —
+    // immune to MySQL session timezone quirks on the TIMESTAMP column.
+    const [rows] = await db.execute(
+      `SELECT l.id, l.store_id, l.source_store_id, l.doc_type, l.filename, l.message_id,
+              l.status, l.detail, l.uploaded_at,
+              st.store_code, st.store_name,
+              ss.store_code AS source_store_code
+       FROM store_upload_log l
+       LEFT JOIN stores st ON st.id = l.store_id
+       LEFT JOIN stores ss ON ss.id = l.source_store_id
+       WHERE l.day = ?
+       ORDER BY l.uploaded_at DESC, l.id DESC
+       LIMIT 1000`,
+      [day]
+    );
+
+    // uploaded_at is stored in server-local time; the table was created with
+    // TIMESTAMP DEFAULT CURRENT_TIMESTAMP — treat the day filter in the same
+    // frame the rows were written (IST on Render). Return ISO strings.
+    const uploads = rows.map((r) => ({ ...r, uploaded_at: r.uploaded_at ? new Date(r.uploaded_at).toISOString() : null }));
+    const summary = uploads.reduce((acc, u) => {
+      acc.total++;
+      if (u.status === 'uploaded') acc.uploaded++;
+      else if (u.status === 'duplicate') acc.duplicate++;
+      else if (u.status === 'failed') acc.failed++;
+      return acc;
+    }, { total: 0, uploaded: 0, duplicate: 0, failed: 0 });
+
+    res.json({ success: true, day, uploads, summary });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // GET /api/store-setup/monitor — for the GitHub Action monitor (token-gated, not JWT)
 const monitorStatus = async (req, res) => {
   try {
@@ -802,6 +866,8 @@ module.exports = {
   deleteSetup,
   syncNow,
   syncStatus,
+  uploadsToday,
+  runSync,
   updateSenders,
   monitorStatus,
 };
