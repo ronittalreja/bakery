@@ -1,8 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { getAllProducts, getMasterProducts, getProduct, createProduct, updateProduct, bulkUpdateProducts, deleteProduct, getProductByItemCode, syncUnmappedProduct, syncAllUnmappedProducts } = require('../controllers/productsController');
+const { getCategories, createCategory, updateCategory } = require('../controllers/productCategoriesController');
 
 router.get('/', getAllProducts);
+router.get('/categories', getCategories);
+router.post('/categories', createCategory);
+router.put('/categories/:id', updateCategory);
 router.get('/master', getMasterProducts);
 router.get('/search/:itemCode', getProductByItemCode);
 router.get('/:id', getProduct);

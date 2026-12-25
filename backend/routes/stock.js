@@ -84,7 +84,7 @@ router.get('/aggregated', async (req, res) => {
 router.post('/add-cake', async (req, res) => {
   try {
     const { name, invoice_price, grm_value, sale_price, quantity, date, item_code } = req.body;
-    const inferred = Product.inferCategoryAndShelfLife(item_code);
+    const inferred = await Product.inferCategoryAndShelfLifeAsync(item_code);
     const product = await Product.create({
       name,
       item_code,

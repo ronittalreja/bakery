@@ -2,6 +2,7 @@ const Expense = require('../models/Expense');
 const db = require('../config/database');
 const { istDateString } = require('../utils/businessDates');
 const { resolveStoreId } = require('../utils/storeScope');
+const productCategories = require('../utils/productCategories');
 
 const getExpenses = async (req, res) => {
   try {
@@ -97,6 +98,61 @@ const deleteExpense = async (req, res) => {
   }
 };
 
+// Auto-expense rows for product categories flagged is_expense (e.g.
+// "Other Expenses"): one row per product, summed over invoice items in the
+// requested month/year, scoped to the store.
+const getCategoryExpenses = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    const storeId = resolveStoreId(req, req.query.store_id) || req.user?.store_id;
+
+    const mNum = parseInt(month, 10);
+    const yNum = parseInt(year, 10);
+    const useMonth = Number.isFinite(mNum) && mNum >= 1 && mNum <= 12;
+    if (!Number.isFinite(yNum)) {
+      return res.status(400).json({ success: false, error: 'Valid year parameter is required' });
+    }
+
+    await productCategories.ensureTable();
+
+    const dateCond = useMonth
+      ? 'MONTH(i.invoice_date) = ? AND YEAR(i.invoice_date) = ?'
+      : 'YEAR(i.invoice_date) = ?';
+    const dateParams = useMonth ? [mNum, yNum] : [yNum];
+
+    const [rows] = await db.execute(`
+      SELECT ii.item_code,
+             MAX(COALESCE(NULLIF(p.name, ''), ii.product_name)) AS product_name,
+             MAX(pc.name) AS category_name,
+             MAX(pc.slug) AS category_slug,
+             SUM(ii.total) AS total_amount,
+             COUNT(DISTINCT i.id) AS invoice_count
+      FROM invoice_items ii
+      JOIN invoices i ON ii.invoice_id = i.id
+      JOIN (
+        SELECT item_code, MAX(name) AS name, MAX(category) AS category
+        FROM products
+        GROUP BY item_code
+      ) p ON p.item_code = ii.item_code
+      JOIN product_categories pc ON pc.slug = p.category AND pc.is_expense = 1
+      WHERE i.store_id = ? AND ${dateCond}
+      GROUP BY ii.item_code
+      ORDER BY total_amount DESC
+    `, [storeId, ...dateParams]);
+
+    res.json({
+      success: true,
+      expenses: rows.map((r) => ({
+        ...r,
+        total_amount: Number(r.total_amount || 0),
+        invoice_count: Number(r.invoice_count || 0),
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 const getExpenseSummary = async (req, res) => {
   try {
     const { month, year } = req.query;
@@ -114,5 +170,6 @@ module.exports = {
   createExpense,
   updateExpense,
   deleteExpense,
-  getExpenseSummary
+  getExpenseSummary,
+  getCategoryExpenses
 };

@@ -35,6 +35,14 @@ interface Product {
   created_at?: string | null;
 }
 
+interface ProductCategory {
+  id: number;
+  name: string;
+  slug: string;
+  code: string | null;
+  is_expense: number | boolean;
+}
+
 interface ManageProductsPageProps {
   onBack: () => void;
   storeId?: number;
@@ -62,6 +70,18 @@ const getCategoryLogo = (category: string | null | undefined) => {
 
 const getCategoryLabel = (category: string) =>
   category.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Fallback options if the categories API is unreachable
+const FALLBACK_CATEGORIES = [
+  { value: 'cakes', label: 'Cakes' },
+  { value: 'pastries', label: 'Pastries' },
+  { value: 'savouries', label: 'Savouries' },
+  { value: 'breads', label: 'Breads' },
+  { value: 'packing_material', label: 'Packing Material' },
+  { value: 'cookies', label: 'Cookies' },
+  { value: 'assorted_cakes', label: 'Assorted Cakes' },
+  { value: 'others', label: 'Others' },
+];
 
 // Per-category highlight colors (row tint + section header)
 const CATEGORY_STYLE: Record<string, { row: string; head: string }> = {
@@ -187,6 +207,13 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const [isBulkSaving, setIsBulkSaving] = useState(false);
   const [bulkForm, setBulkForm] = useState({ category: "__none", shelf_life_days: "", clear_shelf_life: false, gst_rate: "", clear_gst_rate: false });
   const [listFilter, setListFilter] = usePersistedState<'all' | 'no_shelf_life' | 'uncategorized' | 'no_gst'>('manage_products_list_filter', 'all');
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
+  const [categoryForm, setCategoryForm] = useState({ name: '', code: '', is_expense: false });
+  const [isCategorySaving, setIsCategorySaving] = useState(false);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFired = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const RENDER_PAGE_SIZE = 60;
@@ -429,6 +456,95 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      const token = getAuthToken();
+      if (!token) return;
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/products/categories`, {
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.categories)) setCategories(data.categories);
+    } catch {
+      // Categories are nice-to-have; fall back to the static list
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  const categoryOptions = useMemo(
+    () => (categories.length
+      ? categories.map((c) => ({ value: c.slug, label: c.name }))
+      : FALLBACK_CATEGORIES),
+    [categories]
+  );
+
+  // --- Category add/edit (long-press a nav item, or "Add category") ---
+  const openAddCategoryDialog = () => {
+    setEditingCategory(null);
+    setCategoryForm({ name: '', code: '', is_expense: false });
+    setIsCategoryDialogOpen(true);
+  };
+
+  const openEditCategoryDialog = useCallback((slug: string) => {
+    const cat = categories.find((c) => c.slug === slug);
+    if (!cat) return;
+    setEditingCategory(cat);
+    setCategoryForm({ name: cat.name, code: cat.code || '', is_expense: !!cat.is_expense });
+    setIsCategoryDialogOpen(true);
+  }, [categories]);
+
+  const startLongPress = useCallback((slug: string) => {
+    longPressFired.current = false;
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      openEditCategoryDialog(slug);
+    }, 500);
+  }, [openEditCategoryDialog]);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    longPressTimer.current = null;
+  }, []);
+
+  const handleCategorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsCategorySaving(true);
+    setError('');
+    try {
+      const token = getAuthToken();
+      if (!token) throw new Error('No authentication token found');
+      const payload: any = {
+        name: categoryForm.name.trim(),
+        code: categoryForm.code.trim() || null,
+        isExpense: categoryForm.is_expense,
+      };
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/products/categories${editingCategory ? `/${editingCategory.id}` : ''}`,
+        {
+          method: editingCategory ? 'PUT' : 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to save category');
+      const notes: string[] = [];
+      if (data.reassigned) notes.push(`${data.reassigned} product(s) auto-assigned by code`);
+      if (data.migrated) notes.push(`${data.migrated} product(s) moved to new name`);
+      setIsCategoryDialogOpen(false);
+      await Promise.all([fetchCategories(), fetchProducts(true)]);
+      if (notes.length) setSuccessMessage(notes.join(' · '));
+    } catch (err: any) {
+      setError(err.message || 'Failed to save category');
+    } finally {
+      setIsCategorySaving(false);
+    }
+  };
 
   const resetForm = () => {
     setFormData({
@@ -871,14 +987,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="cakes">Cakes</SelectItem>
-                      <SelectItem value="pastries">Pastries</SelectItem>
-                      <SelectItem value="savouries">Savouries</SelectItem>
-                      <SelectItem value="breads">Breads</SelectItem>
-                      <SelectItem value="packing_material">Packing Material</SelectItem>
-                      <SelectItem value="cookies">Cookies</SelectItem>
-                      <SelectItem value="assorted_cakes">Assorted Cakes</SelectItem>
-                      <SelectItem value="others">Others</SelectItem>
+                      {categoryOptions.map((c) => (
+                        <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1004,14 +1115,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                   <SelectContent>
                     <SelectItem value="__none">No change</SelectItem>
                     <SelectItem value="__clear">Clear category</SelectItem>
-                    <SelectItem value="cakes">Cakes</SelectItem>
-                    <SelectItem value="pastries">Pastries</SelectItem>
-                    <SelectItem value="savouries">Savouries</SelectItem>
-                    <SelectItem value="breads">Breads</SelectItem>
-                    <SelectItem value="packing_material">Packing Material</SelectItem>
-                    <SelectItem value="cookies">Cookies</SelectItem>
-                    <SelectItem value="assorted_cakes">Assorted Cakes</SelectItem>
-                    <SelectItem value="others">Others</SelectItem>
+                    {categoryOptions.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -1108,8 +1214,70 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           </div>
         )}
 
+        {/* Add / Edit Category dialog */}
+        <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
+          <DialogContent className="max-w-md bg-gradient-to-br from-white via-slate-50 to-slate-100 border-slate-200">
+            <DialogHeader className="pb-4">
+              <DialogTitle className="text-xl font-bold text-slate-900">
+                {editingCategory ? 'Edit Category' : 'Add Category'}
+              </DialogTitle>
+              <DialogDescription className="text-slate-600">
+                {editingCategory
+                  ? 'Rename or update the item-code prefix for this category.'
+                  : 'Create a product category. Optionally set a code prefix to auto-assign it.'}
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCategorySubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="cat_name" className="text-sm font-medium text-slate-700">Category Name</Label>
+                <Input
+                  id="cat_name"
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  placeholder="e.g. Other Expenses"
+                  required
+                  disabled={isCategorySaving}
+                  className="bg-white border-slate-300 focus:border-slate-500"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cat_code" className="text-sm font-medium text-slate-700">
+                  Category Code <span className="text-slate-400 font-normal">(optional)</span>
+                </Label>
+                <Input
+                  id="cat_code"
+                  value={categoryForm.code}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, code: e.target.value.toUpperCase() })}
+                  placeholder="e.g. OE — item codes starting with this get auto-assigned"
+                  disabled={isCategorySaving}
+                  className="bg-white border-slate-300 focus:border-slate-500 font-mono"
+                />
+                <p className="text-xs text-slate-500">
+                  Products whose item code starts with this text are automatically placed in this category — on new invoices and for existing uncategorized products.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <Checkbox
+                  checked={categoryForm.is_expense}
+                  onCheckedChange={(v) => setCategoryForm({ ...categoryForm, is_expense: v === true })}
+                  disabled={isCategorySaving}
+                />
+                Show products as auto-expenses on the Expenses page
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setIsCategoryDialogOpen(false)} disabled={isCategorySaving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isCategorySaving || !categoryForm.name.trim()}>
+                  {isCategorySaving ? 'Saving...' : editingCategory ? 'Save Changes' : 'Add Category'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
         {/* Floating Category Navigation (same pattern as Record Sale) */}
-        {categoryNavItems.length > 1 && (
+        {(
           <div className={`fixed right-6 z-50 ${selectedIds.size > 0 ? 'bottom-36 lg:bottom-24' : 'bottom-20 lg:bottom-6'}`}>
             <div className="relative">
               {showCategoryMenu && (
@@ -1130,14 +1298,29 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                       {categoryNavItems.map((cat) => (
                         <button
                           key={cat.id}
-                          onClick={() => scrollToCategory(cat.id)}
+                          onClick={() => { if (!longPressFired.current) scrollToCategory(cat.id); }}
+                          onPointerDown={() => startLongPress(cat.id.replace('mp-cat-', ''))}
+                          onPointerUp={cancelLongPress}
+                          onPointerLeave={cancelLongPress}
+                          onPointerMove={cancelLongPress}
+                          onContextMenu={(e) => e.preventDefault()}
                           className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 rounded-lg transition-colors"
+                          title="Tap to scroll · long-press to edit"
                         >
                           <span className="text-lg">{cat.icon}</span>
                           <span className="text-sm font-medium text-slate-700 flex-1">{cat.label}</span>
                           <span className="text-xs text-slate-400">{cat.count}</span>
                         </button>
                       ))}
+                    </div>
+                    <div className="border-t border-slate-100 p-2">
+                      <button
+                        onClick={() => { setShowCategoryMenu(false); openAddCategoryDialog(); }}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 rounded-lg transition-colors text-slate-600"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span className="text-sm font-medium">Add category</span>
+                      </button>
                     </div>
                   </div>
                 </div>

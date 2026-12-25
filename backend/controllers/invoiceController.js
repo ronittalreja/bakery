@@ -206,7 +206,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         // For historical invoices, don't update product prices - preserve current prices
         if (!isHistorical) {
           // Update pricing and also ensure category/shelf-life present using item code inference
-          const inferred = Product.inferCategoryAndShelfLife(item.itemCode);
+          const inferred = await Product.inferCategoryAndShelfLifeAsync(item.itemCode);
           const newMrp = computeMrp(item.rate);
           const newGrmValue = computeGrmLossValue(item.rate);
           
@@ -243,7 +243,7 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         }
       } else {
         dlog(`Product not found for item_code ${item.itemCode}, creating new product`);
-        const inferred = Product.inferCategoryAndShelfLife(item.itemCode);
+        const inferred = await Product.inferCategoryAndShelfLifeAsync(item.itemCode);
         itemShelfLifeDays = inferred.shelf_life_days ?? null;
         const newMrp = computeMrp(item.rate);
         const newGrmValue = computeGrmLossValue(item.rate);

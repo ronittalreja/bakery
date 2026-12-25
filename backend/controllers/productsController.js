@@ -309,7 +309,7 @@ const syncUnmappedProduct = async (req, res) => {
     const itemCode = productCode || productName.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 50);
 
     // Infer category and shelf life
-    const inferred = Product.inferCategoryAndShelfLife(itemCode);
+    const inferred = await Product.inferCategoryAndShelfLifeAsync(itemCode);
     const category = inferred.category || 'uncategorized';
     const shelfLifeDays = inferred.shelf_life_days || null;
 
@@ -385,7 +385,7 @@ const syncAllUnmappedProducts = async (req, res) => {
     for (const item of unmappedItems) {
       try {
         const itemCode = item.product_code || item.product_name.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 50);
-        const inferred = Product.inferCategoryAndShelfLife(itemCode);
+        const inferred = await Product.inferCategoryAndShelfLifeAsync(itemCode);
         const category = inferred.category || 'uncategorized';
         const shelfLifeDays = inferred.shelf_life_days || null;
         const salePrice = item.unit_price * 1.2;

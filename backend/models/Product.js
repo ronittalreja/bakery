@@ -25,6 +25,19 @@ class Product {
     }
     return { category: undefined, shelf_life_days: undefined };
   }
+
+  // Custom category codes (product_categories.code) take precedence over the
+  // built-in prefix map; shelf life still comes from the built-in inference.
+  static async inferCategoryAndShelfLifeAsync(itemCode) {
+    const builtIn = this.inferCategoryAndShelfLife(itemCode);
+    try {
+      const slug = await require('../utils/productCategories').matchCategoryByItemCode(itemCode);
+      if (slug) return { category: slug, shelf_life_days: builtIn.shelf_life_days };
+    } catch (e) {
+      // product_categories may not exist yet — fall back to built-ins
+    }
+    return builtIn;
+  }
   // Products are a global catalog shared across all stores
   static async findAll() {
     const [rows] = await db.execute('SELECT * FROM products WHERE is_active = 1');
@@ -45,7 +58,7 @@ class Product {
       const storeId = data.store_id || 1; // Default to store 1 if not provided
 
       // Auto category/shelf life from item code if not provided
-      const inferred = this.inferCategoryAndShelfLife(itemCode);
+      const inferred = await this.inferCategoryAndShelfLifeAsync(itemCode);
       const category = data.category || inferred.category || null;
       const shelfLifeDays = data.shelf_life_days != null ? data.shelf_life_days : inferred.shelf_life_days;
       
@@ -83,7 +96,7 @@ class Product {
       }
       // If category/shelf life not provided but item_code updated, infer
       if ((normalized.category == null || normalized.shelf_life_days == null) && normalized.item_code) {
-        const inferred = this.inferCategoryAndShelfLife(normalized.item_code);
+        const inferred = await this.inferCategoryAndShelfLifeAsync(normalized.item_code);
         if (normalized.category == null && inferred.category) normalized.category = inferred.category;
         if (normalized.shelf_life_days == null && inferred.shelf_life_days != null) normalized.shelf_life_days = inferred.shelf_life_days;
       }
