@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { usePersistedState } from "@/hooks/use-persisted-state";
 import { formatDate } from "@/lib/dateUtils";
-import { istToday, istDateString } from "@/lib/businessDates";
+import { istToday } from "@/lib/businessDates";
 
 interface Product {
   id: string;
@@ -148,13 +148,6 @@ const ProductRow = memo(function ProductRow({ product, disabled, selected, rowNu
       <TableCell>{product.hsn_code || "-"}</TableCell>
       <TableCell>₹{(product.sale_price || 0).toLocaleString()}</TableCell>
       <TableCell>₹{(product.invoice_price || 0).toLocaleString()}</TableCell>
-      <TableCell className="font-bold">
-        {stock}
-        <div className={`text-xs font-semibold ${stock > 0 ? "text-green-600" : "text-red-600"}`}>
-          ₹{(stock * (Number(product.invoice_price) || 0)).toLocaleString()}
-        </div>
-      </TableCell>
-      <TableCell className="font-mono text-sm">{product.next_expiry ? istDateString(product.next_expiry) : "-"}</TableCell>
       <TableCell>{
         product.shelf_life_days != null
           ? `${product.shelf_life_days} days`
@@ -731,22 +724,6 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }
   };
 
-  // Safe calculations with proper null checks
-  const totalValue = Array.isArray(products)
-    ? products.reduce((sum, item) => {
-        const price = typeof item.sale_price === 'number' ? item.sale_price : 0;
-        const stock = typeof item.total_available === 'number' ? item.total_available : 0;
-        return sum + (price * stock);
-      }, 0)
-    : 0;
-
-  const totalItems = Array.isArray(products)
-    ? products.reduce((sum, item) => {
-        const stock = typeof item.total_available === 'number' ? item.total_available : 0;
-        return sum + stock;
-      }, 0)
-    : 0;
-
   return (
     <main className="container mx-auto px-3 sm:px-4 py-4 sm:py-8">
       <div ref={rootRef} className={`max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-24 ${selectedIds.size > 0 ? 'lg:pb-24' : 'lg:pb-6'}`}>
@@ -795,14 +772,6 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
           <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
             <div className="text-xl sm:text-2xl font-bold text-slate-900">{products.length}</div>
             <div className="text-sm text-slate-600">Product Items</div>
-          </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="text-xl sm:text-2xl font-bold text-slate-900">{totalItems}</div>
-            <div className="text-sm text-slate-600">Total Stock</div>
-          </div>
-          <div className="bg-gradient-to-br from-white via-slate-50 to-slate-100 rounded-lg border border-slate-200 shadow-lg p-4 sm:p-6">
-            <div className="text-xl sm:text-2xl font-bold text-slate-900">₹{totalValue.toLocaleString()}</div>
-            <div className="text-sm text-slate-600">Total Stock Value</div>
           </div>
         </div>
 
@@ -862,8 +831,6 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
                       <TableHead>HSN</TableHead>
                       <TableHead>Sale Price</TableHead>
                       <TableHead>Invoice Price</TableHead>
-                      <TableHead>Stock</TableHead>
-                      <TableHead>Next Expiry</TableHead>
                       <TableHead>Shelf Life</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Actions</TableHead>
