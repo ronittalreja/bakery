@@ -64,6 +64,8 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
   const [groupSearch, setGroupSearch] = useState("");
   const [groupChoice, setGroupChoice] = useState("");
   const [isBulkSaving, setIsBulkSaving] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   // pagination (client-side chunks over the full product list)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -182,6 +184,52 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
       alert('Failed to create groups');
     } finally {
       setIsBulkSaving(false);
+    }
+  };
+
+  // Rebuilds daily_sales for all stores so new/regrouped products get
+  // their sales history on Events AI. Runs as a background job on the
+  // server - we poll the status endpoint so no request timeout can kill it.
+  const syncNow = async () => {
+    if (isSyncing) return;
+    if (!confirm('Sync sales data for all stores? This rebuilds the forecast data so new groups show their quantities. It can take a few minutes.')) return;
+    setIsSyncing(true);
+    setSyncMsg('Starting sync...');
+    const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+    const token = localStorage.getItem('token');
+    const headers = { 'Authorization': `Bearer ${token}` };
+
+    const poll = async () => {
+      try {
+        const res = await fetch(`${api}/api/tomorrow-ai/sync/all-stores/status`, { headers });
+        const data = await res.json();
+        const s = data.data;
+        if (!s) return setTimeout(poll, 3000);
+        if (s.status === 'running') {
+          setSyncMsg(`Syncing ${s.currentStore || ''} (${s.completedStores}/${s.totalStores} done)`);
+          return setTimeout(poll, 3000);
+        }
+        if (s.status === 'done') {
+          setSyncMsg(`Sync done — ${s.completedStores} store(s)${s.failedStores ? `, ${s.failedStores} failed` : ''}`);
+        } else if (s.status === 'error') {
+          setSyncMsg(`Sync error — ${s.error || 'unknown'}`);
+        } else {
+          setSyncMsg('Sync finished');
+        }
+        setIsSyncing(false);
+        fetchData();
+      } catch {
+        // transient poll failure - keep trying
+        setTimeout(poll, 5000);
+      }
+    };
+
+    try {
+      await fetch(`${api}/api/tomorrow-ai/sync/all-stores`, { method: 'POST', headers });
+      setTimeout(poll, 1500);
+    } catch {
+      setSyncMsg('Sync failed — check connection');
+      setIsSyncing(false);
     }
   };
 
@@ -372,10 +420,17 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
                 <p className="text-sm text-slate-600">Group duplicate products for unified forecasting</p>
               </div>
             </div>
-            <Button onClick={() => fetchData()} variant="outline" size="sm">
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Refresh
-            </Button>
+            <div className="flex items-center gap-2">
+              {syncMsg && <span className="text-xs text-slate-500">{syncMsg}</span>}
+              <Button onClick={syncNow} variant="outline" size="sm" disabled={isSyncing}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
+                {isSyncing ? 'Syncing...' : 'Sync now'}
+              </Button>
+              <Button onClick={() => fetchData()} variant="outline" size="sm">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </div>
       </header>

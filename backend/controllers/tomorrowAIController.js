@@ -547,6 +547,87 @@ async function fullHistoricalSync(req, res) {
   }
 }
 
+// Rebuild tomorrow_ai_daily_sales for every active store so newly created /
+// regrouped / approved products get their full sales history mapped to the
+// current ml_group_ids. Deletes each store's derived rows, then re-runs the
+// bulk historical sync (rebuilds from invoices + credit notes).
+// Runs as a BACKGROUND job - the HTTP request returns immediately and the
+// frontend polls /sync/all-stores/status, so no proxy timeout can kill it.
+const allStoresSyncState = {
+  status: 'idle', // idle | running | done | error
+  startedAt: null,
+  finishedAt: null,
+  totalStores: 0,
+  completedStores: 0,
+  failedStores: 0,
+  currentStore: null,
+  results: [],
+  error: null,
+};
+let allStoresSyncRunning = false;
+
+async function runAllStoresSync() {
+  allStoresSyncState.status = 'running';
+  allStoresSyncState.startedAt = new Date().toISOString();
+  allStoresSyncState.finishedAt = null;
+  allStoresSyncState.completedStores = 0;
+  allStoresSyncState.failedStores = 0;
+  allStoresSyncState.currentStore = null;
+  allStoresSyncState.results = [];
+  allStoresSyncState.error = null;
+
+  try {
+    const [stores] = await db.execute(
+      "SELECT id, store_code FROM stores WHERE status = 'active'"
+    );
+    allStoresSyncState.totalStores = stores.length;
+
+    for (const store of stores) {
+      allStoresSyncState.currentStore = store.store_code;
+      try {
+        await db.execute(
+          'DELETE FROM tomorrow_ai_daily_sales WHERE store_id = ?', [store.id]);
+        const stats = await bulkHistoricalSyncForStore(store.id);
+        allStoresSyncState.results.push({ store_id: store.id, store_code: store.store_code, ...stats });
+        allStoresSyncState.completedStores++;
+      } catch (e) {
+        logger.error(`[tomorrow-ai-sync-all] store ${store.store_code} failed:`, e.message);
+        allStoresSyncState.results.push({ store_id: store.id, store_code: store.store_code, error: e.message });
+        allStoresSyncState.failedStores++;
+      }
+    }
+    allStoresSyncState.status = allStoresSyncState.failedStores > 0 && allStoresSyncState.completedStores === 0 ? 'error' : 'done';
+  } catch (e) {
+    logger.error('Error in all-stores sync:', e);
+    allStoresSyncState.status = 'error';
+    allStoresSyncState.error = e.message;
+  } finally {
+    allStoresSyncState.currentStore = null;
+    allStoresSyncState.finishedAt = new Date().toISOString();
+    allStoresSyncRunning = false;
+  }
+}
+
+async function syncAllStoresHistorical(req, res) {
+  if (allStoresSyncRunning) {
+    return res.json({ success: true, alreadyRunning: true, data: allStoresSyncState });
+  }
+  allStoresSyncRunning = true;
+  // Fire and forget - client polls status endpoint
+  runAllStoresSync().catch((e) => {
+    logger.error('all-stores sync crashed:', e);
+    allStoresSyncState.status = 'error';
+    allStoresSyncState.error = e.message;
+    allStoresSyncState.finishedAt = new Date().toISOString();
+    allStoresSyncRunning = false;
+  });
+  res.json({ success: true, started: true, data: allStoresSyncState });
+}
+
+async function getAllStoresSyncStatus(req, res) {
+  res.json({ success: true, data: allStoresSyncState });
+}
+
 /**
  * Helper function to sync a single date
  */
@@ -762,6 +843,8 @@ module.exports = {
   syncStoreSalesForDate,
   bulkHistoricalSyncForStore,
   fullHistoricalSync,
+  syncAllStoresHistorical,
+  getAllStoresSyncStatus,
   getDailySalesData,
   getSyncProgress
 };
