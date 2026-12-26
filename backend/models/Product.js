@@ -62,10 +62,15 @@ class Product {
       const category = data.category || inferred.category || null;
       const shelfLifeDays = data.shelf_life_days != null ? data.shelf_life_days : inferred.shelf_life_days;
       
+      const mongenieId = await require('../utils/productUid').nextMongenieId();
       const [result] = await db.execute(
-        'INSERT INTO products (item_code, name, invoice_price, sale_price, grm_value, hsn_code, image_url, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [itemCode, data.name, data.invoice_price, salePrice, grmValue, data.hsn_code || '19059010', imageUrl, category, shelfLifeDays, storeId]
+        'INSERT INTO products (item_code, mongenie_id, name, invoice_price, sale_price, grm_value, hsn_code, image_url, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [itemCode, mongenieId, data.name, data.invoice_price, salePrice, grmValue, data.hsn_code || '19059010', imageUrl, category, shelfLifeDays, storeId]
       );
+      // Mirror into Tomorrow AI product master as pending (group '0')
+      require('../utils/tomorrowAIProductSync')
+        .ensureProductInMaster({ productId: result.insertId, name: data.name, category, price: salePrice })
+        .catch(() => {});
       return this.findById(result.insertId);
     } catch (error) {
       console.error('Error in Product.create:', error);

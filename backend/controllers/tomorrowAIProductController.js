@@ -3,6 +3,7 @@ const logger = require('../utils/logger').createLogger('tomorrowAIProductControl
 // Handles ML group ID mapping and product classification management
 
 const db = require('../config/database');
+const { nextMLGroupId } = require('../utils/tomorrowAIProductSync');
 
 /**
  * Add mapping_status column to tomorrow_ai_product_master if not exists
@@ -52,9 +53,11 @@ async function getProducts(req, res) {
         pm.ml_group_id,
         pm.active,
         pm.mapping_status,
+        ANY_VALUE(p.mongenie_id) as mongenie_id,
         COUNT(DISTINCT pa.id) as alias_count
       FROM tomorrow_ai_product_master pm
       LEFT JOIN tomorrow_ai_product_aliases pa ON pm.product_id = pa.product_id
+      LEFT JOIN products p ON p.id = pm.product_id
       WHERE 1 = 1
     `;
 
@@ -107,24 +110,30 @@ async function getProducts(req, res) {
  */
 async function updateProductMLGroup(req, res) {
   try {
-    const { productId, mlGroupId } = req.body;
+    const { productId, productIds, mlGroupId } = req.body;
+    const ids = Array.isArray(productIds) && productIds.length ? productIds : (productId ? [productId] : []);
 
-    if (!productId || !mlGroupId) {
+    if (!ids.length) {
       return res.status(400).json({
         success: false,
-        error: 'productId and mlGroupId are required'
+        error: 'productId(s) are required'
       });
     }
 
-    await db.execute(`
+    // 'NEW' (or empty) auto-assigns the next serialized group id (001, 002, ...)
+    const targetGroup = (!mlGroupId || mlGroupId === 'NEW') ? await nextMLGroupId() : String(mlGroupId);
+
+    const placeholders = ids.map(() => '?').join(',');
+    const [result] = await db.execute(`
       UPDATE tomorrow_ai_product_master
       SET ml_group_id = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE product_id = ?
-    `, [mlGroupId, productId]);
+      WHERE product_id IN (${placeholders})
+    `, [targetGroup, ...ids]);
 
     res.json({
       success: true,
-      message: 'ML group ID updated successfully'
+      ml_group_id: targetGroup,
+      message: `ML group ID updated for ${result.affectedRows} product(s)`
     });
   } catch (error) {
     logger.error('Error updating ML group ID:', error);
@@ -270,26 +279,91 @@ async function deleteProductAlias(req, res) {
 }
 
 /**
+ * Create single-product groups — each selected product gets its own
+ * new serial group id, with mapping_status set immediately.
+ * POST /api/tomorrow-ai/products/single-groups { productIds: [], mappingStatus }
+ */
+async function createSingleGroups(req, res) {
+  try {
+    const { productIds, mappingStatus } = req.body;
+    const ids = Array.isArray(productIds) ? productIds : [];
+
+    if (!ids.length) {
+      return res.status(400).json({ success: false, error: 'productIds are required' });
+    }
+    if (!['approved', 'notforuse'].includes(mappingStatus)) {
+      return res.status(400).json({ success: false, error: 'mappingStatus must be approved or notforuse' });
+    }
+
+    const assigned = [];
+    for (const pid of ids) {
+      const gid = await nextMLGroupId();
+      const [r] = await db.execute(
+        `UPDATE tomorrow_ai_product_master
+         SET ml_group_id = ?, mapping_status = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE product_id = ?`,
+        [gid, mappingStatus, String(pid)]
+      );
+      if (r.affectedRows > 0) assigned.push({ product_id: String(pid), ml_group_id: gid });
+    }
+
+    res.json({
+      success: true,
+      message: `${assigned.length} product(s) got their own group as ${mappingStatus}`,
+      data: assigned
+    });
+  } catch (error) {
+    logger.error('Error creating single groups:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/**
+ * Delete an ML group — members go back to pending ('0'),
+ * group sales/prediction rows are removed.
+ * DELETE /api/tomorrow-ai/products/group/:mlGroupId
+ */
+async function deleteMLGroup(req, res) {
+  try {
+    const { mlGroupId } = req.params;
+    if (!mlGroupId) {
+      return res.status(400).json({ success: false, error: 'mlGroupId is required' });
+    }
+
+    // Children first — daily_sales/predictions FK-reference product_master.ml_group_id
+    const [sales] = await db.execute('DELETE FROM tomorrow_ai_daily_sales WHERE ml_group_id = ?', [mlGroupId]);
+    const [preds] = await db.execute('DELETE FROM tomorrow_ai_predictions WHERE ml_group_id = ?', [mlGroupId]);
+    const [prods] = await db.execute(
+      `UPDATE tomorrow_ai_product_master
+       SET ml_group_id = '0', updated_at = CURRENT_TIMESTAMP
+       WHERE ml_group_id = ?`, [mlGroupId]);
+
+    res.json({
+      success: true,
+      message: `Group ${mlGroupId} deleted — ${prods.affectedRows} product(s) back to pending`,
+      data: { products: prods.affectedRows, salesRows: sales.affectedRows, predictionRows: preds.affectedRows }
+    });
+  } catch (error) {
+    logger.error('Error deleting ML group:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/**
  * Get ML group summary
  * Shows which products share the same ML group
  */
 async function getMLGroupSummary(req, res) {
   try {
-    const storeId = req.user?.store_id;
-
-    if (!storeId) {
-      return res.status(400).json({ success: false, error: 'User store_id not found' });
-    }
-
+    // Product master is a global catalog — no store scoping needed
     const [summary] = await db.execute(`
       SELECT
         ml_group_id,
         COUNT(*) as product_count,
         GROUP_CONCAT(name ORDER BY name SEPARATOR ', ') as products
       FROM tomorrow_ai_product_master
-      WHERE active = TRUE
+      WHERE active = TRUE AND ml_group_id IS NOT NULL AND ml_group_id != '' AND ml_group_id != '0'
       GROUP BY ml_group_id
-      HAVING product_count > 1
       ORDER BY product_count DESC, ml_group_id ASC
     `);
 
@@ -416,24 +490,26 @@ async function getValidationReport(req, res) {
  */
 async function approveProduct(req, res) {
   try {
-    const { productId } = req.body;
+    const { productId, productIds } = req.body;
+    const ids = Array.isArray(productIds) && productIds.length ? productIds : (productId ? [productId] : []);
 
-    if (!productId) {
+    if (!ids.length) {
       return res.status(400).json({
         success: false,
-        error: 'productId is required'
+        error: 'productId(s) are required'
       });
     }
 
-    await db.execute(`
+    const placeholders = ids.map(() => '?').join(',');
+    const [result] = await db.execute(`
       UPDATE tomorrow_ai_product_master
       SET mapping_status = 'approved', updated_at = CURRENT_TIMESTAMP
-      WHERE product_id = ?
-    `, [productId]);
+      WHERE product_id IN (${placeholders})
+    `, ids);
 
     res.json({
       success: true,
-      message: 'Product approved successfully'
+      message: `Approved ${result.affectedRows} product(s)`
     });
   } catch (error) {
     logger.error('Error approving product:', error);
@@ -449,24 +525,26 @@ async function approveProduct(req, res) {
  */
 async function markNotForUse(req, res) {
   try {
-    const { productId } = req.body;
+    const { productId, productIds } = req.body;
+    const ids = Array.isArray(productIds) && productIds.length ? productIds : (productId ? [productId] : []);
 
-    if (!productId) {
+    if (!ids.length) {
       return res.status(400).json({
         success: false,
-        error: 'productId is required'
+        error: 'productId(s) are required'
       });
     }
 
-    await db.execute(`
+    const placeholders = ids.map(() => '?').join(',');
+    const [result] = await db.execute(`
       UPDATE tomorrow_ai_product_master
       SET mapping_status = 'notforuse', updated_at = CURRENT_TIMESTAMP
-      WHERE product_id = ?
-    `, [productId]);
+      WHERE product_id IN (${placeholders})
+    `, ids);
 
     res.json({
       success: true,
-      message: 'Product marked as not for use'
+      message: `Marked ${result.affectedRows} product(s) as not for use`
     });
   } catch (error) {
     logger.error('Error marking product as not for use:', error);
@@ -614,6 +692,8 @@ module.exports = {
   addProductAlias,
   deleteProductAlias,
   getMLGroupSummary,
+  deleteMLGroup,
+  createSingleGroups,
   getValidationReport,
   approveProduct,
   markNotForUse,

@@ -11,6 +11,8 @@ const {
   addProductAlias,
   deleteProductAlias,
   getMLGroupSummary,
+  deleteMLGroup,
+  createSingleGroups,
   getValidationReport,
   approveProduct,
   markNotForUse,
@@ -45,6 +47,14 @@ router.delete('/aliases/:aliasId', deleteProductAlias);
 // Get ML group summary (products sharing same ML group)
 // GET /api/tomorrow-ai/products/ml-group-summary
 router.get('/ml-group-summary', getMLGroupSummary);
+
+// Delete an ML group (members back to pending)
+// DELETE /api/tomorrow-ai/products/group/:mlGroupId
+router.delete('/group/:mlGroupId', deleteMLGroup);
+
+// Create single-product groups with a preset status
+// POST /api/tomorrow-ai/products/single-groups
+router.post('/single-groups', createSingleGroups);
 
 // Get validation report (unmapped items, conflicts, ML stats)
 // GET /api/tomorrow-ai/products/validation-report

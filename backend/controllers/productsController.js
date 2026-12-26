@@ -318,10 +318,15 @@ const syncUnmappedProduct = async (req, res) => {
     const grmValue = 0;
 
     // Insert new product
+    const mongenieId = await require('../utils/productUid').nextMongenieId(connection);
     const [result] = await connection.execute(
-      'INSERT INTO products (name, item_code, hsn_code, invoice_price, sale_price, grm_value, category, shelf_life_days, store_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
-      [productName, itemCode, '19059010', unitPrice, salePrice, grmValue, category, shelfLifeDays, storeId]
+      'INSERT INTO products (name, item_code, mongenie_id, hsn_code, invoice_price, sale_price, grm_value, category, shelf_life_days, store_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      [productName, itemCode, mongenieId, '19059010', unitPrice, salePrice, grmValue, category, shelfLifeDays, storeId]
     );
+
+    require('../utils/tomorrowAIProductSync')
+      .ensureProductInMaster({ productId: result.insertId, name: productName, category, price: salePrice })
+      .catch(() => {});
 
     await connection.commit();
 
@@ -391,10 +396,15 @@ const syncAllUnmappedProducts = async (req, res) => {
         const salePrice = item.unit_price * 1.2;
         const grmValue = 0;
 
-        await connection.execute(
-          'INSERT INTO products (name, item_code, hsn_code, invoice_price, sale_price, grm_value, category, shelf_life_days, store_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
-          [item.product_name, itemCode, '19059010', item.unit_price, salePrice, grmValue, category, shelfLifeDays, item.store_id]
+        const mongenieId = await require('../utils/productUid').nextMongenieId(connection);
+        const [ins] = await connection.execute(
+          'INSERT INTO products (name, item_code, mongenie_id, hsn_code, invoice_price, sale_price, grm_value, category, shelf_life_days, store_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+          [item.product_name, itemCode, mongenieId, '19059010', item.unit_price, salePrice, grmValue, category, shelfLifeDays, item.store_id]
         );
+
+        require('../utils/tomorrowAIProductSync')
+          .ensureProductInMaster({ productId: ins.insertId, name: item.product_name, category, price: salePrice })
+          .catch(() => {});
 
         syncedCount++;
       } catch (err) {

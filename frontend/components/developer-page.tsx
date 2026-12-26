@@ -191,8 +191,8 @@ function StaffDashboardInner() {
       disabled: false,
     },
     {
-      title: "ML Groups",
-      description: "Manage ML groups and aliases (common across all stores)",
+      title: "Product Groups",
+      description: "Group duplicate products for unified forecasting (common across all stores)",
       icon: Layers,
       page: "ml-groups" as StaffPage,
       color: "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-cyan-200",

@@ -127,22 +127,22 @@ async function getEventForecast(req, res) {
     // Calculate dynamic year window (current-1, current-2, current-3)
     const historicalYears = [targetYear - 1, targetYear - 2, targetYear - 3];
 
-    // Get DISPLAY products that are mapped/approved
-    // Use alias table to resolve to canonical products
-    // If a product is aliased (historical_item_code), use the target product
-    // Group by the resolved product_id to ensure one row per canonical product
+    // One row per ML group. Name/product_id come from the LATEST created
+    // product in the group (renamed/re-coded duplicates collapse into it).
+    // Only groups whose DISPLAY members are ALL approved are forecast.
     const [products] = await db.execute(`
       SELECT
-        MIN(pm.product_id) as product_id,
-        MAX(pm.name) as name,
+        SUBSTRING_INDEX(GROUP_CONCAT(pm.product_id ORDER BY pm.id DESC SEPARATOR '|||'), '|||', 1) as product_id,
+        SUBSTRING_INDEX(GROUP_CONCAT(pm.name ORDER BY pm.id DESC SEPARATOR '|||'), '|||', 1) as name,
         pm.ml_group_id
       FROM tomorrow_ai_product_master pm
-      WHERE pm.item_type = 'DISPLAY' 
-        AND pm.active = TRUE 
-        AND pm.mapping_status = 'approved'
+      WHERE pm.item_type = 'DISPLAY'
+        AND pm.active = TRUE
         AND pm.ml_group_id IS NOT NULL
+        AND pm.ml_group_id != '0'
       GROUP BY pm.ml_group_id
-      ORDER BY MAX(name) ASC
+      HAVING SUM(CASE WHEN pm.mapping_status != 'approved' THEN 1 ELSE 0 END) = 0
+      ORDER BY name ASC
     `);
 
     logger.debug(`Fetching forecast for ${products.length} products, event: ${event.event_name}, years: [${targetYear}, ...historicalYears]`);

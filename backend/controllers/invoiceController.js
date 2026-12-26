@@ -249,11 +249,16 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         const newGrmValue = computeGrmLossValue(item.rate);
         
         try {
+          const mongenieId = await require('../utils/productUid').nextMongenieId(connection);
           const [result] = await connection.execute(
-            'INSERT INTO products (name, item_code, hsn_code, invoice_price, sale_price, grm_value, gst_rate, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [item.itemName, item.itemCode, item.hsnCode, item.rate, newMrp, newGrmValue, item.gstRate ?? null, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
+            'INSERT INTO products (name, item_code, mongenie_id, hsn_code, invoice_price, sale_price, grm_value, gst_rate, category, shelf_life_days, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [item.itemName, item.itemCode, mongenieId, item.hsnCode, item.rate, newMrp, newGrmValue, item.gstRate ?? null, inferred.category || null, inferred.shelf_life_days ?? null, storeId]
           );
           productId = result.insertId;
+          // Mirror into Tomorrow AI product master as pending (group '0')
+          require('../utils/tomorrowAIProductSync')
+            .ensureProductInMaster({ productId, name: item.itemName, category: inferred.category, price: newMrp })
+            .catch(() => {});
           if (item.gstRate !== null && item.gstRate !== undefined) {
             try {
               await connection.execute(

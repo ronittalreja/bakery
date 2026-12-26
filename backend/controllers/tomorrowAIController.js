@@ -214,8 +214,8 @@ async function syncStoreSalesForDate(storeId, requestedDate) {
         }
       }
 
-      // Skip if product doesn't exist in master or has no alias
-      if (!mlGroupId) {
+      // Skip if product doesn't exist in master, has no alias, or is pending ('0')
+      if (!mlGroupId || mlGroupId === '0') {
         skippedProducts++;
         continue;
       }
@@ -296,15 +296,13 @@ async function syncSalesToTomorrowAI(req, res) {
  * Resumes from where it left off if interrupted
  * Uses bulk operations for speed (minutes instead of hours)
  */
-async function fullHistoricalSync(req, res) {
+async function bulkHistoricalSyncForStore(storeId) {
   let connection;
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
     logger.debug('Starting full historical sync (bulk mode)...');
-
-    const storeId = req.user?.store_id;
     logger.debug(`Syncing for store_id: ${storeId}`);
 
     // Get all invoice dates - filter by store_id
@@ -358,17 +356,13 @@ async function fullHistoricalSync(req, res) {
 
     if (datesToSync.length === 0) {
       await connection.commit();
-      return res.json({
-        success: true,
-        message: 'All dates already synced',
-        data: {
-          datesProcessed: 0,
-          totalRecords: 0,
-          skippedProducts: 0,
-          aliasMatches: 0,
-          alreadySynced: fullSyncedDateSet?.size || 0
-        }
-      });
+      return {
+        datesProcessed: 0,
+        totalRecords: 0,
+        skippedProducts: 0,
+        aliasMatches: 0,
+        alreadySynced: fullSyncedDateSet?.size || 0
+      };
     }
 
     // BULK SYNC: Fetch all data at once
@@ -485,7 +479,7 @@ async function fullHistoricalSync(req, res) {
           mlGroupId = productMap.get(itemName);
         }
 
-        if (mlGroupId) {
+        if (mlGroupId && mlGroupId !== '0') {
           bulkInserts.push([dateStr, mlGroupId, netQty, 1, storeId]); // 1 for is_shop_open, add storeId
         } else {
           skippedProducts++;
@@ -520,27 +514,36 @@ async function fullHistoricalSync(req, res) {
 
     logger.debug(`✓ Bulk sync completed: ${insertedCount} records, ${aliasMatches} matched via aliases, ${skippedProducts} skipped`);
 
-    res.json({
-      success: true,
-      message: 'Bulk historical sync completed',
-      data: {
-        datesProcessed: datesToSync.length,
-        totalRecords: insertedCount,
-        skippedProducts,
-        aliasMatches,
-        alreadySynced: countResult[0].count
-      }
-    });
+    return {
+      datesProcessed: datesToSync.length,
+      totalRecords: insertedCount,
+      skippedProducts,
+      aliasMatches,
+      alreadySynced: countResult[0].count
+    };
 
   } catch (error) {
     if (connection) await connection.rollback();
+    throw error;
+  } finally {
+    if (connection) connection.release();
+  }
+}
+
+async function fullHistoricalSync(req, res) {
+  try {
+    const stats = await bulkHistoricalSyncForStore(req.user?.store_id);
+    res.json({
+      success: true,
+      message: 'Bulk historical sync completed',
+      data: stats
+    });
+  } catch (error) {
     logger.error('Error in bulk historical sync:', error);
     res.status(500).json({
       success: false,
       error: error.message
     });
-  } finally {
-    if (connection) connection.release();
   }
 }
 
@@ -620,8 +623,8 @@ async function syncSingleDate(connection, syncDate, storeId) {
       }
     }
 
-    // Skip if product doesn't exist in master or has no alias
-    if (!mlGroupId) {
+    // Skip if product doesn't exist in master, has no alias, or is pending ('0')
+    if (!mlGroupId || mlGroupId === '0') {
       skippedProducts++;
       continue;
     }
@@ -650,6 +653,7 @@ async function getDailySalesData(req, res) {
   try {
     const { startDate, endDate, mlGroupId } = req.query;
 
+    // Canonical product per group = latest created member (one name per group)
     let query = `
       SELECT
         ds.sale_date,
@@ -660,7 +664,13 @@ async function getDailySalesData(req, res) {
         e.event_name,
         DATEDIFF(e.event_date, ds.sale_date) as days_to_event
       FROM tomorrow_ai_daily_sales ds
-      LEFT JOIN tomorrow_ai_product_master pm ON ds.ml_group_id = pm.ml_group_id
+      LEFT JOIN (
+        SELECT ml_group_id, MAX(id) AS latest_id
+        FROM tomorrow_ai_product_master
+        WHERE ml_group_id IS NOT NULL AND ml_group_id != '0'
+        GROUP BY ml_group_id
+      ) latest ON latest.ml_group_id = ds.ml_group_id
+      LEFT JOIN tomorrow_ai_product_master pm ON pm.id = latest.latest_id
       LEFT JOIN tomorrow_ai_events e ON ds.sale_date = e.event_date
       WHERE 1=1
     `;
@@ -750,6 +760,7 @@ async function getSyncProgress(req, res) {
 module.exports = {
   syncSalesToTomorrowAI,
   syncStoreSalesForDate,
+  bulkHistoricalSyncForStore,
   fullHistoricalSync,
   getDailySalesData,
   getSyncProgress
