@@ -683,9 +683,18 @@ const resetSetup = async (req, res) => {
 const syncNow = async (req, res) => {
   try {
     const sync = require('../jobs/storeEmailSync');
+    const startedAt = new Date();
     // fire and forget — a full sweep can take minutes across many stores
     sync.syncAllStores()
-      .then((results) => logger.debug('[sync] sweep complete:', JSON.stringify(results)))
+      .then((results) => {
+        logger.debug('[sync] sweep complete:', JSON.stringify(results));
+        // Upload report email — this endpoint is what GitHub Actions actually
+        // calls, and on Render free tier the hourly cron usually sleeps
+        // through its slot, so the mail must hang off real sync runs.
+        return require('../jobs/storeSyncJob')
+          .sendUploadEmail({ sinceDate: startedAt })
+          .catch((e) => logger.error('[sync] upload report failed:', e.message));
+      })
       .catch((e) => logger.error('[sync] sweep failed:', e.message));
     res.json({ success: true, started: true });
   } catch (err) {
@@ -715,9 +724,15 @@ const syncStoreNow = async (req, res) => {
     // re-scan the last two days of mail instead of only new arrivals.
     const days = Number(req.body?.days);
     const opts = Number.isFinite(days) && days > 0 ? { sinceDays: days } : undefined;
+    const startedAt = new Date();
     const sync = require('../jobs/storeEmailSync');
     sync.syncStore(rows[0], opts)
-      .then((r) => logger.debug('[sync-store] done:', JSON.stringify(r)))
+      .then((r) => {
+        logger.debug('[sync-store] done:', JSON.stringify(r));
+        return require('../jobs/storeSyncJob')
+          .sendUploadEmail({ sinceDate: startedAt, storeId })
+          .catch((e) => logger.error('[sync-store] upload report failed:', e.message));
+      })
       .catch((e) => logger.error('[sync-store] failed:', e.message));
     res.json({ success: true, started: true });
   } catch (err) {

@@ -361,9 +361,18 @@ const syncStore = async (setup, opts = {}) => {
 
   // Skip if a sync is genuinely in progress; a stale 'syncing' means the
   // process died mid-run (deploy/restart) — safe to take over.
-  if (state?.status === 'syncing' && state.updated_at &&
-      Date.now() - new Date(state.updated_at).getTime() < SYNC_STALE_MS) {
-    return { storeId, skipped: 'already syncing' };
+  // Compare epochs inside the DB — updated_at comes back parsed in the
+  // node's local TZ, which skews the elapsed math on non-UTC hosts.
+  if (state?.status === 'syncing') {
+    const [clk] = await db.execute(
+      `SELECT UNIX_TIMESTAMP(updated_at) AS u, UNIX_TIMESTAMP(UTC_TIMESTAMP()) AS n
+       FROM store_email_sync WHERE store_id = ?`,
+      [storeId]
+    );
+    const elapsedMs = clk[0] ? (Number(clk[0].n) - Number(clk[0].u)) * 1000 : Infinity;
+    if (elapsedMs < SYNC_STALE_MS) {
+      return { storeId, skipped: 'already syncing' };
+    }
   }
 
   return syncStoreImap(setup, state, opts);
