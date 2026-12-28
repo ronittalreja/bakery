@@ -53,7 +53,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
   const fetchEvents = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/all`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -92,7 +92,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
 
   const updateEventStatus = async (eventId: number, status: 'approved' | 'rejected') => {
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/${eventId}/status`, {
         method: 'PUT',
         headers: {
@@ -132,7 +132,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
 
   const updateEventDates = async (eventId: number, dates: string[]) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem('token');
       // Backend endpoint deletes all rows for this event name+year+store and
       // re-inserts the selected dates - scoped to this year only
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/${eventId}/dates`, {
@@ -158,7 +158,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
 
   const createEvent = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem('token');
       
       if (newEventType === 'fixed' && newEventSelectedDates.length > 0) {
         // Create event only for selected dates in the selected year
@@ -239,7 +239,7 @@ export function ManageEventsPage({ onBack }: { onBack: () => void }) {
 
   const deleteEvent = async (eventId: number) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = sessionStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/${eventId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }

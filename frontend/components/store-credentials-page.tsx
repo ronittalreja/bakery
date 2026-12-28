@@ -79,7 +79,7 @@ export function StoreCredentialsPage({ storeId, onBack }: StoreCredentialsPagePr
       }
       try {
         setLoading(true)
-        const token = localStorage.getItem("token")
+        const token = sessionStorage.getItem("token")
         const data = await apiClient<{ success: boolean; store: StoreDetails }>(
           `/api/stores/${effectiveStoreId}`,
           { headers: { Authorization: `Bearer ${token}` } }
@@ -111,7 +111,7 @@ export function StoreCredentialsPage({ storeId, onBack }: StoreCredentialsPagePr
   const fetchCredits = async () => {
     if (!effectiveStoreId || Number.isNaN(effectiveStoreId)) return
     try {
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const data = await apiClient<{ success: boolean; credits: typeof credits }>(
         `/api/stores/${effectiveStoreId}/credits`,
         { headers: { Authorization: `Bearer ${token}` } }
@@ -175,7 +175,7 @@ export function StoreCredentialsPage({ storeId, onBack }: StoreCredentialsPagePr
     setCreditSaving(true)
     setCreditMsg("")
     try {
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const data = await apiClient<{ success: boolean; credits: typeof credits; error?: string }>(
         `/api/stores/${effectiveStoreId}/credits`,
         {
@@ -222,7 +222,7 @@ export function StoreCredentialsPage({ storeId, onBack }: StoreCredentialsPagePr
     setSaving(true)
 
     try {
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const body: Record<string, string> = {
         store_code: form.store_code,
         store_name: form.store_name,

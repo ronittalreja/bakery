@@ -62,7 +62,7 @@ export function TodaysStockPage({ onBack, storeId }: TodaysStockPageProps) {
           throw new Error(`Invalid or missing selectedDate: ${selectedDate}`);
         }
 
-        const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+        const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
         if (!token) {
           throw new Error("No authentication token found");
         }

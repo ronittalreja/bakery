@@ -71,7 +71,7 @@ export function TodaysSalesPage({ onBack, storeId }: SalesTimelinePageProps) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 
   const authHeaders = () => ({
-    Authorization: `Bearer ${localStorage.getItem("token")}`,
+    Authorization: `Bearer ${sessionStorage.getItem("token")}`,
     "Content-Type": "application/json",
   })
 

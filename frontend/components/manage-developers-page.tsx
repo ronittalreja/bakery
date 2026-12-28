@@ -49,7 +49,7 @@ export function ManageDevelopersPage({ onBack }: ManageDevelopersPageProps) {
   const [deleteTarget, setDeleteTarget] = useState<Developer | null>(null)
 
   const authHeaders = () => ({
-    Authorization: `Bearer ${localStorage.getItem("token")}`,
+    Authorization: `Bearer ${sessionStorage.getItem("token")}`,
     "Content-Type": "application/json",
   })
 

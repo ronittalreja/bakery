@@ -47,7 +47,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
     const nextStatus = store.status === 'active' ? 'inactive' : 'active'
     setTogglingStore(store.id)
     try {
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const data = await apiClient<{ success: boolean; store?: Store }>(
         `/api/stores/${store.id}`,
         {
@@ -69,7 +69,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
   const fetchStores = async () => {
     try {
       setLoading(true)
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const data = await apiClient<{ success: boolean; stores: Store[] }>(
         "/api/stores",
         { headers: { Authorization: `Bearer ${token}` } }
@@ -97,7 +97,7 @@ export function ManageStoresPage({ onBack, onNavigateToStore }: ManageStoresPage
     if (!storeToDelete) return
 
     try {
-      const token = localStorage.getItem("token")
+      const token = sessionStorage.getItem("token")
       const data = await apiClient<{ success: boolean }>(
         `/api/stores/${storeToDelete}`,
         {

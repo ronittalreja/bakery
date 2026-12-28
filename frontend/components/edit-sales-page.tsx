@@ -126,7 +126,7 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
 
   const fetchProducts = useCallback(async (date: string) => {
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       if (!token) {
         setProducts([]);
         return;
@@ -171,7 +171,7 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
 
   const fetchDecorations = useCallback(async (date: string) => {
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       if (!token) {
         setDecorations([]);
         return;
@@ -340,7 +340,7 @@ export function AddSalesPage({ onBack, storeId }: AddSalesPageProps) {
     setError("");
 
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       
       // Combine date and time for saleDateTime (avoid timezone conversion)
       const dateObj = new Date(`${selectedDate}T${selectedTime}:00`);

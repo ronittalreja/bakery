@@ -110,7 +110,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
         throw new Error(`Invalid or missing selectedDate: ${selectedDate}`);
       }
 
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       if (!token) {
         throw new Error("No authentication token found");
       }
@@ -189,7 +189,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
         throw new Error(`Invalid or missing viewDate: ${viewDate}`);
       }
 
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       if (!token) {
         throw new Error("No authentication token found");
       }
@@ -311,7 +311,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
         throw new Error(`Invalid or missing pendingMonth: ${pendingMonth}`);
       }
 
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
       if (!token) {
         throw new Error("No authentication token found");
       }
@@ -468,7 +468,7 @@ export function ReturnsPage({ onBack, storeId }: ReturnsPageProps) {
     setError("");
 
     try {
-      const token = localStorage.getItem("token") || "";
+      const token = sessionStorage.getItem("token") || "";
       if (!token) {
         throw new Error("No authentication token found");
       }

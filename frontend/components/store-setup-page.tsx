@@ -157,7 +157,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [liveMap, setLiveMap] = useState<Record<number, { setup: Setup; tasks: SetupTask[] }>>({})
 
-  const token = () => localStorage.getItem("token") || ""
+  const token = () => sessionStorage.getItem("token") || ""
 
   const stopPolling = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }
   useEffect(() => stopPolling, [])
