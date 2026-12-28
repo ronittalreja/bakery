@@ -87,7 +87,7 @@ useEffect(() => {
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-      const token = sessionStorage.getItem("token");
+      const token = localStorage.getItem("token");
       const response = await fetch(`${apiUrl}/api/birthdays`, {
         headers: { Authorization: `Bearer ${token}` },
       });

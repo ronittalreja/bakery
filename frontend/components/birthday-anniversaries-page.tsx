@@ -220,7 +220,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-      const token = sessionStorage.getItem("token");
+      const token = localStorage.getItem("token");
       const response = await fetch(`${apiUrl}/api/birthdays`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -267,13 +267,13 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   const authHeaders = () => ({
     "Content-Type": "application/json",
-    Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
   });
 
   const fetchCredits = async () => {
     try {
       const res = await fetch(`${apiUrl}/api/birthdays/credits`, {
-        headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
       const data = await res.json();
       if (data.success && data.data) setCredits(data.data);
@@ -295,7 +295,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
       const storeId = localStorage.getItem("selectedStoreId");
       const qs = storeId && storeId !== "null" ? `?store_id=${storeId}` : "";
       const res = await fetch(`${apiUrl}/api/birthdays/form-url${qs}`, {
-        headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
       const data = await res.json();
       if (data.success) {
@@ -358,7 +358,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
     try {
       const params = template ? `?template=${encodeURIComponent(template)}` : "";
       const res = await fetch(`${apiUrl}/api/birthdays/${record.id}/message-preview${params}`, {
-        headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
       const data = await res.json();
       if (data.success && data.message) setMessageText(data.message);
@@ -585,7 +585,7 @@ export function BirthdayAnniversariesPage({ onBack }: Props) {
     setHistoryLoading(true);
     try {
       const res = await fetch(`${apiUrl}/api/birthdays/history`, {
-        headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
       const data = await res.json();
       if (data.success) setHistory(data.data || []);

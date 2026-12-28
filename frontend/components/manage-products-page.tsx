@@ -353,7 +353,8 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       // Check if we're on the client side
       if (typeof window === 'undefined') return null;
       
-      return sessionStorage.getItem("token");
+      // Try sessionStorage first, fallback to localStorage if needed
+      return sessionStorage.getItem("authToken") || localStorage.getItem("token");
     } catch (error) {
       return null;
     }

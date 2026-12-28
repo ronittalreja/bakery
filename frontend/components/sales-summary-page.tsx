@@ -158,7 +158,7 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
   useEffect(() => {
     const fetchSales = async () => {
       try {
-        const token = sessionStorage.getItem('token');
+        const token = localStorage.getItem('token');
         if (!token) {
           throw new Error('No authentication token found');
         }
@@ -220,7 +220,7 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
 
     const fetchAnalytics = async () => {
       try {
-        const token = sessionStorage.getItem('token');
+        const token = localStorage.getItem('token');
         if (!token) {
           throw new Error('No authentication token found');
         }
@@ -250,7 +250,7 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
 
     const fetchYTDMTD = async () => {
       try {
-        const token = sessionStorage.getItem('token');
+        const token = localStorage.getItem('token');
         if (!token) {
           throw new Error('No authentication token found');
         }
@@ -277,7 +277,7 @@ export function SalesSummaryPage({ onBack }: SalesSummaryPageProps) {
 
     const fetchSummaryAccurate = async () => {
       try {
-        const token = sessionStorage.getItem('token');
+        const token = localStorage.getItem('token');
         if (!token) throw new Error('No authentication token found');
         
         let url;

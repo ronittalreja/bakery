@@ -77,7 +77,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
       const [pRes, gRes] = await Promise.all([
@@ -138,7 +138,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
     if (!productIds.length || isBulkSaving) return false;
     setIsBulkSaving(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/products/${status === 'approved' ? 'approve' : 'notforuse'}`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -164,7 +164,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
     if (!selectedIds.size || isBulkSaving) return;
     setIsBulkSaving(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/products/single-groups`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -196,7 +196,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
     setIsSyncing(true);
     setSyncMsg('Starting sync...');
     const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-    const token = sessionStorage.getItem('token');
+    const token = localStorage.getItem('token');
     const headers = { 'Authorization': `Bearer ${token}` };
 
     const poll = async () => {
@@ -237,7 +237,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
     if (!confirm(`Delete group ${g.ml_group_id}? Its ${g.members.length} product(s) go back to pending.`)) return;
     setIsBulkSaving(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/products/group/${encodeURIComponent(g.ml_group_id)}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
@@ -256,7 +256,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
     if (!selectedIds.size || isBulkSaving) return;
     setIsBulkSaving(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/products/ml-group`, {
         method: 'PUT',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },

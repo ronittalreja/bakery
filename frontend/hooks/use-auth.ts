@@ -15,7 +15,7 @@ if (typeof window !== "undefined" && !(window as any).__mgFetchGuard) {
     const response = await originalFetch(...args);
     if (response.status === 401) {
       try {
-        const token = sessionStorage.getItem("token");
+        const token = localStorage.getItem("token");
         const headers = JSON.stringify(
           args[1]?.headers ?? (args[0] instanceof Request ? args[0].headers : {})
         );
@@ -30,8 +30,8 @@ if (typeof window !== "undefined" && !(window as any).__mgFetchGuard) {
           headers.includes(token) &&
           !url.includes("/api/auth/login")
         ) {
-          sessionStorage.removeItem("token");
-          sessionStorage.removeItem("bakery_user");
+          localStorage.removeItem("token");
+          localStorage.removeItem("bakery_user");
           window.dispatchEvent(
             new CustomEvent("authStateChanged", {
               detail: { user: null, action: "session_expired" },
@@ -57,7 +57,7 @@ interface TokenPayload {
 
 export const getAuthToken = (): string | null => {
   try {
-    return sessionStorage.getItem("token");
+    return localStorage.getItem("token");
   } catch (error) {
     return null;
   }
@@ -91,7 +91,7 @@ export const isTokenValid = (token: string): boolean => {
 
 export const getStoredUser = (): User | null => {
   try {
-    const storedUser = sessionStorage.getItem("bakery_user");
+    const storedUser = localStorage.getItem("bakery_user");
     return storedUser ? JSON.parse(storedUser) : null;
   } catch (error) {
     return null;
@@ -109,7 +109,7 @@ export const useAuth = () => {
       setLoading(true);
       try {
         const token = getAuthToken();
-        const storedUser = sessionStorage.getItem("bakery_user");
+        const storedUser = localStorage.getItem("bakery_user");
 
         if (!token || !storedUser) {
           setUser(null);
@@ -119,8 +119,8 @@ export const useAuth = () => {
 
         // First, check if token is valid locally
         if (!isTokenValid(token)) {
-          sessionStorage.removeItem("token");
-          sessionStorage.removeItem("bakery_user");
+          localStorage.removeItem("token");
+          localStorage.removeItem("bakery_user");
           setUser(null);
           setLoading(false);
           return;
@@ -153,10 +153,10 @@ export const useAuth = () => {
           store_id: userData.store_id,
         };
         setUser(user);
-        sessionStorage.setItem("bakery_user", JSON.stringify(user));
+        localStorage.setItem("bakery_user", JSON.stringify(user));
       } catch (err) {
-        sessionStorage.removeItem("token");
-        sessionStorage.removeItem("bakery_user");
+        localStorage.removeItem("token");
+        localStorage.removeItem("bakery_user");
         setUser(null);
       } finally {
         setLoading(false);
@@ -197,8 +197,8 @@ export const useAuth = () => {
     const handleFocus = () => {
       const token = getAuthToken();
       if (token && !isTokenValid(token)) {
-        sessionStorage.removeItem("token");
-        sessionStorage.removeItem("bakery_user");
+        localStorage.removeItem("token");
+        localStorage.removeItem("bakery_user");
         setUser(null);
         setForceUpdate((prev) => prev + 1);
       }
@@ -268,8 +268,8 @@ export const useAuth = () => {
             store_id: decodedPayload.store_id,
           };
 
-          sessionStorage.setItem("token", data.token);
-          sessionStorage.setItem("bakery_user", JSON.stringify(user));
+          localStorage.setItem("token", data.token);
+          localStorage.setItem("bakery_user", JSON.stringify(user));
           // Fresh login always lands on the home/dashboard page — clear any
           // persisted in-app page and store selection from the last session.
           localStorage.removeItem("staff_current_page");
@@ -296,8 +296,8 @@ export const useAuth = () => {
   };
 
   const logout = () => {
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("bakery_user");
+    localStorage.removeItem("token");
+    localStorage.removeItem("bakery_user");
     setUser(null);
     setForceUpdate(prev => prev + 1); // Force re-render
     // Force immediate re-render by updating loading state

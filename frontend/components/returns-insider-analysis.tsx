@@ -23,7 +23,7 @@ export function ReturnsInsiderAnalysis({ storeId }: ReturnsInsiderAnalysisProps)
     setInsiderError("");
 
     try {
-      const token = sessionStorage.getItem("token");
+      const token = localStorage.getItem("token") || sessionStorage.getItem("authToken");
       if (!token) {
         throw new Error("No authentication token found");
       }

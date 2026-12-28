@@ -87,7 +87,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
 
   const fetchDecorations = useCallback(async () => {
     try {
-      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
       if (!token) {
         setDecorations([]);
         return;
@@ -132,7 +132,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
         throw new Error(`Invalid or missing selectedDate: ${selectedDate}`);
       }
 
-      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
       if (!token) {
         throw new Error("No authentication token found");
       }
@@ -225,7 +225,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
   // Real-time stock validation
   const validateStock = async (productId: string, requestedQuantity: number) => {
     try {
-      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
       if (!token) return false;
 
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/stock?group=product&date=${selectedDate}&store_id=${effectiveStoreId}&t=${Date.now()}`, {
@@ -366,7 +366,7 @@ export function RecordSalePage({ onBack, storeId }: RecordSalePageProps) {
     setError("");
 
     try {
-      const token = typeof window !== "undefined" ? sessionStorage.getItem("token") || "" : "";
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || "" : "";
       if (!token) {
         throw new Error("No authentication token found");
       }

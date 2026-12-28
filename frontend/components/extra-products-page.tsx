@@ -96,7 +96,7 @@ export function ExtraProductsPage({}: { onBack: () => void }) {
   const [savingProduct, setSavingProduct] = useState(false);
 
   const apiFetch = useCallback(async (path: string, options: RequestInit = {}) => {
-    const token = sessionStorage.getItem("token");
+    const token = localStorage.getItem("token");
     const res = await fetch(`${API}/api/extra-products${path}`, {
       ...options,
       headers: {

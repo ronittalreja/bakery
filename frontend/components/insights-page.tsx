@@ -113,7 +113,7 @@ export function InsightsPage({ onBack }: InsightsPageProps) {
       setError("");
       
       try {
-        const token = sessionStorage.getItem('token');
+        const token = localStorage.getItem('token');
         if (!token) {
           throw new Error('No authentication token found');
         }

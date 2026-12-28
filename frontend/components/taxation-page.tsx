@@ -113,7 +113,7 @@ export function TaxationPage({ month, year }: TaxationPageProps = {}) {
       setLoading(true);
       setError("");
       try {
-        const token = sessionStorage.getItem("token");
+        const token = localStorage.getItem("token");
         const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/summary?month=${monthParam}`;
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         const json = await res.json();
@@ -129,7 +129,7 @@ export function TaxationPage({ month, year }: TaxationPageProps = {}) {
   }, [monthParam]);
 
   const downloadCsv = async (register: "all" | "purchase" | "sales" | "purchase-returns" = "all") => {
-    const token = sessionStorage.getItem("token");
+    const token = localStorage.getItem("token");
     const url = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/taxation/export?month=${monthParam}&register=${register}`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) { setError("Export failed"); return; }

@@ -54,7 +54,7 @@ export default function TomorrowAIPage() {
 
   const fetchNextEvent = async () => {
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/next`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -69,7 +69,7 @@ export default function TomorrowAIPage() {
 
   const fetchUpcomingEvents = async () => {
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/upcoming?limit=10`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -85,7 +85,7 @@ export default function TomorrowAIPage() {
   const fetchEventForecast = async (event: Event) => {
     setIsLoading(true);
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/forecast?eventName=${encodeURIComponent(event.event_name)}&year=${event.year}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -105,7 +105,7 @@ export default function TomorrowAIPage() {
 
   const fetchEventPattern = async (event: Event, mlGroupId: string) => {
     try {
-      const token = sessionStorage.getItem('token');
+      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/tomorrow-ai/events/pattern?eventName=${encodeURIComponent(event.event_name)}&year=${event.year}&mlGroupId=${mlGroupId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });

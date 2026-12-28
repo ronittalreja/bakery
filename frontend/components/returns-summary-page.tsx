@@ -116,7 +116,7 @@ import { PeriodNav } from "@/components/ui/period-nav";
     const fetchReturns = async (month: string) => {
       setIsLoading(true);
       try {
-        const token = sessionStorage.getItem("token");
+        const token = localStorage.getItem("token") || sessionStorage.getItem("authToken");
         if (!token) {
           throw new Error("No authentication token found");
         }
@@ -260,7 +260,7 @@ import { PeriodNav } from "@/components/ui/period-nav";
       if (useDateRange) { setYtdMtdData(null); return; }
       const fetchComparison = async () => {
         try {
-          const token = sessionStorage.getItem("token");
+          const token = localStorage.getItem("token") || sessionStorage.getItem("authToken");
           if (!token) return;
           const currentYear = istYear;
           const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"}/api/credit-notes/year-comparison/${currentYear}`, {
