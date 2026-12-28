@@ -2,8 +2,8 @@
 // Creates every core table with the CORRECT production schema
 // (previously the boot block created invoices/invoice_items/credit_notes
 // with a legacy wrong shape on fresh databases).
-// store_id is nullable here because single_db hosts multiple stores in
-// one database; per-store tenant DBs use store_template.sql instead.
+// store_id is nullable so rows can be backfilled/attributed gradually;
+// all live queries scope by store_id.
 // Everything is idempotent: safe to run on existing databases.
 
 async function ensureColumn(db, table, column, type) {

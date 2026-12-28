@@ -1,5 +1,5 @@
-// Store Setup routes — super_admin only, except OAuth callback (Google
-// redirect) and /monitor (token-gated for the GitHub Action monitor).
+// Store Setup routes — super_admin only, except /monitor (token-gated
+// for the GitHub Action monitor).
 const express = require('express');
 const router = express.Router();
 const ctrl = require('../controllers/storeSetupController');
@@ -22,9 +22,6 @@ const superAdminOnly = async (req, res, next) => {
   }
 };
 
-// Public: Google OAuth redirect lands here
-router.get('/oauth/callback', ctrl.oauthCallback);
-
 // Token-gated monitor endpoint for GitHub Actions (no JWT)
 router.get('/monitor', ctrl.monitorStatus);
 
@@ -44,6 +41,7 @@ router.get('/', ctrl.listSetups);
 router.get('/sync-status', ctrl.syncStatus);
 router.get('/uploads-today', ctrl.uploadsToday);
 router.post('/run-sync', ctrl.runSync);
+router.post('/sync-store', ctrl.syncStoreNow);
 router.patch('/:id/senders', ctrl.updateSenders);
 router.get('/:id', ctrl.getSetup);
 router.patch('/:id/email-config', ctrl.saveEmailConfig);

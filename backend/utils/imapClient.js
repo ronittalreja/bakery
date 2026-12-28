@@ -1,7 +1,7 @@
 // IMAP client for store Gmail mailboxes authenticated with an app password.
-// Mirrors the subset of utils/gmailClient used by the store-setup worker and
-// the ongoing email sync: search a date/sender window, fetch message metadata
-// (subject + has-PDF), and fetch a full message's PDF attachments.
+// Used by the store-setup worker and the ongoing email sync: search a
+// date/sender window, fetch message metadata (subject + has-PDF), and fetch
+// a full message's PDF attachments.
 //
 // All functions take a connected Imap instance from connect().
 

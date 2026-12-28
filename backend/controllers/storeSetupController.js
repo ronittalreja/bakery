@@ -1,14 +1,13 @@
 const logger = require('../utils/logger').createLogger('storeSetupController');
 // Store Setup controller — powers the developer "Store Setup" wizard.
-// Step 1 creates the store (+ store_manager login); step 2 saves Gmail creds
-// and kicks off OAuth; counts/start/cancel drive the background importer.
+// Step 1 creates the store (+ store_manager login); step 2 saves the Gmail
+// app password (IMAP) and kicks off the importer.
 
 const db = require('../config/database');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const gmailOAuth = require('../utils/gmailOAuth');
 const { purgeStoreData } = require('../utils/purgeStore');
 const worker = require('../jobs/storeSetupWorker');
 
@@ -81,7 +80,7 @@ const publicSetup = (row) => {
   const { gmail_app_password, oauth_refresh_token, ...rest } = row;
   return {
     ...rest,
-    gmail_connected: !!(oauth_refresh_token || gmail_app_password),
+    gmail_connected: !!gmail_app_password,
     has_app_password: !!gmail_app_password,
     years: typeof row.years === 'string' ? JSON.parse(row.years) : row.years,
   };
@@ -226,62 +225,37 @@ const saveEmailConfig = async (req, res) => {
       [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), finalSender, req.params.id]
     );
 
-    // App-password path: verify the IMAP login and go straight to 'ready' —
-    // no Google OAuth consent screen needed (works in Gmail "testing" mode
-    // and refresh tokens never expire).
+    // App-password (IMAP) path: verify the login and go straight to 'ready'.
     const [fresh] = await db.execute('SELECT gmail_app_password FROM store_setups WHERE id = ?', [req.params.id]);
     const storedPassword = fresh[0]?.gmail_app_password;
-    if (storedPassword) {
-      try {
-        const imap = require('../utils/imapClient');
-        await imap.testLogin(finalAddress, storedPassword);
-        await db.execute(
-          `UPDATE store_setups SET status = 'ready', oauth_email = COALESCE(oauth_email, ?) WHERE id = ?`,
-          [finalAddress, req.params.id]
-        );
-        return res.json({ success: true, ready: true });
-      } catch (e) {
-        // Clear the rejected password so resubmitting without one falls
-        // through to the OAuth path instead of retrying the same bad login.
-        await db.execute(`UPDATE store_setups SET gmail_app_password = NULL, last_error = ? WHERE id = ?`,
-          [`App password login failed: ${e.message}`, req.params.id]);
-        return res.status(400).json({
-          success: false,
-          error: `Could not log in with that app password: ${e.message}. It has been cleared — resubmit without it to use Google sign-in, or fix it and try again.`,
-        });
-      }
+    if (!storedPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'Gmail app password is required — generate one at myaccount.google.com/apppasswords (needs 2-Step Verification on) and submit it here.',
+      });
     }
-
-    await db.execute(`UPDATE store_setups SET status = 'pending_oauth' WHERE id = ?`, [req.params.id]);
-    let oauth_url = null;
     try {
-      oauth_url = gmailOAuth.buildAuthUrl(Number(req.params.id));
+      const imap = require('../utils/imapClient');
+      await imap.testLogin(finalAddress, storedPassword);
+      // 'completed' setups stay completed — editing credentials must not
+      // regress the import status (the store is live, not mid-setup).
+      await db.execute(
+        `UPDATE store_setups SET status = CASE WHEN status = 'completed' THEN 'completed' ELSE 'ready' END, last_error = NULL WHERE id = ?`,
+        [req.params.id]
+      );
+      return res.json({ success: true, ready: true });
     } catch (e) {
-      return res.status(500).json({ success: false, error: `OAuth not configured: ${e.message}` });
+      // Clear the rejected password so resubmitting without one doesn't
+      // silently reuse the same bad login.
+      await db.execute(`UPDATE store_setups SET gmail_app_password = NULL, last_error = ? WHERE id = ?`,
+        [`App password login failed: ${e.message}`, req.params.id]);
+      return res.status(400).json({
+        success: false,
+        error: `Could not log in with that app password: ${e.message}. It has been cleared — fix it and try again.`,
+      });
     }
-    res.json({ success: true, oauth_url });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
-  }
-};
-
-// GET /api/store-setup/oauth/callback — PUBLIC (Google redirect)
-const oauthCallback = async (req, res) => {
-  const frontend = process.env.FRONTEND_URL || 'https://mongenie.vercel.app';
-  try {
-    const { code, state, error } = req.query;
-    if (error) throw new Error(`Google auth error: ${error}`);
-    const setupId = gmailOAuth.verifyOAuthState(state);
-    const { refresh_token, email } = await gmailOAuth.exchangeCode(code);
-    await ensureSetupTables();
-    await db.execute(
-      `UPDATE store_setups SET oauth_refresh_token = ?, oauth_email = ?, status = 'ready', last_error = NULL WHERE id = ?`,
-      [refresh_token, email, setupId]
-    );
-    res.redirect(`${frontend}/gmail-connected?setup=${setupId}`);
-  } catch (err) {
-    logger.error('OAuth callback error:', err.message);
-    res.redirect(`${process.env.FRONTEND_URL || 'https://mongenie.vercel.app'}/gmail-connected?error=${encodeURIComponent(err.message.slice(0, 120))}`);
   }
 };
 
@@ -705,6 +679,34 @@ const syncNow = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/sync-store — trigger the ongoing email sync for ONE
+// store only (body: { store_id }). Fire-and-forget like sync-now.
+const syncStoreNow = async (req, res) => {
+  try {
+    const storeId = Number(req.body?.store_id);
+    if (!storeId || !Number.isFinite(storeId)) {
+      return res.status(400).json({ success: false, error: 'store_id required' });
+    }
+    const [rows] = await db.execute(
+      `SELECT s.* FROM store_setups s
+       WHERE s.store_id = ? AND s.gmail_app_password IS NOT NULL AND s.gmail_app_password != ''
+         AND s.status NOT IN ('draft','pending_oauth')
+       ORDER BY s.id DESC LIMIT 1`,
+      [storeId]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, error: 'No sync-enabled setup found for this store' });
+    }
+    const sync = require('../jobs/storeEmailSync');
+    sync.syncStore(rows[0])
+      .then((r) => logger.debug('[sync-store] done:', JSON.stringify(r)))
+      .catch((e) => logger.error('[sync-store] failed:', e.message));
+    res.json({ success: true, started: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 // GET /api/store-setup/sync-status — per-store ongoing email sync state
 const syncStatus = async (req, res) => {
   try {
@@ -715,7 +717,7 @@ const syncStatus = async (req, res) => {
        FROM store_setups s
        JOIN stores st ON st.id = s.store_id
        LEFT JOIN store_email_sync ses ON ses.store_id = s.store_id
-       WHERE (s.oauth_refresh_token IS NOT NULL OR s.gmail_app_password IS NOT NULL)
+       WHERE s.gmail_app_password IS NOT NULL AND s.gmail_app_password != ''
        ORDER BY s.store_id`
     );
     // A 'syncing' status older than 10 min means the run died mid-sync
@@ -854,7 +856,6 @@ module.exports = {
   listSetups,
   getSetup,
   saveEmailConfig,
-  oauthCallback,
   startCounts,
   startSetup,
   retryFailed,
@@ -865,6 +866,7 @@ module.exports = {
   cancelSetup,
   deleteSetup,
   syncNow,
+  syncStoreNow,
   syncStatus,
   uploadsToday,
   runSync,

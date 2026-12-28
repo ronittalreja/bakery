@@ -145,6 +145,39 @@ export function BirthdayRegistrationPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
 
+            {/* EVENT TYPE */}
+            <div>
+              <label className="mb-2 block text-sm font-bold text-[#d4145a]">
+                What are we celebrating?
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEventType("birthday")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    eventType === "birthday"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  🎂 Birthday
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEventType("anniversary")}
+                  className={`rounded-xl border-2 p-3 font-semibold transition ${
+                    eventType === "anniversary"
+                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
+                      : "border-pink-200 bg-white/70 text-gray-600"
+                  }`}
+                >
+                  ❤️ Anniversary
+                </button>
+              </div>
+            </div>
+
             {/* NAME */}
             <div>
               <label className="mb-2 flex items-center gap-2 text-sm font-bold text-[#d4145a]">
@@ -188,39 +221,6 @@ export function BirthdayRegistrationPage() {
                 />
               </div>
             )}
-
-            {/* EVENT TYPE */}
-            <div>
-              <label className="mb-2 block text-sm font-bold text-[#d4145a]">
-                What are we celebrating?
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setEventType("birthday")}
-                  className={`rounded-xl border-2 p-3 font-semibold transition ${
-                    eventType === "birthday"
-                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
-                      : "border-pink-200 bg-white/70 text-gray-600"
-                  }`}
-                >
-                  🎂 Birthday
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setEventType("anniversary")}
-                  className={`rounded-xl border-2 p-3 font-semibold transition ${
-                    eventType === "anniversary"
-                      ? "border-[#e5005b] bg-pink-100 text-[#d4145a]"
-                      : "border-pink-200 bg-white/70 text-gray-600"
-                  }`}
-                >
-                  ❤️ Anniversary
-                </button>
-              </div>
-            </div>
 
             {/* CELEBRATION DATE */}
             <div>

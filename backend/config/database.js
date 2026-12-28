@@ -8,8 +8,8 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'monginis_db',
   port: process.env.DB_PORT || 3306,
   connectionLimit: parseInt(process.env.DB_POOL_CONNECTION_LIMIT || '40', 10),
-  // Same resilience settings as config/storePools.js — queue instead of
-  // erroring when the pool is saturated, and fail fast on unreachable DB.
+  // Queue instead of erroring when the pool is saturated, and fail fast
+  // on unreachable DB.
   waitForConnections: true,
   queueLimit: 0,
   enableKeepAlive: true,

@@ -296,7 +296,7 @@ function startHttpServer() {
 
   // Graceful shutdown: stop accepting new connections, let in-flight
   // requests finish (uploads/transactions complete or roll back), then
-  // close per-store DB pools and the main pool before exiting.
+  // close the DB pool before exiting.
   let shuttingDown = false;
   const shutdown = async (signal) => {
     if (shuttingDown) return;
@@ -311,8 +311,7 @@ function startHttpServer() {
     if (forceTimer.unref) forceTimer.unref();
 
     server.close(async () => {
-      logger.info('[server] all connections drained — closing DB pools');
-      try { await require('./config/storePools').closeAll(); } catch (e) { logger.warn('[server] storePools closeAll:', e.message); }
+      logger.info('[server] all connections drained — closing DB pool');
       try { await db.end(); } catch (e) { logger.warn('[server] db.end:', e.message); }
       clearTimeout(forceTimer);
       logger.info('[server] shutdown complete');
@@ -388,7 +387,6 @@ async function bootPrimary() {
 
   const finishPrimaryShutdown = async () => {
     logger.info('[cluster] all workers exited — closing primary DB pool');
-    try { await require('./config/storePools').closeAll(); } catch {}
     try { await db.end(); } catch (e) { logger.warn('[cluster] db.end:', e.message); }
     logger.info('[cluster] shutdown complete');
     process.exit(0);

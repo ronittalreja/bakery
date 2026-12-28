@@ -1,12 +1,13 @@
 const logger = require('../utils/logger').createLogger('storeSetupWorker');
 // Store Setup worker — runs INSIDE the Express process.
 // Phases per setup:
-//   counting: for each selected year, list Gmail messages from the store's
-//             address, fetch subjects (metadata only), classify into
-//             invoice/crdr/ros buckets, store message_ids on each task.
-//   running:  for each task, iterate stored message_ids from processed_index,
-//             fetch full message, download PDF attachments, POST them to the
-//             existing upload endpoints (self HTTP), update progress.
+//   counting: for each selected year, search the store's Gmail mailbox over
+//             IMAP (app password), fetch subjects, classify into
+//             invoice/crdr/ros buckets, store message UIDs on each task.
+//   running:  for each task, iterate stored message UIDs from
+//             processed_index, fetch full message, download PDF attachments,
+//             POST them to the existing upload endpoints (self HTTP),
+//             update progress.
 // Resumable: message_ids + processed_index persist in DB, so a restart or
 // redeploy picks up where it left off (resumeActiveSetups on boot).
 // Cancel: setup.cancel_requested is checked between messages.
@@ -14,12 +15,11 @@ const logger = require('../utils/logger').createLogger('storeSetupWorker');
 const db = require('../config/database');
 const jwt = require('jsonwebtoken');
 const { getJwtSecret } = require('../utils/jwtSecret');
-const gmail = require('../utils/gmailClient');
 const imap = require('../utils/imapClient');
 
-// Mailbox auth: OAuth refresh token (Gmail API) when present, else IMAP with
-// the store's Gmail app password.
-const useImap = (setup) => !setup.oauth_refresh_token && !!setup.gmail_app_password;
+// Mailbox auth: IMAP with the store's Gmail app password — the only
+// supported path (OAuth was removed; app passwords never expire).
+const useImap = (setup) => !!setup.gmail_app_password;
 
 const DOC_TYPES = ['invoice', 'crdr', 'ros'];
 
@@ -38,12 +38,6 @@ const setupSenders = (setup) => {
   }
   return [...new Set(list)];
 };
-
-// Gmail FROM clause: single `from:x`, multi `{from:a from:b}` (OR group), none = ''.
-const gmailSenderFilter = (senders) =>
-  senders.length === 1 ? `from:${senders[0]} `
-    : senders.length > 1 ? `{${senders.map((s) => `from:${s}`).join(' ')}} `
-    : '';
 
 // Subject markers — mirrors the Python scripts in /invoice
 const SUBJECT_MATCH = {
@@ -246,114 +240,10 @@ const runCountingImap = async (setupId, setup) => {
 const runCounting = async (setupId) => {
   const setup = await getSetup(setupId);
   if (!setup) throw new Error('setup not found');
-  if (useImap(setup)) return runCountingImap(setupId, setup);
-  if (!setup.oauth_refresh_token) throw new Error('setup missing or not OAuth-authorized');
-  const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
-  const token = setup.oauth_refresh_token;
-
-  await db.execute(`UPDATE store_setups SET status = 'counting', last_error = NULL WHERE id = ?`, [setupId]);
-
-  const doneYears = new Set();
-  // Years already counted have tasks with status 'counted' or beyond
-  const existing = await getTasks(setupId);
-  for (const t of existing) {
-    if (['counted', 'processing', 'completed', 'skipped', 'failed'].includes(t.status)) doneYears.add(t.year);
+  if (!setup.gmail_app_password) {
+    throw new Error('setup missing Gmail app password — save email config first');
   }
-
-  // ensure task rows exist for every type×year
-  for (const year of years) {
-    for (const type of DOC_TYPES) {
-      await db.execute(
-        `INSERT INTO store_setup_tasks (setup_id, doc_type, year, status)
-         VALUES (?, ?, ?, 'pending')
-         ON DUPLICATE KEY UPDATE setup_id = setup_id`,
-        [setupId, type, year]
-      );
-    }
-  }
-
-  for (const year of years) {
-    if (doneYears.has(year)) continue;
-    if (await isCancelled(setupId)) return;
-
-    const nextYear = year + 1;
-    // Optional sender filter isolates this store's mails when one Gmail
-    // receives feeds from multiple receipt*@mongini.in addresses. Includes
-    // sender_email + extra_senders (previously extra_senders was ignored here
-    // while the ongoing sync watched it — undercounted buckets).
-    const senderFilter = gmailSenderFilter(setupSenders(setup));
-    const query = `${senderFilter}has:attachment filename:pdf after:${year}/1/1 before:${nextYear}/1/1`;
-    logger.info(`[setup ${setupId}] counting year ${year}: ${query}`);
-
-    // Fast path: Gmail subject search per doc type (list calls only, ~1s each).
-    // Anything not matched goes through the metadata classifier so legacy
-    // subject formats ("INVOICE NO", "CREDIT NOTE", ...) are still caught.
-    const SUBJECT_SEARCH = {
-      invoice: 'subject:invoice-email',
-      crdr: 'subject:crdr',
-      ros: 'subject:rosreceipt',
-    };
-
-    let ids;
-    try {
-      ids = await gmail.listMessageIds(token, query);
-    } catch (err) {
-      await db.execute(`UPDATE store_setups SET status = 'failed', last_error = ? WHERE id = ?`,
-        [`count ${year}: ${err.message}`, setupId]);
-      throw err;
-    }
-
-    const buckets = { invoice: [], crdr: [], ros: [] };
-    const claimed = new Set();
-    for (const type of DOC_TYPES) {
-      try {
-        const typeIds = await gmail.listMessageIds(token, `${query} ${SUBJECT_SEARCH[type]}`);
-        for (const id of typeIds) {
-          if (!claimed.has(id)) { claimed.add(id); buckets[type].push(id); }
-        }
-      } catch (err) {
-        logger.warn(`[setup ${setupId}] subject search ${type}/${year} failed: ${err.message}`);
-      }
-      if (await isCancelled(setupId)) return;
-    }
-
-    // Metadata pass only on unmatched PDF mails (non-system PDFs + legacy subjects)
-    const leftovers = ids.filter((id) => !claimed.has(id));
-    const CONCURRENCY = 8;
-    let idx = 0;
-    const workers = Array.from({ length: CONCURRENCY }, async () => {
-      while (idx < leftovers.length) {
-        if (await isCancelled(setupId)) return;
-        const id = leftovers[idx++];
-        try {
-          const meta = await gmail.getMessageSubject(token, id);
-          const type = classifySubject(meta.subject);
-          if (type) buckets[type].push(id);
-        } catch (err) {
-          logger.warn(`[setup ${setupId}] metadata fail ${id}: ${err.message}`);
-        }
-      }
-    });
-    await Promise.all(workers);
-    if (await isCancelled(setupId)) return;
-
-    for (const type of DOC_TYPES) {
-      await db.execute(
-        `UPDATE store_setup_tasks
-         SET message_ids = ?, total_count = ?, status = 'counted'
-         WHERE setup_id = ? AND doc_type = ? AND year = ?`,
-        [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
-      );
-    }
-    logger.info(`[setup ${setupId}] year ${year} counted:`,
-      DOC_TYPES.map((t) => `${t}=${buckets[t].length}`).join(' '));
-  }
-
-  await refreshSetupStatus(setupId).catch(() => {});
-  const s = await getSetup(setupId);
-  if (s && s.status === 'counting') {
-    await db.execute(`UPDATE store_setups SET status = 'ready' WHERE id = ?`, [setupId]);
-  }
+  return runCountingImap(setupId, setup);
 };
 
 // ---------- processing phase ----------
@@ -447,26 +337,12 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
   }
 };
 
-// Walk a Gmail message payload tree collecting PDF attachment refs.
-const collectPdfAttachments = (part, out = []) => {
-  if (!part) return out;
-  if (part.filename && part.filename.toLowerCase().endsWith('.pdf') && part.body?.attachmentId) {
-    out.push({ filename: part.filename, attachmentId: part.body.attachmentId });
-  }
-  for (const p of part.parts || []) collectPdfAttachments(p, out);
-  return out;
-};
-
 const processTask = async (setup, task) => {
   await ensureTaskColumns();
-  const token = setup.oauth_refresh_token;
-  const gmailToken = token;
-  const imapMode = useImap(setup);
   const storeId = setup.store_id;
   const uploadJwt = await uploadTokenFor(setup);
-  const conn = imapMode
-    ? await imap.connect(setup.gmail_address, setup.gmail_app_password).then((c) => imap.openInbox(c).then(() => c))
-    : null;
+  const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password)
+    .then((c) => imap.openInbox(c).then(() => c));
 
   // Retry mode: task.retry_ids holds ONLY the messages being retried. The
   // main message_ids/total_count/processed_count stay untouched — retry
@@ -534,7 +410,7 @@ const processTask = async (setup, task) => {
   const processOne = async (i) => {
     const messageId = ids[i];
     try {
-      if (imapMode) {
+      {
         const msg = await imap.fetchMessage(conn, messageId);
         if (!msg) throw new Error('IMAP returned empty message');
         const type = classifySubject(msg.subject);
@@ -587,60 +463,6 @@ const processTask = async (setup, task) => {
         }
         return;
       }
-      const msg = await gmail.getMessageFull(gmailToken, messageId);
-      if (!msg?.payload) throw new Error('Gmail returned empty message');
-      const subject = (msg.payload?.headers || []).find((h) => h?.name?.toLowerCase() === 'subject')?.value || '';
-      const type = classifySubject(subject);
-      if (type !== task.doc_type) {
-        skipped++;
-        bumpRetry('skip');
-        await logItem(setup.id, task.id, messageId, null, 'skipped',
-          `subject is ${type ? `${type} doc` : 'unrecognized'} — expected ${task.doc_type}`);
-      } else {
-        const attachments = collectPdfAttachments(msg.payload);
-        if (attachments.length === 0) {
-          skipped++;
-          bumpRetry('skip');
-          await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
-        } else {
-          for (const att of attachments) {
-            if (!att) continue;
-            const attName = att.filename || `${messageId}.pdf`;
-            try {
-              const file = await gmail.getAttachment(gmailToken, messageId, att.attachmentId);
-              if (!file?.data || file.data.length === 0) {
-                skipped++;
-                bumpRetry('skip');
-                await logItem(setup.id, task.id, messageId, attName, 'skipped', 'empty attachment');
-                continue;
-              }
-              const result = await uploadPdf({
-                buffer: file.data,
-                filename: attName,
-                docType: task.doc_type,
-                storeId,
-                token: uploadJwt,
-              });
-              if (result?.__skipped) {
-                skipped++;
-                bumpRetry('skip');
-                await logItem(setup.id, task.id, messageId, attName, 'skipped', result.detail || 'already uploaded');
-              } else {
-                uploaded++;
-                bumpRetry('ok');
-                await logItem(setup.id, task.id, messageId, attName, 'uploaded');
-              }
-            } catch (err) {
-              failed++;
-              bumpRetry('bad');
-              failedIds.add(messageId);
-              lastError = `${attName}: ${err.message}`.slice(0, 500);
-              await logItem(setup.id, task.id, messageId, attName, 'failed', err.message);
-              logger.warn(`[setup ${setup.id}] upload fail ${task.doc_type}/${task.year} ${attName}: ${err.message}`);
-            }
-          }
-        }
-      }
     } catch (err) {
       failed++;
       bumpRetry('bad');
@@ -648,7 +470,7 @@ const processTask = async (setup, task) => {
       lastError = `msg ${messageId}: ${err.message}`.slice(0, 500);
       await logItem(setup.id, task.id, messageId, null, 'failed', err.message);
       logger.warn(`[setup ${setup.id}] fetch fail ${task.doc_type}/${task.year} ${messageId}: ${err.message}`);
-      if (err?.code === 401 || err?.response?.status === 401) {
+      if (err?.code === 401 || /auth|login|credentials/i.test(err?.message || '')) {
         fatalError = 'auth';
         return;
       }
@@ -675,10 +497,10 @@ const processTask = async (setup, task) => {
 
   if (fatalError === 'auth') {
     await db.execute(
-      `UPDATE store_setup_tasks SET status = 'failed', finished_at = NOW(), last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`,
+      `UPDATE store_setup_tasks SET status = 'failed', finished_at = NOW(), last_error = 'Gmail app password rejected — update it in Store Setup' WHERE id = ?`,
       [task.id]
     );
-    await db.execute(`UPDATE store_setups SET status = 'failed', last_error = 'Gmail authorization expired — reconnect Gmail' WHERE id = ?`, [setup.id]);
+    await db.execute(`UPDATE store_setups SET status = 'failed', last_error = 'Gmail app password rejected — update it in Store Setup' WHERE id = ?`, [setup.id]);
     return 'failed';
   }
   if (cancelled) {
@@ -803,7 +625,6 @@ module.exports = {
   classifySubject,
   DOC_TYPES,
   // shared with the ongoing email sync job
-  collectPdfAttachments,
   uploadPdf,
   uploadTokenFor,
   SUBJECT_MATCH,

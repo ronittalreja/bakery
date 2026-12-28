@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox } from "lucide-react"
+import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox, Settings } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -61,8 +61,8 @@ interface Setup {
   ros_pending?: number
 }
 
-type Step = "list" | "store" | "email" | "oauth-wait" | "counts" | "progress"
-type Tab = "import" | "sync"
+type Step = "list" | "store" | "email" | "counts" | "progress"
+type Tab = "import" | "sync" | "config"
 
 interface SyncStore {
   store_id: number
@@ -119,6 +119,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [senderDraft, setSenderDraft] = useState("")
   const [senderTarget, setSenderTarget] = useState<number | null>(null)
   const [senderBusy, setSenderBusy] = useState(false)
+  const [storeSyncBusy, setStoreSyncBusy] = useState<number | null>(null)
+
+  // Edit-config tab state
+  const [cfgSetupId, setCfgSetupId] = useState<number | null>(null)
+  const [cfgGmail, setCfgGmail] = useState("")
+  const [cfgSender, setCfgSender] = useState("")
+  const [cfgAppPw, setCfgAppPw] = useState("")
+  const [cfgYears, setCfgYears] = useState<number[]>([2024, 2025, 2026])
   const [setups, setSetups] = useState<Setup[]>([])
   const [setup, setSetup] = useState<Setup | null>(null)
   const [tasks, setTasks] = useState<SetupTask[]>([])
@@ -142,8 +150,6 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [senderEmail, setSenderEmail] = useState("")
   const [appPassword, setAppPassword] = useState("")
   const [years, setYears] = useState<number[]>([2024, 2025, 2026])
-  const [oauthUrl, setOauthUrl] = useState("")
-  const [copied, setCopied] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Setup | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
@@ -269,6 +275,68 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyOpen, setups])
 
+  // Per-store sync trigger (Email Sync card button)
+  const handleStoreSync = async (s: SyncStore) => {
+    setStoreSyncBusy(s.store_id)
+    setError("")
+    try {
+      await apiClient("/api/store-setup/sync-store", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: s.store_id }),
+      })
+      setTimeout(fetchSyncStatus, 3000)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setStoreSyncBusy(null)
+    }
+  }
+
+  // Edit-config tab: load a setup's current values into the form
+  const openConfig = (id: number) => {
+    const s = setups.find((x) => x.id === id)
+    setCfgSetupId(id)
+    setCfgGmail(s?.gmail_address || "")
+    setCfgSender(s?.sender_email || "")
+    setCfgAppPw("")
+    setCfgYears(s?.years?.length ? s.years : [2024, 2025, 2026])
+    setError("")
+  }
+
+  // Save config → verify app password → auto-trigger sync for THIS store only
+  const handleSaveConfig = async () => {
+    const s = setups.find((x) => x.id === cfgSetupId)
+    if (!s) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${s.id}/email-config`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gmail_address: cfgGmail.trim(),
+          sender_email: cfgSender.trim() || undefined,
+          gmail_app_password: cfgAppPw || undefined,
+          years: cfgYears,
+        }),
+      })
+      setCfgAppPw("")
+      // Fire the ongoing sync for just this store
+      await apiClient("/api/store-setup/sync-store", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: s.store_id }),
+      }).catch(() => {})
+      fetchSetups()
+      fetchSyncStatus()
+    } catch (e: any) {
+      setError(e.message || "Failed to save config")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleSyncNow = async () => {
     setSyncBusy(true)
     setError("")
@@ -342,42 +410,19 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     setError("")
     setBusy(true)
     try {
-      const data = await apiClient<{ success: boolean; oauth_url?: string; ready?: boolean }>(`/api/store-setup/${setup.id}/email-config`, {
+      const data = await apiClient<{ success: boolean; ready?: boolean }>(`/api/store-setup/${setup.id}/email-config`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
         body: JSON.stringify({ gmail_address: gmailAddress.trim(), sender_email: senderEmail.trim() || undefined, gmail_app_password: appPassword || undefined, years }),
       })
-      if (data.oauth_url) {
-        setOauthUrl(data.oauth_url)
-        setStep("oauth-wait")
-        startOAuthPolling(setup.id)
-      } else {
-        // App-password login verified — mailbox is ready, skip Google sign-in
-        setStep("counts")
-        kickCounts(setup.id)
-      }
+      // App-password login verified — mailbox is ready
+      setStep("counts")
+      kickCounts(setup.id)
     } catch (err: any) {
       setError(err.message || "Failed to save email config")
     } finally {
       setBusy(false)
     }
-  }
-
-  const startOAuthPolling = (id: number) => {
-    stopPolling()
-    pollRef.current = setInterval(async () => {
-      try {
-        const d = await fetchDetail(id)
-        if (d.setup.status === "ready" || d.setup.gmail_connected) {
-          stopPolling()
-          setStep("counts")
-          kickCounts(id)
-        } else if (d.setup.status === "failed") {
-          stopPolling()
-          setError(d.setup.last_error || "OAuth failed")
-        }
-      } catch { /* keep polling */ }
-    }, 3000)
   }
 
   const kickCounts = async (id: number) => {
@@ -553,24 +598,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       setSenderEmail(d.setup.sender_email || "")
       setYears(d.setup.years?.length ? d.setup.years : [2024, 2025, 2026])
       switch (d.setup.status) {
+        case "pending_oauth":
         case "draft": setStep("email"); break
-        case "pending_oauth": {
-          // regenerate the auth path — app password if saved, else OAuth URL
-          const r = await apiClient<{ success: boolean; oauth_url?: string; ready?: boolean }>(`/api/store-setup/${s.id}/email-config`, {
-            method: "PATCH",
-            headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ gmail_address: d.setup.gmail_address }),
-          })
-          if (r.oauth_url) {
-            setOauthUrl(r.oauth_url)
-            setStep("oauth-wait")
-            startOAuthPolling(s.id)
-          } else {
-            setStep("counts")
-            kickCounts(s.id)
-          }
-          break
-        }
         case "ready": setStep("counts"); kickCounts(s.id); break
         case "counting":
           // re-kick counting in case the worker died mid-pass, then poll
@@ -632,7 +661,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     stopPolling()
     setSetup(null); setTasks([]); setError("")
     setStoreId(""); setStoreName(""); setLocation(""); setPassword("")
-    setGmailAddress(""); setSenderEmail(""); setAppPassword(""); setOauthUrl("")
+    setGmailAddress(""); setSenderEmail(""); setAppPassword("")
     setStep("list")
     fetchSetups()
   }
@@ -685,6 +714,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           >
             <Inbox className="h-4 w-4" /> Email Sync
           </Button>
+          <Button
+            variant={tab === "config" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setTab("config")}
+            className="flex items-center gap-2"
+          >
+            <Settings className="h-4 w-4" /> Edit Config
+          </Button>
         </div>
 
         {/* TAB: ongoing email sync status (GitHub Action driven) */}
@@ -694,14 +731,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               <CardTitle className="flex items-center gap-2"><Inbox className="h-5 w-5" /> Ongoing Email Sync</CardTitle>
               <CardDescription>
                 New receipt emails are picked up automatically every 30 min (GitHub Action) and uploaded to each store.
-                Uses the Gmail sign-in approved during setup — no app passwords needed.
+                Uses the Gmail app password saved during setup — no Google sign-in needed.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex justify-end gap-2">
                 <Button onClick={handleSyncNow} disabled={syncBusy || syncReportBusy} size="sm" variant="outline" className="flex items-center gap-2">
                   {syncBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-                  Sync Now
+                  Sync All Now
                 </Button>
                 <Button onClick={handleRunSync} disabled={syncBusy || syncReportBusy} size="sm" className="flex items-center gap-2">
                   {syncReportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
@@ -750,9 +787,20 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         {s.last_error && <p className="text-xs text-red-500 truncate max-w-xs">{s.last_error}</p>}
                       </div>
                       <div className="sm:text-right space-y-1 shrink-0">
-                        <Badge variant={s.status === "syncing" ? "default" : s.status === "auth_error" || s.status === "error" ? "destructive" : "secondary"}>
-                          {s.status || "never synced"}
-                        </Badge>
+                        <div className="flex items-center gap-2 sm:justify-end">
+                          <Badge variant={s.status === "syncing" ? "default" : s.status === "auth_error" || s.status === "error" ? "destructive" : "secondary"}>
+                            {s.status || "never synced"}
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[11px]"
+                            disabled={storeSyncBusy === s.store_id || s.status === "syncing"}
+                            onClick={() => handleStoreSync(s)}
+                          >
+                            {storeSyncBusy === s.store_id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Sync"}
+                          </Button>
+                        </div>
                         <p className="text-xs text-slate-500">
                           {s.last_sync_at ? `Last: ${new Date(s.last_sync_at).toLocaleString()}` : "Never"}
                         </p>
@@ -824,6 +872,80 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   </div>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* TAB: edit store email config — save re-verifies the app password
+            and auto-triggers an email sync for that store only */}
+        {tab === "config" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> Edit Store Config</CardTitle>
+              <CardDescription>
+                Update a store's Gmail app password / sender details. Saving verifies the login and immediately runs an email sync for that store only.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Store</Label>
+                <select
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={cfgSetupId ?? ""}
+                  onChange={(e) => e.target.value && openConfig(Number(e.target.value))}
+                >
+                  <option value="">Select a store…</option>
+                  {setups.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.store_code} — {s.store_name || ""} ({s.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {cfgSetupId && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="cfgGmail">Gmail Address</Label>
+                    <Input id="cfgGmail" type="email" value={cfgGmail} onChange={(e) => setCfgGmail(e.target.value)} placeholder="store@gmail.com" required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cfgSender">Sender Address <span className="text-slate-400 font-normal">(receipt address or any custom sender)</span></Label>
+                    <Input id="cfgSender" type="email" list="cfg-sender-options" value={cfgSender} onChange={(e) => setCfgSender(e.target.value)} placeholder="e.g., receipt5@mongini.in" />
+                    <datalist id="cfg-sender-options">
+                      {["receipt@mongini.in", "receipt1@mongini.in", "receipt2@mongini.in", "receipt3@mongini.in", "receipt4@mongini.in", "receipt5@mongini.in"].map((s) => (
+                        <option key={s} value={s} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cfgAppPw">Gmail App Password</Label>
+                    <Input id="cfgAppPw" type="password" value={cfgAppPw} onChange={(e) => setCfgAppPw(e.target.value)} placeholder="Leave blank to keep the saved password" />
+                    <p className="text-xs text-slate-400">Blank keeps the existing password — it is re-verified on save either way.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Years of data in mail</Label>
+                    <div className="flex flex-wrap gap-3">
+                      {YEARS.map((y) => (
+                        <label key={y} className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={cfgYears.includes(y)}
+                            onChange={(e) => setCfgYears(e.target.checked ? [...cfgYears, y] : cfgYears.filter((v) => v !== y))}
+                            className="rounded"
+                          />
+                          {y}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button onClick={handleSaveConfig} disabled={busy || !cfgGmail || cfgYears.length === 0} className="flex-1">
+                      {busy ? "Saving & syncing…" : "Save & Sync Now"}
+                    </Button>
+                    <Button variant="outline" onClick={() => setCfgSetupId(null)}>Clear</Button>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         )}
@@ -915,7 +1037,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Step 2 — Gmail & Data Range</CardTitle>
-              <CardDescription>Paste the store's Gmail app password — it powers both the historical import and the daily email sync. Leave it empty to use Google sign-in instead.</CardDescription>
+              <CardDescription>Paste the store's Gmail app password — it powers both the historical import and the daily email sync. Generate one at myaccount.google.com/apppasswords (requires 2-Step Verification on the Google account).</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -940,7 +1062,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="appPw">Gmail App Password</Label>
-                <Input id="appPw" type="password" value={appPassword} onChange={(e) => setAppPassword(e.target.value)} placeholder="16-character app password (recommended)" />
+                <Input id="appPw" type="password" value={appPassword} onChange={(e) => setAppPassword(e.target.value)} placeholder="16-character app password" required />
               </div>
               <div className="space-y-2">
                 <Label>Years of data in mail</Label>
@@ -964,46 +1086,6 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 </Button>
                 <Button variant="outline" onClick={resetToList}>Cancel</Button>
               </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* STEP 3: OAuth approval wait — link is sent to the STORE OWNER */}
-        {tab === "import" && step === "oauth-wait" && (
-          <Card>
-            <CardContent className="py-10 text-center space-y-4">
-              <Mail className="h-10 w-10 mx-auto text-primary" />
-              <h2 className="text-xl font-semibold">Send verification link to store owner</h2>
-              <p className="text-slate-600 max-w-md mx-auto">
-                Copy this link and send it to the store owner (WhatsApp/SMS). They open it on <b>their</b> phone,
-                sign in with <b>{gmailAddress}</b>, and tap approve — just like an OTP. This screen continues automatically once approved.
-              </p>
-              {oauthUrl && (
-                <div className="max-w-md mx-auto space-y-2">
-                  <div className="flex gap-2">
-                    <Input readOnly value={oauthUrl} className="text-xs min-w-0 flex-1" onFocus={(e) => e.target.select()} />
-                    <Button
-                      variant="outline"
-                      onClick={() => { navigator.clipboard.writeText(oauthUrl); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
-                    >
-                      {copied ? "Copied!" : "Copy"}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    Link expires in 30 minutes — if it lapses, go back and resubmit step 2 to generate a fresh one.
-                  </p>
-                </div>
-              )}
-              <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin" /> Waiting for approval…
-              </div>
-              <Button
-                variant="ghost" size="sm"
-                onClick={() => { stopPolling(); setStep("email") }}
-                className="flex items-center gap-2 mx-auto"
-              >
-                <ArrowLeft className="h-4 w-4" /> Back — edit credentials / resend link
-              </Button>
             </CardContent>
           </Card>
         )}
