@@ -241,13 +241,18 @@ const processImapMessage = async (setup, msg, source, ctx) => {
 // Ongoing sync for app-password (IMAP) setups. No Gmail history API exists on
 // IMAP, so each run searches FROM the watched senders SINCE last_sync_at
 // (2-day lookback on first run) and dedupes on RFC Message-ID.
-const syncStoreImap = async (setup, state) => {
+const syncStoreImap = async (setup, state, opts = {}) => {
   const storeId = setup.store_id;
   const seen = new Set(Array.isArray(state?.seen_ids) ? state.seen_ids : (typeof state?.seen_ids === 'string' ? JSON.parse(state.seen_ids || '[]') : []));
 
   await saveState(storeId, { status: 'syncing', last_error: null });
 
-  const sinceDate = state?.last_sync_at ? new Date(state.last_sync_at) : new Date(Date.now() - 2 * 24 * 3600 * 1000);
+  // opts.sinceDays forces a lookback window (edit-config "sync last 2 days");
+  // otherwise resume from last_sync_at with a 2-day first-run lookback.
+  const sinceDays = Number(opts.sinceDays);
+  const sinceDate = Number.isFinite(sinceDays) && sinceDays > 0
+    ? new Date(Date.now() - sinceDays * 24 * 3600 * 1000)
+    : (state?.last_sync_at ? new Date(state.last_sync_at) : new Date(Date.now() - 2 * 24 * 3600 * 1000));
   const sy = sinceDate.getUTCFullYear();
   const sm = String(sinceDate.getUTCMonth() + 1).padStart(2, '0');
   const sd = String(sinceDate.getUTCDate()).padStart(2, '0');
@@ -348,7 +353,7 @@ const syncStoreImap = async (setup, state) => {
   }
 };
 
-const syncStore = async (setup) => {
+const syncStore = async (setup, opts = {}) => {
   await ensureSyncTable();
   await ensureSyncColumns();
   const storeId = setup.store_id;
@@ -361,7 +366,7 @@ const syncStore = async (setup) => {
     return { storeId, skipped: 'already syncing' };
   }
 
-  return syncStoreImap(setup, state);
+  return syncStoreImap(setup, state, opts);
 };
 
 // Sync every store that has a Gmail app password configured.

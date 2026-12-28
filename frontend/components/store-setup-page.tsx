@@ -39,6 +39,7 @@ interface Setup {
   store_name?: string
   gmail_address?: string
   sender_email?: string
+  extra_senders?: string | null
   gmail_connected: boolean
   has_app_password: boolean
   years?: number[]
@@ -124,9 +125,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   // Edit-config tab state
   const [cfgSetupId, setCfgSetupId] = useState<number | null>(null)
   const [cfgGmail, setCfgGmail] = useState("")
-  const [cfgSender, setCfgSender] = useState("")
   const [cfgAppPw, setCfgAppPw] = useState("")
-  const [cfgYears, setCfgYears] = useState<number[]>([2024, 2025, 2026])
+  const [cfgExtras, setCfgExtras] = useState<string[]>([])
+  const [cfgExtraDraft, setCfgExtraDraft] = useState("")
   const [setups, setSetups] = useState<Setup[]>([])
   const [setup, setSetup] = useState<Setup | null>(null)
   const [tasks, setTasks] = useState<SetupTask[]>([])
@@ -298,13 +299,24 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     const s = setups.find((x) => x.id === id)
     setCfgSetupId(id)
     setCfgGmail(s?.gmail_address || "")
-    setCfgSender(s?.sender_email || "")
     setCfgAppPw("")
-    setCfgYears(s?.years?.length ? s.years : [2024, 2025, 2026])
+    setCfgExtras(parseExtras(s?.extra_senders))
+    setCfgExtraDraft("")
     setError("")
   }
 
-  // Save config → verify app password → auto-trigger sync for THIS store only
+  const addCfgExtra = () => {
+    const v = cfgExtraDraft.trim().toLowerCase()
+    if (!v.includes("@")) { setError("Enter a valid email address"); return }
+    if (!cfgExtras.includes(v)) setCfgExtras([...cfgExtras, v])
+    setCfgExtraDraft("")
+  }
+
+  const removeCfgExtra = (email: string) => {
+    setCfgExtras(cfgExtras.filter((e) => e !== email))
+  }
+
+  // Save config → verify app password → sync the last 2 days for THIS store
   const handleSaveConfig = async () => {
     const s = setups.find((x) => x.id === cfgSetupId)
     if (!s) return
@@ -316,17 +328,16 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           gmail_address: cfgGmail.trim(),
-          sender_email: cfgSender.trim() || undefined,
           gmail_app_password: cfgAppPw || undefined,
-          years: cfgYears,
+          extra_senders: cfgExtras,
         }),
       })
       setCfgAppPw("")
-      // Fire the ongoing sync for just this store
+      // Re-scan the last 2 days of mail for just this store
       await apiClient("/api/store-setup/sync-store", {
         method: "POST",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ store_id: s.store_id }),
+        body: JSON.stringify({ store_id: s.store_id, days: 2 }),
       }).catch(() => {})
       fetchSetups()
       fetchSyncStatus()
@@ -883,7 +894,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> Edit Store Config</CardTitle>
               <CardDescription>
-                Update a store's Gmail app password / sender details. Saving verifies the login and immediately runs an email sync for that store only.
+                Update a store's Gmail app password and extra sender addresses. Saving verifies the login and syncs the last 2 days of mail for that store only. All receipt*@mongini.in senders are always watched.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -909,38 +920,39 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                     <Input id="cfgGmail" type="email" value={cfgGmail} onChange={(e) => setCfgGmail(e.target.value)} placeholder="store@gmail.com" required />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="cfgSender">Sender Address <span className="text-slate-400 font-normal">(receipt address or any custom sender)</span></Label>
-                    <Input id="cfgSender" type="email" list="cfg-sender-options" value={cfgSender} onChange={(e) => setCfgSender(e.target.value)} placeholder="e.g., receipt5@mongini.in" />
-                    <datalist id="cfg-sender-options">
-                      {["receipt@mongini.in", "receipt1@mongini.in", "receipt2@mongini.in", "receipt3@mongini.in", "receipt4@mongini.in", "receipt5@mongini.in"].map((s) => (
-                        <option key={s} value={s} />
-                      ))}
-                    </datalist>
+                    <Label htmlFor="cfgExtra">Other Sender Emails <span className="text-slate-400 font-normal">(extra addresses checked for documents)</span></Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="cfgExtra"
+                        type="email"
+                        value={cfgExtraDraft}
+                        onChange={(e) => setCfgExtraDraft(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCfgExtra() } }}
+                        placeholder="e.g., billing@franchisor.com"
+                      />
+                      <Button type="button" variant="outline" onClick={addCfgExtra} disabled={!cfgExtraDraft.trim()}>
+                        Add
+                      </Button>
+                    </div>
+                    {cfgExtras.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {cfgExtras.map((em) => (
+                          <Badge key={em} variant="secondary" className="flex items-center gap-1">
+                            {em}
+                            <button type="button" onClick={() => removeCfgExtra(em)} className="text-slate-400 hover:text-slate-700" aria-label={`Remove ${em}`}>×</button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="cfgAppPw">Gmail App Password</Label>
                     <Input id="cfgAppPw" type="password" value={cfgAppPw} onChange={(e) => setCfgAppPw(e.target.value)} placeholder="Leave blank to keep the saved password" />
                     <p className="text-xs text-slate-400">Blank keeps the existing password — it is re-verified on save either way.</p>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Years of data in mail</Label>
-                    <div className="flex flex-wrap gap-3">
-                      {YEARS.map((y) => (
-                        <label key={y} className="flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={cfgYears.includes(y)}
-                            onChange={(e) => setCfgYears(e.target.checked ? [...cfgYears, y] : cfgYears.filter((v) => v !== y))}
-                            className="rounded"
-                          />
-                          {y}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
                   <div className="flex gap-2">
-                    <Button onClick={handleSaveConfig} disabled={busy || !cfgGmail || cfgYears.length === 0} className="flex-1">
-                      {busy ? "Saving & syncing…" : "Save & Sync Now"}
+                    <Button onClick={handleSaveConfig} disabled={busy || !cfgGmail} className="flex-1">
+                      {busy ? "Saving & syncing…" : "Save & Sync Last 2 Days"}
                     </Button>
                     <Button variant="outline" onClick={() => setCfgSetupId(null)}>Clear</Button>
                   </div>

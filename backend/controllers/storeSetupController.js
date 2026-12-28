@@ -196,7 +196,7 @@ const getSetup = async (req, res) => {
 const saveEmailConfig = async (req, res) => {
   try {
     await ensureSetupTables();
-    const { gmail_address, gmail_app_password, years, sender_email } = req.body || {};
+    const { gmail_address, gmail_app_password, years, sender_email, extra_senders } = req.body || {};
     const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
     const existing = rows[0];
@@ -205,12 +205,14 @@ const saveEmailConfig = async (req, res) => {
     }
 
     const finalAddress = (gmail_address || existing.gmail_address || '').trim().toLowerCase();
+    // Years only matter for the one-time historical import — the edit-config
+    // flow no longer asks for them, so keep whatever is already stored.
     const finalYears = Array.isArray(years) && years.length
       ? years.map(Number).filter((y) => y >= 2000 && y <= 2100)
       : (typeof existing.years === 'string' ? JSON.parse(existing.years || '[]') : (existing.years || []));
 
-    if (!finalAddress || !finalYears.length) {
-      return res.status(400).json({ success: false, error: 'Gmail address and at least one year are required' });
+    if (!finalAddress) {
+      return res.status(400).json({ success: false, error: 'Gmail address is required' });
     }
 
     let finalSender = sender_email !== undefined ? (sender_email || null) : existing.sender_email;
@@ -218,11 +220,23 @@ const saveEmailConfig = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Sender address must be a valid email (e.g., receipt@mongini.in) or left empty' });
     }
 
+    // Extra watched senders — same validation as PATCH /:id/senders.
+    // Absent = keep existing; [] = clear the list.
+    let finalExtras = null;
+    if (Array.isArray(extra_senders)) {
+      const clean = [...new Set(extra_senders.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+      const bad = clean.filter((e) => !/.+@.+\..+/.test(e));
+      if (bad.length) {
+        return res.status(400).json({ success: false, error: `Invalid email address(es): ${bad.join(', ')}` });
+      }
+      finalExtras = JSON.stringify(clean);
+    }
+
     await db.execute(
       `UPDATE store_setups
-       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, sender_email = ?, last_error = NULL
+       SET gmail_address = ?, gmail_app_password = COALESCE(?, gmail_app_password), years = ?, sender_email = ?, extra_senders = COALESCE(?, extra_senders), last_error = NULL
        WHERE id = ?`,
-      [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), finalSender, req.params.id]
+      [finalAddress, gmail_app_password || null, JSON.stringify(finalYears), finalSender, finalExtras, req.params.id]
     );
 
     // App-password (IMAP) path: verify the login and go straight to 'ready'.
@@ -697,8 +711,12 @@ const syncStoreNow = async (req, res) => {
     if (!rows.length) {
       return res.status(404).json({ success: false, error: 'No sync-enabled setup found for this store' });
     }
+    // Optional `days` lookback — e.g. the edit-config save passes 2 to
+    // re-scan the last two days of mail instead of only new arrivals.
+    const days = Number(req.body?.days);
+    const opts = Number.isFinite(days) && days > 0 ? { sinceDays: days } : undefined;
     const sync = require('../jobs/storeEmailSync');
-    sync.syncStore(rows[0])
+    sync.syncStore(rows[0], opts)
       .then((r) => logger.debug('[sync-store] done:', JSON.stringify(r)))
       .catch((e) => logger.error('[sync-store] failed:', e.message));
     res.json({ success: true, started: true });
