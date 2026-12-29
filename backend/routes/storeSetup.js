@@ -42,6 +42,7 @@ router.get('/sync-status', ctrl.syncStatus);
 router.get('/uploads-today', ctrl.uploadsToday);
 router.post('/run-sync', ctrl.runSync);
 router.post('/sync-store', ctrl.syncStoreNow);
+router.post('/noninbox', ctrl.startNonInbox);
 router.patch('/:id/senders', ctrl.updateSenders);
 router.get('/:id', ctrl.getSetup);
 router.patch('/:id/email-config', ctrl.saveEmailConfig);

@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox, Settings } from "lucide-react"
+import { ArrowLeft, Mail, Store, CheckCircle, XCircle, Loader2, Play, Ban, RefreshCw, Trash2, Zap, Inbox, Settings, Archive } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -43,6 +43,7 @@ interface Setup {
   gmail_connected: boolean
   has_app_password: boolean
   years?: number[]
+  run_kind?: string
   status: string
   last_error?: string
   task_total?: number
@@ -121,6 +122,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [senderTarget, setSenderTarget] = useState<number | null>(null)
   const [senderBusy, setSenderBusy] = useState(false)
   const [storeSyncBusy, setStoreSyncBusy] = useState<number | null>(null)
+  // Non-inbox backfill dialog state
+  const [nonInboxStore, setNonInboxStore] = useState<SyncStore | null>(null)
+  const [nonInboxYears, setNonInboxYears] = useState<number[]>([2025, 2026])
+  const [nonInboxBusy, setNonInboxBusy] = useState(false)
 
   // Edit-config tab state
   const [cfgSetupId, setCfgSetupId] = useState<number | null>(null)
@@ -361,6 +366,29 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       setError(e.message)
     } finally {
       setSyncBusy(false)
+    }
+  }
+
+  // Non-inbox backfill: count archived/labeled mail (All Mail minus INBOX)
+  // for the chosen years, then auto-upload — same machinery as import.
+  const handleStartNonInbox = async () => {
+    if (!nonInboxStore || nonInboxYears.length === 0) return
+    setNonInboxBusy(true)
+    setError("")
+    try {
+      const data = await apiClient<{ success: boolean; setup_id: number }>("/api/store-setup/noninbox", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: nonInboxStore.store_id, years: nonInboxYears }),
+      })
+      setNonInboxStore(null)
+      setTab("import")
+      // Drop straight into the run's counts/progress UI — same as import.
+      await resumeSetup({ id: data.setup_id } as Setup)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setNonInboxBusy(false)
     }
   }
 
@@ -811,6 +839,15 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           >
                             {storeSyncBusy === s.store_id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Sync"}
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[11px]"
+                            title="Backfill archived/labeled mail — counts All Mail minus INBOX, then imports"
+                            onClick={() => { setNonInboxStore(s); setNonInboxYears([2025, 2026]) }}
+                          >
+                            <Archive className="h-3 w-3 mr-1" />Non-Inbox
+                          </Button>
                         </div>
                         <p className="text-xs text-slate-500">
                           {s.last_sync_at ? `Last: ${new Date(s.last_sync_at).toLocaleString()}` : "Never"}
@@ -989,6 +1026,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                       <Badge variant={s.status === "completed" ? "default" : s.status === "failed" ? "destructive" : "secondary"} className={s.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}>
                         {s.status}
                       </Badge>
+                      {s.run_kind === "noninbox" && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-400 text-amber-600">
+                          non-inbox
+                        </Badge>
+                      )}
                       <Button size="sm" variant="outline" onClick={() => resumeSetup(s)}>
                         {s.status === "completed" ? "View" : "Resume"}
                       </Button>
@@ -1474,8 +1516,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             <AlertDialogHeader>
               <AlertDialogTitle className="text-red-600">Delete this setup?</AlertDialogTitle>
               <AlertDialogDescription className="space-y-2">
-                <p>This permanently removes the setup, the store, its login and <strong>ALL of its data</strong> (invoices, credit notes, ROS, sales, stock). The Store ID is freed for reuse.</p>
-                <p className="text-red-600 font-medium">This action cannot be undone.</p>
+                {deleteTarget?.run_kind === "noninbox" ? (
+                  <p>This removes only the non-inbox backfill run and its progress. The store and all its data are untouched.</p>
+                ) : (
+                  <>
+                    <p>This permanently removes the setup, the store, its login and <strong>ALL of its data</strong> (invoices, credit notes, ROS, sales, stock). The Store ID is freed for reuse.</p>
+                    <p className="text-red-600 font-medium">This action cannot be undone.</p>
+                  </>
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -1486,6 +1534,48 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* Non-inbox backfill — pick years, then count+import archived/labeled mail */}
+        <Dialog open={!!nonInboxStore} onOpenChange={(o) => { if (!o) setNonInboxStore(null) }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Archive className="h-5 w-5" /> Non-Inbox Import</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Backfill <strong>{nonInboxStore?.store_name || nonInboxStore?.store_code}</strong> ({nonInboxStore?.store_code}) —
+                scans Gmail <strong>All Mail</strong> and imports only emails that are <strong>not in INBOX</strong>
+                (archived, or filed under labels / other folders). Anything already in INBOX is skipped —
+                the regular sync covers that.
+              </p>
+              <div className="space-y-2">
+                <Label>Years to scan</Label>
+                <div className="flex flex-wrap gap-3">
+                  {YEARS.map((y) => (
+                    <label key={y} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={nonInboxYears.includes(y)}
+                        onChange={(e) => setNonInboxYears(e.target.checked ? [...nonInboxYears, y] : nonInboxYears.filter((v) => v !== y))}
+                        className="rounded"
+                      />
+                      {y}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-slate-500">
+                Counting runs first, then uploads start automatically. Progress appears in the Import tab like a normal import.
+              </p>
+              <div className="flex gap-2">
+                <Button onClick={handleStartNonInbox} disabled={nonInboxBusy || nonInboxYears.length === 0} className="flex-1">
+                  {nonInboxBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start"}
+                </Button>
+                <Button variant="outline" onClick={() => setNonInboxStore(null)}>Cancel</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   )

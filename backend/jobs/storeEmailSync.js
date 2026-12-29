@@ -56,6 +56,12 @@ const ensureSyncTable = async () => {
     ros INT DEFAULT 0,
     PRIMARY KEY (store_id, day)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // run_kind marks store_setups rows: 'import' = the store's real mailbox
+  // config, 'noninbox' = archived-mail backfill runs (same mailbox — must
+  // NOT be synced as separate stores).
+  try {
+    await db.execute(`ALTER TABLE store_setups ADD COLUMN run_kind VARCHAR(20) NOT NULL DEFAULT 'import'`);
+  } catch { /* column exists or table missing — the sync query will surface it */ }
   tableEnsured = true;
 };
 
@@ -412,6 +418,7 @@ const syncAllStores = async () => {
     `SELECT s.* FROM store_setups s
      WHERE s.gmail_app_password IS NOT NULL AND s.gmail_app_password != ''
        AND s.status NOT IN ('draft','pending_oauth')
+       AND COALESCE(s.run_kind, 'import') = 'import'
      ORDER BY s.id`
   );
   const results = [];

@@ -215,7 +215,28 @@ const runCountingImap = async (setupId, setup) => {
       });
       const uids = await imap.searchUids(conn, criteria);
       const metas = await imap.fetchMeta(conn, uids);
-      const pdfs = metas.filter((m) => m.hasPdf);
+
+      // run_kind 'noninbox': count ONLY mail absent from INBOX — archived
+      // or filed under labels/other folders. UIDs are folder-scoped so the
+      // diff runs on RFC Message-IDs: fetch INBOX metas for the same
+      // window, keep All-Mail messages whose Message-ID isn't in that set.
+      let scoped = metas;
+      if (setup.run_kind === 'noninbox') {
+        if (mailbox === 'INBOX') {
+          scoped = []; // no wider folder — nothing can be proven non-INBOX
+        } else {
+          try {
+            await imap.openMailbox(conn, 'INBOX');
+            const inboxUids = await imap.searchUids(conn, criteria);
+            const inboxMetas = await imap.fetchMeta(conn, inboxUids);
+            const inboxIds = new Set(inboxMetas.map((m) => m.messageId).filter(Boolean));
+            scoped = metas.filter((m) => m.messageId && !inboxIds.has(m.messageId));
+          } finally {
+            await imap.openMailbox(conn, mailbox);
+          }
+        }
+      }
+      const pdfs = scoped.filter((m) => m.hasPdf);
 
       const buckets = { invoice: [], crdr: [], ros: [] };
       for (const m of pdfs) {
@@ -242,6 +263,11 @@ const runCountingImap = async (setupId, setup) => {
   const s = await getSetup(setupId);
   if (s && s.status === 'counting') {
     await db.execute(`UPDATE store_setups SET status = 'ready' WHERE id = ?`, [setupId]);
+  }
+  // Non-inbox backfill runs chain straight into upload — no manual start.
+  const after = await getSetup(setupId);
+  if (after?.run_kind === 'noninbox' && after.status === 'ready' && !after.cancel_requested) {
+    startProcessing(setupId);
   }
 };
 

@@ -11,14 +11,17 @@ CREATE TABLE IF NOT EXISTS store_setups (
   oauth_email VARCHAR(255) DEFAULT NULL,
   oauth_refresh_token TEXT DEFAULT NULL,
   years JSON DEFAULT NULL,                        -- e.g. [2024,2025,2026]
+  run_kind VARCHAR(20) NOT NULL DEFAULT 'import', -- 'import' = store onboarding; 'noninbox' = archived/labeled-mail backfill
   status ENUM('draft','pending_oauth','ready','counting','running','completed','failed','cancelled')
     DEFAULT 'draft',
   cancel_requested TINYINT(1) DEFAULT 0,
   last_error TEXT DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_setup_store (store_id),
-  INDEX idx_setup_status (status)
+  -- NOTE: no unique key on store_id — noninbox backfill runs are extra
+  -- setups per store (existing installs get uq_setup_store dropped lazily)
+  INDEX idx_setup_status (status),
+  INDEX idx_setup_store (store_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS store_setup_tasks (

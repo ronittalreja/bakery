@@ -70,6 +70,18 @@ const ensureSetupTables = async () => {
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
+  try {
+    await db.execute(`ALTER TABLE store_setups ADD COLUMN run_kind VARCHAR(20) NOT NULL DEFAULT 'import'`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+  }
+  // Non-inbox backfill runs are additional setups per store — the
+  // one-setup-per-store unique key must go (ignored if already dropped).
+  try {
+    await db.execute(`ALTER TABLE store_setups DROP INDEX uq_setup_store`);
+  } catch (e) {
+    if (e.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw e;
+  }
   tablesEnsured = true;
 };
 
@@ -598,6 +610,20 @@ const deleteSetup = async (req, res) => {
     const setup = rows[0];
     const storeId = setup.store_id;
 
+    // Non-inbox runs share the store with its real import setup — deleting
+    // one must NEVER touch the store or its data. Remove only the run.
+    if (setup.run_kind === 'noninbox') {
+      await connection.execute(
+        `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
+        [setup.id]
+      );
+      await connection.execute('DELETE FROM store_setup_item_log WHERE setup_id = ?', [setup.id]);
+      await connection.execute('DELETE FROM store_setup_tasks WHERE setup_id = ?', [setup.id]);
+      await connection.execute('DELETE FROM store_setups WHERE id = ?', [setup.id]);
+      await connection.commit();
+      return res.json({ success: true, store_deleted: false, note: 'Non-inbox run deleted — store untouched' });
+    }
+
     // Stop any running work first
     await connection.execute(
       `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
@@ -642,6 +668,25 @@ const resetSetup = async (req, res) => {
     }
     const setup = rows[0];
     const storeId = setup.store_id;
+
+    // Non-inbox runs share the store with its real import — "reset" here
+    // only clears THIS run's tasks so it can recount. Store data and the
+    // ongoing-sync state belong to the real setup and stay untouched.
+    if (setup.run_kind === 'noninbox') {
+      await connection.execute(
+        `UPDATE store_setups SET cancel_requested = 1, status = 'cancelled' WHERE id = ?`,
+        [setup.id]
+      );
+      await connection.beginTransaction();
+      await connection.execute('DELETE FROM store_setup_item_log WHERE setup_id = ?', [setup.id]);
+      await connection.execute('DELETE FROM store_setup_tasks WHERE setup_id = ?', [setup.id]);
+      await connection.execute(
+        `UPDATE store_setups SET status = 'ready', last_error = NULL, cancel_requested = 0 WHERE id = ?`,
+        [setup.id]
+      );
+      await connection.commit();
+      return res.json({ success: true });
+    }
 
     // Stop any running work first — workers check cancel between messages
     await connection.execute(
@@ -714,6 +759,7 @@ const syncStoreNow = async (req, res) => {
       `SELECT s.* FROM store_setups s
        WHERE s.store_id = ? AND s.gmail_app_password IS NOT NULL AND s.gmail_app_password != ''
          AND s.status NOT IN ('draft','pending_oauth')
+         AND COALESCE(s.run_kind, 'import') = 'import'
        ORDER BY s.id DESC LIMIT 1`,
       [storeId]
     );
@@ -751,6 +797,7 @@ const syncStatus = async (req, res) => {
        JOIN stores st ON st.id = s.store_id
        LEFT JOIN store_email_sync ses ON ses.store_id = s.store_id
        WHERE s.gmail_app_password IS NOT NULL AND s.gmail_app_password != ''
+         AND COALESCE(s.run_kind, 'import') = 'import'
        ORDER BY s.store_id`
     );
     // A 'syncing' status older than 10 min means the run died mid-sync
@@ -884,6 +931,65 @@ const monitorStatus = async (req, res) => {
   }
 };
 
+// POST /api/store-setup/noninbox — start an archived/labeled-mail backfill
+// for an EXISTING store. Creates a run_kind='noninbox' setup row that copies
+// the store's Gmail credentials, counts only mail absent from INBOX (All
+// Mail minus INBOX, per year), then auto-chains into upload. The run shows
+// up in the import list with the same counts/progress UI as a normal import.
+const startNonInbox = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const storeId = Number(req.body?.store_id);
+    const years = [...new Set(
+      (Array.isArray(req.body?.years) ? req.body.years : [])
+        .map((y) => Number(y))
+        .filter((y) => Number.isInteger(y) && y >= 2000 && y <= 2100)
+    )].sort((a, b) => a - b);
+    if (!Number.isFinite(storeId) || storeId <= 0) {
+      return res.status(400).json({ success: false, error: 'store_id required' });
+    }
+    if (!years.length) {
+      return res.status(400).json({ success: false, error: 'Select at least one year' });
+    }
+    const [src] = await db.execute(
+      `SELECT id, gmail_address, gmail_app_password, sender_email, extra_senders
+       FROM store_setups
+       WHERE store_id = ? AND gmail_app_password IS NOT NULL AND gmail_app_password != ''
+       ORDER BY id DESC LIMIT 1`,
+      [storeId]
+    );
+    if (!src.length) {
+      return res.status(404).json({ success: false, error: 'No Gmail setup found for this store' });
+    }
+    const [active] = await db.execute(
+      `SELECT id, status FROM store_setups
+       WHERE store_id = ? AND run_kind = 'noninbox' AND status IN ('counting','ready','running')`,
+      [storeId]
+    );
+    if (active.length) {
+      return res.status(409).json({
+        success: false,
+        error: `A non-inbox run is already ${active[0].status} for this store (setup #${active[0].id})`,
+      });
+    }
+    const [ins] = await db.execute(
+      `INSERT INTO store_setups
+       (store_id, gmail_address, gmail_app_password, sender_email, extra_senders, years, status, run_kind)
+       VALUES (?, ?, ?, ?, ?, ?, 'ready', 'noninbox')`,
+      [
+        storeId, src[0].gmail_address, src[0].gmail_app_password,
+        src[0].sender_email ?? null, src[0].extra_senders ?? null,
+        JSON.stringify(years),
+      ]
+    );
+    const setupId = ins.insertId;
+    worker.startCounting(setupId);
+    res.json({ success: true, setup_id: setupId });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 module.exports = {
   createSetup,
   listSetups,
@@ -891,6 +997,7 @@ module.exports = {
   saveEmailConfig,
   startCounts,
   startSetup,
+  startNonInbox,
   retryFailed,
   retryTask,
   getItemLogs,

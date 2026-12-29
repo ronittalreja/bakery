@@ -29,6 +29,14 @@ async function up() {
 
   await addColumn('store_setups', 'sender_email VARCHAR(255) DEFAULT NULL AFTER gmail_address');
   await addColumn('store_setups', 'extra_senders JSON DEFAULT NULL AFTER sender_email');
+  await addColumn('store_setups', `run_kind VARCHAR(20) NOT NULL DEFAULT 'import'`);
+  // Non-inbox backfill runs are extra setups per store — drop the
+  // one-setup-per-store unique key (ignored if already gone).
+  try {
+    await db.execute('ALTER TABLE store_setups DROP INDEX uq_setup_store');
+  } catch (e) {
+    if (e.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw e;
+  }
   await addColumn('store_setup_tasks', 'failed_message_ids MEDIUMTEXT DEFAULT NULL AFTER skipped_count');
   for (const col of [
     'retry_ids MEDIUMTEXT DEFAULT NULL',
