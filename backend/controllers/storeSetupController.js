@@ -430,25 +430,6 @@ const getItemLogs = async (req, res) => {
   }
 };
 
-// Skips that can NEVER succeed on retry — pure dedupe and structural
-// problems. Skips carrying an error indicator (deadlock, duplicate key,
-// timeout...) ARE retryable even though the endpoint labeled them "no new".
-const SKIP_PERMANENT = [
-  /^already uploaded:/i,
-  /^no new [\w -]+ uploaded\.?\s*$/i,
-  /no pdf attachments/i,
-  /empty attachment/i,
-  /subject is .+expected/i,
-];
-const SKIP_ERRORISH = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i;
-// "already exists from a different file/PDF" skips are the ROS-stub case —
-// the real document was blocked by an auto-created stub and now replaces it,
-// so these ARE worth re-delivering.
-const SKIP_REPASS = /already exists from a different|different pdf|from different file/i;
-const skipIsRetryable = (detail) =>
-  !!detail && (SKIP_REPASS.test(detail) ||
-    (SKIP_ERRORISH.test(detail) && !SKIP_PERMANENT.some((p) => p.test(detail))));
-
 // POST /api/store-setup/:id/retry-task — reprocess ONE task's failed and/or
 // retryable-skipped messages as a SIDE retry: the task's main
 // processed/total counters are untouched; progress shows in retry_done/
@@ -476,18 +457,21 @@ const retryTask = async (req, res) => {
 
     // Latest outcome per (message, file) — rows come id DESC so first seen wins.
     const [logRows] = await db.execute(
-      'SELECT message_id, filename, status, detail FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
+      'SELECT message_id, filename, status FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
       [taskId]
     );
     const seenFiles = new Set();
-    const perMsg = new Map(); // message_id -> { failed, skipped } (any retryable row)
+    const perMsg = new Map(); // message_id -> { failed, skipped }
     for (const r of logRows) {
       const key = `${r.message_id}|${r.filename || ''}`;
       if (seenFiles.has(key)) continue;
       seenFiles.add(key);
       const m = perMsg.get(r.message_id) || { failed: false, skipped: false };
       if (r.status === 'failed') m.failed = true;
-      else if (r.status === 'skipped' && skipIsRetryable(r.detail)) m.skipped = true;
+      // EVERY skipped file is re-checked — the upload endpoints re-verify
+      // each doc, so ROS-stub replacements and healed docs upload while true
+      // duplicates skip again cheaply.
+      else if (r.status === 'skipped') m.skipped = true;
       perMsg.set(r.message_id, m);
     }
 
@@ -559,10 +543,10 @@ const retryTask = async (req, res) => {
   }
 };
 
-// POST /api/store-setup/:id/repass-skipped — re-deliver every retryable
-// skipped message across ALL tasks of this setup in one worker run.
-// Covers the ROS-stub case ("already exists from a different file") plus
-// errorish skips; true duplicates stay excluded.
+// POST /api/store-setup/:id/repass-skipped — re-deliver EVERY skipped
+// message across ALL tasks of this setup in one worker run. Each file is
+// re-checked by the upload endpoints: ROS-stub replacements and healed docs
+// upload, already-imported duplicates skip again at the endpoint.
 const repassSkipped = async (req, res) => {
   try {
     await ensureSetupTables();
@@ -583,7 +567,7 @@ const repassSkipped = async (req, res) => {
       // Skip tasks with a retry already in flight
       if (t.retry_total > 0 && ['pending', 'counted', 'processing'].includes(t.status)) continue;
       const [logRows] = await db.execute(
-        'SELECT message_id, filename, status, detail FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
+        'SELECT message_id, filename, status FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
         [t.id]
       );
       const seenFiles = new Set();
@@ -592,7 +576,7 @@ const repassSkipped = async (req, res) => {
         const key = `${r.message_id}|${r.filename || ''}`;
         if (seenFiles.has(key)) continue;
         seenFiles.add(key);
-        if (r.status === 'skipped' && skipIsRetryable(r.detail)) msgIds.add(r.message_id);
+        if (r.status === 'skipped') msgIds.add(r.message_id);
       }
       if (!msgIds.size) continue;
       const ids = [...msgIds];
@@ -610,7 +594,7 @@ const repassSkipped = async (req, res) => {
     }
 
     if (!queued) {
-      return res.status(400).json({ success: false, error: 'Nothing to re-pass — no retryable skipped files' });
+      return res.status(400).json({ success: false, error: 'Nothing to re-pass — no skipped files in this setup' });
     }
 
     await db.execute(

@@ -639,9 +639,9 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
-  // Re-pass every retryable skipped file across ALL tasks of this setup —
-  // covers ROS-stub replacements ("already exists from a different file")
-  // and errorish skips; true duplicates stay excluded.
+  // Re-pass EVERY skipped file across ALL tasks of this setup — each is
+  // re-checked by the upload endpoints; ROS-stub replacements and healed
+  // docs upload, already-imported duplicates skip again at the endpoint.
   const handleRepassSkipped = async () => {
     if (!setup) return
     setError("")
@@ -1342,7 +1342,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 )}
                 {totals.skipped > 0 && !["running", "counting"].includes(setup?.status || "") && (
                   <Button variant="outline" onClick={handleRepassSkipped} disabled={busy} className="flex items-center gap-2 text-sky-700 border-sky-300"
-                    title="Re-pass every retryable skipped file across all tasks — heals files blocked by ROS stubs; true duplicates stay skipped">
+                    title="Re-pass every skipped file across all tasks — each is re-checked by the upload endpoints; already-imported docs skip again">
                     <RefreshCw className="h-4 w-4" /> {busy ? "Re-passing..." : `Re-pass ${totals.skipped} Skipped`}
                   </Button>
                 )}
