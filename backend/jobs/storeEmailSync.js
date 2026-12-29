@@ -305,8 +305,13 @@ const syncStoreImap = async (setup, state, opts = {}) => {
       await imap.openMailbox(conn, mailBox);
     }
 
+    // opts.ignoreSeen — manual re-pass mode: reprocess messages already in
+    // seen_ids. Doc-level dedupe at the upload endpoints still prevents true
+    // duplicates; this only re-feeds files that were skipped/failed before
+    // (e.g. ROS-stub replacement, transient upload errors).
+    const ignoreSeen = !!opts.ignoreSeen;
     const fresh = metas
-      .filter((m) => m.hasPdf && m.messageId && !seen.has(m.messageId)
+      .filter((m) => m.hasPdf && m.messageId && (ignoreSeen || !seen.has(m.messageId))
         && !(inboxIds && inboxIds.has(m.messageId)))
       .slice(0, MAX_MESSAGES_PER_RUN);
 
