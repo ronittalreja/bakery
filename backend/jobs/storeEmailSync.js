@@ -262,16 +262,39 @@ const syncStoreImap = async (setup, state, opts = {}) => {
     conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
     // All Mail includes labeled/archived mail that never hits INBOX.
     // No UIDs are persisted here (dedupe is by RFC Message-ID), so the
-    // wider folder is safe.
-    await imap.openAllMail(conn);
+    // wider folder is safe. Keep the opened folder name — UIDs fetched
+    // below only resolve inside it.
+    const { name: mailBox } = await imap.openAllMail(conn);
 
-    const uids = await imap.searchUids(conn, imap.buildCriteria({
+    const criteria = imap.buildCriteria({
       senders: senderList(setup),
       since: { y: sy, m: parseInt(sm, 10), d: parseInt(sd, 10) },
-    }));
+    });
+    const uids = await imap.searchUids(conn, criteria);
     const metas = await imap.fetchMeta(conn, uids);
+
+    // opts.nonInboxOnly — backfill mode: process ONLY mail that is not in
+    // INBOX (archived / filed under labels / other folders). UIDs are
+    // folder-scoped so the diff runs on RFC Message-IDs: collect the
+    // Message-IDs present in INBOX for the same window and exclude them.
+    let inboxIds = null;
+    if (opts.nonInboxOnly) {
+      inboxIds = new Set();
+      try {
+        await imap.openMailbox(conn, 'INBOX');
+        const inboxUids = await imap.searchUids(conn, criteria);
+        const inboxMetas = await imap.fetchMeta(conn, inboxUids);
+        for (const m of inboxMetas) if (m.messageId) inboxIds.add(m.messageId);
+      } catch (e) {
+        logger.warn(`[sync] store ${storeId} INBOX diff failed (${e.message}) — processing all-mail set anyway`);
+        inboxIds = null;
+      }
+      await imap.openMailbox(conn, mailBox);
+    }
+
     const fresh = metas
-      .filter((m) => m.hasPdf && m.messageId && !seen.has(m.messageId))
+      .filter((m) => m.hasPdf && m.messageId && !seen.has(m.messageId)
+        && !(inboxIds && inboxIds.has(m.messageId)))
       .slice(0, MAX_MESSAGES_PER_RUN);
 
     let uploaded = 0, skipped = 0, failed = 0, processed = 0;

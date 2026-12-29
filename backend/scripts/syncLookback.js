@@ -4,12 +4,14 @@
 //
 // Usage (from backend/):
 //   node scripts/localUploadServer.js          # terminal 1 — receives uploads on :5000
-//   node scripts/syncLookback.js <store_id|all|R3309> <days>
+//   node scripts/syncLookback.js <store_id|all|R3309> <days> [noninbox]
 //
 // Examples:
 //   node scripts/syncLookback.js 1 30     # store_id 1, last 30 days
 //   node scripts/syncLookback.js R3309 30 # by store code
 //   node scripts/syncLookback.js all 7    # every sync-enabled store
+//   node scripts/syncLookback.js R3309 365 noninbox
+//     # ONLY archived/labeled/other-folder mail — skips anything in INBOX
 //
 // Prints each store's result plus every file uploaded — including the
 // TARGET store (store-code routing inside PDFs can send a file to a
@@ -88,9 +90,13 @@ const resolveSetups = async (arg) => {
 const main = async () => {
   const arg = process.argv[2];
   const days = Number(process.argv[3]);
+  const nonInboxOnly = ['noninbox', 'non-inbox', 'archived', 'labels'].includes(
+    String(process.argv[4] || '').toLowerCase()
+  );
   if (!arg || !Number.isFinite(days) || days <= 0) {
-    console.log('Usage: node scripts/syncLookback.js <store_id|all|STORE_CODE> <days>');
+    console.log('Usage: node scripts/syncLookback.js <store_id|all|STORE_CODE> <days> [noninbox]');
     console.log('  e.g. node scripts/syncLookback.js R3309 30');
+    console.log('       node scripts/syncLookback.js R3309 365 noninbox  # archived/labeled mail only');
     process.exit(1);
   }
 
@@ -100,7 +106,7 @@ const main = async () => {
     process.exit(1);
   }
 
-  console.log(`Syncing ${setups.length} store(s), lookback ${days} days (All Mail)...\n`);
+  console.log(`Syncing ${setups.length} store(s), lookback ${days} days (All Mail${nonInboxOnly ? ', non-INBOX only' : ''})...\n`);
 
   for (const setup of setups) {
     const label = `${setup.store_name || setup.store_code || ''} (${setup.store_code || setup.store_id}) [store_id=${setup.store_id}, setup=${setup.id}]`;
@@ -109,7 +115,7 @@ const main = async () => {
 
     let result;
     try {
-      result = await sync.syncStore(setup, { sinceDays: days });
+      result = await sync.syncStore(setup, { sinceDays: days, nonInboxOnly });
     } catch (e) {
       result = { error: e.message };
     }
