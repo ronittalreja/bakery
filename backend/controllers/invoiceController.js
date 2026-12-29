@@ -117,11 +117,11 @@ const insertInvoiceRecord = async (parsedData, storeId, fileName, existingInvoic
         throw new Error(`Invoice stub ${invoiceId} no longer exists`);
       }
       await connection.execute(
-        `UPDATE invoices SET file_reference = ?, total_amount = ?, status = COALESCE(status, ?),
+        `UPDATE invoices SET file_reference = ?, total_amount = ?, invoice_date = ?, store = ?, status = COALESCE(status, ?),
            source = COALESCE(source, ?), imap_uid = COALESCE(imap_uid, ?),
            imap_message_id = COALESCE(imap_message_id, ?), imap_filename = COALESCE(imap_filename, ?)
          WHERE id = ?`,
-        [fileName, parsedData.totalAmount, 'uploaded',
+        [fileName, parsedData.totalAmount, parsedData.invoiceDate, parsedData.store, 'uploaded',
          sourceMeta?.source || null, sourceMeta?.imapUid || null,
          sourceMeta?.imapMessageId || null, sourceMeta?.imapFilename || null, invoiceId]
       );

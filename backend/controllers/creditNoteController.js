@@ -185,6 +185,33 @@ const uploadCreditNoteHandler = async (req, res) => {
         logger.debug('Credit notes table structure:', tableStructure);
         
         const storeId = effectiveStoreId;
+
+        // ROS receipts auto-create header-only stubs (reason='ROS RECEIPT',
+        // no items, no file) when a bill arrives before its credit-note PDF.
+        // The real document is authoritative — drop the stub(s) for this
+        // number so the parsed rows below replace them.
+        // checkAndUpdateCreditNoteStatus (after insert) re-marks them
+        // 'cleared' and re-links ros_receipt_cleared_items to the new ids.
+        const [rosStubs] = await db.execute(
+          `SELECT id FROM credit_notes WHERE credit_note_number = ? AND store_id = ? AND reason = 'ROS RECEIPT'`,
+          [creditNote.creditNoteNumber, storeId]
+        );
+        if (rosStubs.length) {
+          const stubIds = rosStubs.map(s => s.id);
+          const ph = stubIds.map(() => '?').join(',');
+          await db.execute(
+            `DELETE FROM ros_receipt_cleared_items WHERE item_type = 'credit_note' AND item_id IN (${ph})`,
+            stubIds
+          );
+          const [del] = await db.execute(
+            `DELETE FROM credit_notes WHERE id IN (${ph}) AND store_id = ?`,
+            [...stubIds, storeId]
+          );
+          if (del.affectedRows) {
+            logger.debug(`Replaced ${del.affectedRows} ROS stub credit note(s) for ${creditNote.creditNoteNumber} with the real document`);
+          }
+        }
+
         const entryReturnDate = creditNote.returnDate || creditNote.date;
         const [existing] = await db.execute(
           'SELECT id, cloudinary_url FROM credit_notes WHERE credit_note_number = ? AND date = ? AND store_id = ? AND DATE(COALESCE(return_date, date)) = ?',
