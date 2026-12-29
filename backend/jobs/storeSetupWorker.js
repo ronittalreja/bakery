@@ -308,19 +308,22 @@ const uploadTokenFor = async (setup) => {
 
 const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 0, sourceRef = null }) => {
   const route = UPLOAD_ROUTES[docType];
-  const form = new FormData();
-  form.append('store_id', String(storeId)); // before file so multer parses it first
-  // mailparser/IMAP can hand back a binary string — Blob would utf8-encode
-  // it and corrupt the PDF. Normalize to bytes first.
-  const buf = typeof buffer === 'string' ? Buffer.from(buffer, 'binary') : buffer;
-  form.append(route.field, new Blob([buf || Buffer.alloc(0)], { type: 'application/pdf' }), filename);
-  // Email-source reference — lets the backend re-fetch this exact attachment
-  // from the store's mailbox later (Cloudinary is only a 7-day backup).
-  if (sourceRef?.uid) form.append('imap_uid', String(sourceRef.uid));
-  if (sourceRef?.messageId) form.append('imap_message_id', String(sourceRef.messageId));
-  if (sourceRef?.filename || filename) form.append('imap_filename', String(sourceRef.filename || filename));
-  if (sourceRef) form.append('source', 'email');
+  if (!route) throw new Error(`uploadPdf: unknown docType "${docType}"`);
+  const safeName = filename ? String(filename) : 'upload.pdf';
   try {
+    const form = new FormData();
+    form.append('store_id', String(storeId)); // before file so multer parses it first
+    // mailparser/IMAP can hand back a binary string — Blob would utf8-encode
+    // it and corrupt the PDF. Normalize to bytes first.
+    const buf = typeof buffer === 'string' ? Buffer.from(buffer, 'binary') : buffer;
+    const bytes = Buffer.isBuffer(buf) ? buf : (buf && typeof buf === 'object' ? Buffer.from(buf) : Buffer.alloc(0));
+    form.append(route.field, new Blob([bytes], { type: 'application/pdf' }), safeName);
+    // Email-source reference — lets the backend re-fetch this exact attachment
+    // from the store's mailbox later (Cloudinary is only a 7-day backup).
+    if (sourceRef?.uid) form.append('imap_uid', String(sourceRef.uid));
+    if (sourceRef?.messageId) form.append('imap_message_id', String(sourceRef.messageId));
+    if (sourceRef?.filename || safeName) form.append('imap_filename', String(sourceRef.filename || safeName));
+    if (sourceRef) form.append('source', 'email');
     const res = await fetch(`${baseUrl()}${route.path}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
@@ -461,8 +464,8 @@ const processTask = async (setup, task) => {
           await logItem(setup.id, task.id, messageId, null, 'skipped', 'no PDF attachments in message');
         } else {
           for (const att of msg.attachments || []) {
-            if (!att) continue;
-            const attName = att.filename || `${messageId}.pdf`;
+            if (!att || typeof att !== 'object') continue;
+            const attName = att.filename ? String(att.filename) : `${messageId}.pdf`;
             try {
               if (!att.data || att.data.length === 0) {
                 skipped++;

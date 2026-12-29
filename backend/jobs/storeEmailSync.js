@@ -203,13 +203,20 @@ const processImapMessage = async (setup, msg, source, ctx) => {
   const refName = source?.messageId || source?.uid || 'message';
 
   let uploaded = 0, skipped = 0, failed = 0;
-  for (const att of msg.attachments || []) {
-    if (!att?.data?.length) { skipped++; continue; }
+  const attList = Array.isArray(msg.attachments) ? msg.attachments : [];
+  for (const [idx, att] of attList.entries()) {
+    // Reply/forward mail can carry odd attachment entries (nulls, rfc822
+    // parts, empty bodies) — skip anything that isn't a usable PDF blob
+    // instead of letting one bad part fail the whole message.
+    if (!att || typeof att !== 'object') { skipped++; continue; }
+    const data = att.data;
+    if (!data || !data.length) { skipped++; continue; }
+    const attName = att.filename ? String(att.filename) : `${refName}-${idx + 1}.pdf`;
     try {
       let targetStoreId = setup.store_id;
       let targetToken = ctx.uploadJwt;
       try {
-        const codes = await extractPdfStoreCodes(att.data);
+        const codes = await extractPdfStoreCodes(data);
         if (codes.length === 1) {
           const mapped = ctx.codeMap?.get(codes[0]);
           if (mapped && mapped !== setup.store_id) {
@@ -220,25 +227,25 @@ const processImapMessage = async (setup, msg, source, ctx) => {
       } catch { /* routing is best-effort — fall back to own store */ }
 
       const up = await worker.uploadPdf({
-        buffer: att.data,
-        filename: att.filename || `${refName}.pdf`,
+        buffer: data,
+        filename: attName,
         docType,
         storeId: targetStoreId,
         token: targetToken,
-        sourceRef: { uid: source?.uid, messageId: source?.messageId, filename: att.filename },
+        sourceRef: { uid: source?.uid, messageId: source?.messageId, filename: attName },
       });
       const imapMsgId = source?.messageId || String(source?.uid || '');
       if (up?.__skipped) {
         skipped++;
-        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId: imapMsgId, status: 'duplicate', detail: up.detail });
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: attName, messageId: imapMsgId, status: 'duplicate', detail: up.detail });
       } else {
         uploaded++;
-        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: att.filename, messageId: imapMsgId, status: 'uploaded' });
+        await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: attName, messageId: imapMsgId, status: 'uploaded' });
       }
     } catch (err) {
       failed++;
-      logger.warn(`[sync] store ${setup.store_id} upload fail ${att?.filename}: ${err.message}`);
-      await logUpload({ sourceStoreId: setup.store_id, storeId: setup.store_id, docType, filename: att?.filename, messageId: source?.messageId || String(source?.uid || ''), status: 'failed', detail: err.message });
+      logger.warn(`[sync] store ${setup.store_id} upload fail ${attName}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`);
+      await logUpload({ sourceStoreId: setup.store_id, storeId: setup.store_id, docType, filename: attName, messageId: source?.messageId || String(source?.uid || ''), status: 'failed', detail: err.message });
     }
   }
   return { uploaded, skipped, failed, docType };

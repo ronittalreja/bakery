@@ -216,11 +216,22 @@ const fetchMessage = (imap, uid) =>
         const parsed = await simpleParser(Buffer.from(raw, 'binary'));
         const attachments = (parsed.attachments || [])
           .filter((a) => a && (/pdf/i.test(a.contentType || '') || /\.pdf$/i.test(a.filename || '')))
-          .map((a) => ({
-            filename: a.filename || 'attachment.pdf',
-            contentType: a.contentType || 'application/pdf',
-            data: a.content,
-          }));
+          .map((a) => {
+            // mailparser can hand back content as a binary string, a Buffer,
+            // or (for odd MIME parts) something else entirely — normalize to
+            // a Buffer so downstream code never sees a null/stream/odd type.
+            let data = a.content;
+            if (data == null) data = Buffer.alloc(0);
+            else if (typeof data === 'string') data = Buffer.from(data, 'binary');
+            else if (!Buffer.isBuffer(data)) {
+              try { data = Buffer.from(data); } catch { data = Buffer.alloc(0); }
+            }
+            return {
+              filename: a.filename ? String(a.filename) : 'attachment.pdf',
+              contentType: a.contentType || 'application/pdf',
+              data,
+            };
+          });
         resolve({
           subject: parsed.subject || '',
           messageId: parsed.messageId || `uid:${uid}`,
