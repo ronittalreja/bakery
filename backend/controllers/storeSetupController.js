@@ -475,11 +475,18 @@ const retryTask = async (req, res) => {
       perMsg.set(r.message_id, m);
     }
 
-    const wantsFailed = scope === 'failed' || scope === 'all';
-    const wantsSkipped = scope === 'skipped' || scope === 'all';
-    const retryIds = [...perMsg.entries()]
-      .filter(([, m]) => (wantsFailed && m.failed) || (wantsSkipped && m.skipped))
-      .map(([id]) => id);
+    // Targeted repass: message_ids re-delivers specific messages regardless
+    // of scope — powers the per-file "Re-pass" button in the log dialog.
+    const targeted = Array.isArray(req.body?.message_ids)
+      ? [...new Set(req.body.message_ids.filter((x) => typeof x === 'string' && x))]
+      : null;
+    const wantsFailed = targeted ? true : (scope === 'failed' || scope === 'all');
+    const wantsSkipped = targeted ? true : (scope === 'skipped' || scope === 'all');
+    const retryIds = targeted
+      ? targeted.filter((id) => perMsg.has(id))
+      : [...perMsg.entries()]
+          .filter(([, m]) => (wantsFailed && m.failed) || (wantsSkipped && m.skipped))
+          .map(([id]) => id);
 
     let ids = retryIds;
     let decFailed = 0;
@@ -493,7 +500,7 @@ const retryTask = async (req, res) => {
         if (wantsFailed && m.failed) decFailed++;
         if (wantsSkipped && m.skipped) decSkipped++;
       }
-    } else {
+    } else if (!targeted) {
       // Fallback for tasks processed before item logging existed
       try {
         const parsed = JSON.parse(t.failed_message_ids || 'null');
@@ -537,7 +544,7 @@ const retryTask = async (req, res) => {
       [req.params.id]
     );
     worker.startProcessing(Number(req.params.id));
-    res.json({ success: true, mode: 'retry', retry_count: ids.length, scope });
+    res.json({ success: true, mode: 'retry', retry_count: ids.length, scope, targeted: !!targeted });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

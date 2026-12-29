@@ -660,6 +660,49 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  // Re-pass ALL skipped files in ONE task (doc_type × year card).
+  const handleRepassTask = async (t: SetupTask) => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/retry-task`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: t.id, scope: "skipped" }),
+      })
+      await fetchDetail(setup.id)
+      startProgressPolling(setup.id)
+      if (logTask?.id === t.id) fetchItemLogs(t.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Re-pass specific messages — the per-file button in the log dialog.
+  // Re-delivers the whole email; every attachment is re-checked.
+  const handleRepassMessages = async (messageIds: (string | number)[]) => {
+    if (!setup || !logTask || !messageIds.length) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/retry-task`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: logTask.id, message_ids: messageIds.map(String) }),
+      })
+      await fetchItemLogs(logTask.id)
+      await fetchDetail(setup.id)
+      startProgressPolling(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const startProgressPolling = (id: number) => {
     stopPolling()
     let tick = 0
@@ -1288,34 +1331,50 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               <div className="space-y-2 max-h-80 overflow-y-auto">
                 {tasks.map((t) => {
                   const pct = t.total_count ? Math.round((t.processed_count / t.total_count) * 100) : 0
+                  const taskRunning = ["pending", "counted", "processing"].includes(t.status)
                   return (
-                    <button
+                    <div
                       key={t.id}
-                      type="button"
-                      onClick={() => openTaskLogs(t)}
-                      className="w-full text-left border rounded-lg p-3 space-y-1 hover:border-primary/50 hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="w-full border rounded-lg p-3 space-y-1 hover:border-primary/50 hover:bg-slate-50 transition-colors flex items-start gap-2"
                     >
-                      <div className="flex flex-wrap justify-between gap-2 text-sm">
-                        <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
-                        <span className="text-slate-500 text-right">
-                          {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
-                          {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
-                          {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
-                          {(t.retry_total || 0) > 0 && (
-                            <span className="text-amber-600 font-medium">
-                              {" · retry "}{t.retry_done || 0}/{t.retry_total}
-                              {(t.retry_done || 0) >= (t.retry_total || 0) && (t.retry_total || 0) > 0 && (
-                                <span className="text-slate-500 font-normal">
-                                  {" "}(✓{t.retry_ok || 0} ✗{t.retry_bad || 0}{(t.retry_skip || 0) > 0 ? ` skip ${t.retry_skip}` : ""})
-                                </span>
-                              )}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      <Progress value={pct} className="h-1.5" />
-                      {t.last_error && <p className="text-xs text-red-500 truncate">{t.last_error}</p>}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => openTaskLogs(t)}
+                        className="flex-1 min-w-0 text-left space-y-1 cursor-pointer"
+                      >
+                        <div className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-medium">{DOC_LABELS[t.doc_type]} {t.year}</span>
+                          <span className="text-slate-500 text-right">
+                            {t.status} · {t.processed_count}/{t.total_count} · ↑{t.uploaded_count}
+                            {t.failed_count > 0 && <span className="text-red-600"> · ✗{t.failed_count}</span>}
+                            {t.skipped_count > 0 && <span className="text-slate-400"> · skip {t.skipped_count}</span>}
+                            {(t.retry_total || 0) > 0 && (
+                              <span className="text-amber-600 font-medium">
+                                {" · retry "}{t.retry_done || 0}/{t.retry_total}
+                                {(t.retry_done || 0) >= (t.retry_total || 0) && (t.retry_total || 0) > 0 && (
+                                  <span className="text-slate-500 font-normal">
+                                    {" "}(✓{t.retry_ok || 0} ✗{t.retry_bad || 0}{(t.retry_skip || 0) > 0 ? ` skip ${t.retry_skip}` : ""})
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <Progress value={pct} className="h-1.5" />
+                        {t.last_error && <p className="text-xs text-red-500 truncate">{t.last_error}</p>}
+                      </button>
+                      {t.skipped_count > 0 && !taskRunning && !["running", "counting"].includes(setup?.status || "") && (
+                        <button
+                          type="button"
+                          onClick={() => handleRepassTask(t)}
+                          disabled={busy}
+                          title="Re-pass every skipped file in this task — each is re-checked by the upload endpoints"
+                          className="shrink-0 self-center text-xs px-2 py-1 rounded border border-sky-300 text-sky-700 hover:bg-sky-50 flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Re-pass {t.skipped_count}
+                        </button>
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -1434,7 +1493,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                           )}
                           {skippedN > 0 && (
                             <Button size="sm" variant="outline" onClick={() => handleRetryTask("skipped")} disabled={busy} className="text-slate-600 border-slate-300">
-                              <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry Skipped ({skippedN})
+                              <RefreshCw className="h-3.5 w-3.5 mr-1" /> Re-pass Skipped ({skippedN})
                             </Button>
                           )}
                         </div>
@@ -1457,6 +1516,17 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                         <div className="text-right shrink-0">
                           <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${statusBadge(l.status)}`}>{statusLabel(l.status)}</span>
                           <div className="text-[10px] text-slate-400 mt-0.5">{l.created_at ? new Date(l.created_at).toLocaleString() : ""}</div>
+                          {!retryRunning && (l.status === "skipped" || l.status === "failed") && l.message_id && (
+                            <button
+                              type="button"
+                              onClick={() => handleRepassMessages([l.message_id])}
+                              disabled={busy}
+                              title="Re-pass this file — re-delivers its email and re-checks every attachment"
+                              className="mt-1 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border border-sky-300 text-sky-700 hover:bg-sky-50 disabled:opacity-50"
+                            >
+                              <RefreshCw className="h-2.5 w-2.5" /> Re-pass
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
