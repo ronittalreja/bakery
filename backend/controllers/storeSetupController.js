@@ -768,11 +768,18 @@ const syncStoreNow = async (req, res) => {
     }
     // Optional `days` lookback — e.g. the edit-config save passes 2 to
     // re-scan the last two days of mail instead of only new arrivals.
+    // `force: true` reprocesses messages already in seen_ids — doc-level
+    // dedupe at the upload endpoints still skips true duplicates, and
+    // previously-skipped files (e.g. ROS-stub replacements) get another pass.
     const days = Number(req.body?.days);
-    const opts = Number.isFinite(days) && days > 0 ? { sinceDays: days } : undefined;
+    const force = req.body?.force === true || req.body?.force === 'true' || req.body?.force === 1;
+    const opts = {};
+    if (Number.isFinite(days) && days > 0) opts.sinceDays = days;
+    if (force) opts.ignoreSeen = true;
+    const syncOpts = Object.keys(opts).length ? opts : undefined;
     const startedAt = new Date();
     const sync = require('../jobs/storeEmailSync');
-    sync.syncStore(rows[0], opts)
+    sync.syncStore(rows[0], syncOpts)
       .then((r) => {
         logger.debug('[sync-store] done:', JSON.stringify(r));
         return require('../jobs/storeSyncJob')

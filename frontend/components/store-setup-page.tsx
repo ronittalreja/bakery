@@ -126,6 +126,11 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
   const [nonInboxStore, setNonInboxStore] = useState<SyncStore | null>(null)
   const [nonInboxYears, setNonInboxYears] = useState<number[]>([2025, 2026])
   const [nonInboxBusy, setNonInboxBusy] = useState(false)
+  // Force re-pass dialog state (re-scan already-synced mail; heals files
+  // skipped before fixes — e.g. ROS-stub replacement — duplicates still skip)
+  const [forceStore, setForceStore] = useState<SyncStore | null>(null)
+  const [forceDays, setForceDays] = useState("30")
+  const [forceBusy, setForceBusy] = useState(false)
 
   // Edit-config tab state
   const [cfgSetupId, setCfgSetupId] = useState<number | null>(null)
@@ -296,6 +301,30 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       setError(e.message)
     } finally {
       setStoreSyncBusy(null)
+    }
+  }
+
+  // Force re-pass: re-scan the last N days ignoring seen_ids. Doc-level
+  // dedupe at the upload endpoints still skips true duplicates — this gives
+  // previously-skipped/failed files another pass (e.g. after the ROS-stub fix).
+  const handleForceSync = async () => {
+    if (!forceStore) return
+    const days = Number(forceDays)
+    if (!Number.isFinite(days) || days <= 0) { setError("Enter a valid number of days"); return }
+    setForceBusy(true)
+    setError("")
+    try {
+      await apiClient("/api/store-setup/sync-store", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: forceStore.store_id, days, force: true }),
+      })
+      setForceStore(null)
+      setTimeout(fetchSyncStatus, 3000)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setForceBusy(false)
     }
   }
 
@@ -838,6 +867,15 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                             onClick={() => handleStoreSync(s)}
                           >
                             {storeSyncBusy === s.store_id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Sync"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[11px]"
+                            title="Re-scan recent mail ignoring seen_ids — heals files skipped before fixes; true duplicates still skip"
+                            onClick={() => { setForceStore(s); setForceDays("30") }}
+                          >
+                            Re-pass
                           </Button>
                           <Button
                             size="sm"
@@ -1572,6 +1610,39 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                   {nonInboxBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start"}
                 </Button>
                 <Button variant="outline" onClick={() => setNonInboxStore(null)}>Cancel</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Force re-pass dialog */}
+        <Dialog open={!!forceStore} onOpenChange={(o) => !o && setForceStore(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><RefreshCw className="h-5 w-5" /> Force Re-pass</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Re-scan <strong>{forceStore?.store_name || forceStore?.store_code}</strong> ({forceStore?.store_code}) mail from the
+                last <strong>{forceDays || "?"} days</strong>, ignoring what was already synced.
+                Files that were skipped before (e.g. replaced by ROS stubs) get another pass —
+                anything already fully imported still skips as a duplicate.
+              </p>
+              <div className="space-y-2">
+                <Label>Days to re-scan</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={forceDays}
+                  onChange={(e) => setForceDays(e.target.value)}
+                  className="w-32"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={handleForceSync} disabled={forceBusy} className="flex-1">
+                  {forceBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start Re-pass"}
+                </Button>
+                <Button variant="outline" onClick={() => setForceStore(null)}>Cancel</Button>
               </div>
             </div>
           </DialogContent>
