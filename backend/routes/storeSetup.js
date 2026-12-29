@@ -50,6 +50,7 @@ router.post('/:id/counts', ctrl.startCounts);
 router.post('/:id/start', ctrl.startSetup);
 router.post('/:id/retry-failed', ctrl.retryFailed);
 router.post('/:id/retry-task', ctrl.retryTask);
+router.post('/:id/repass-skipped', ctrl.repassSkipped);
 router.get('/:id/item-logs', ctrl.getItemLogs);
 router.post('/:id/skip', ctrl.skipSetup);
 router.post('/:id/reset', ctrl.resetSetup);

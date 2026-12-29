@@ -639,6 +639,27 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  // Re-pass every retryable skipped file across ALL tasks of this setup —
+  // covers ROS-stub replacements ("already exists from a different file")
+  // and errorish skips; true duplicates stay excluded.
+  const handleRepassSkipped = async () => {
+    if (!setup) return
+    setError("")
+    setBusy(true)
+    try {
+      await apiClient(`/api/store-setup/${setup.id}/repass-skipped`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+      })
+      await fetchDetail(setup.id)
+      startProgressPolling(setup.id)
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const startProgressPolling = (id: number) => {
     stopPolling()
     let tick = 0
@@ -1317,6 +1338,12 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
                 {totals.failed > 0 && !["running", "counting"].includes(setup?.status || "") && (
                   <Button variant="outline" onClick={handleRetryFailed} disabled={busy} className="flex items-center gap-2 text-amber-700 border-amber-300">
                     <RefreshCw className="h-4 w-4" /> {busy ? "Retrying..." : `Retry ${totals.failed} Failed`}
+                  </Button>
+                )}
+                {totals.skipped > 0 && !["running", "counting"].includes(setup?.status || "") && (
+                  <Button variant="outline" onClick={handleRepassSkipped} disabled={busy} className="flex items-center gap-2 text-sky-700 border-sky-300"
+                    title="Re-pass every retryable skipped file across all tasks — heals files blocked by ROS stubs; true duplicates stay skipped">
+                    <RefreshCw className="h-4 w-4" /> {busy ? "Re-passing..." : `Re-pass ${totals.skipped} Skipped`}
                   </Button>
                 )}
                 {["failed", "cancelled", "completed"].includes(setup?.status || "") && (

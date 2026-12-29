@@ -441,8 +441,13 @@ const SKIP_PERMANENT = [
   /subject is .+expected/i,
 ];
 const SKIP_ERRORISH = /deadlock|duplicate entry|econn|etimedout|timed?\s?out|socket|econnreset|epipe|enotfound|eai_again|http \d|exception|failed/i;
+// "already exists from a different file/PDF" skips are the ROS-stub case —
+// the real document was blocked by an auto-created stub and now replaces it,
+// so these ARE worth re-delivering.
+const SKIP_REPASS = /already exists from a different|different pdf|from different file/i;
 const skipIsRetryable = (detail) =>
-  !!detail && SKIP_ERRORISH.test(detail) && !SKIP_PERMANENT.some((p) => p.test(detail));
+  !!detail && (SKIP_REPASS.test(detail) ||
+    (SKIP_ERRORISH.test(detail) && !SKIP_PERMANENT.some((p) => p.test(detail))));
 
 // POST /api/store-setup/:id/retry-task — reprocess ONE task's failed and/or
 // retryable-skipped messages as a SIDE retry: the task's main
@@ -549,6 +554,71 @@ const retryTask = async (req, res) => {
     );
     worker.startProcessing(Number(req.params.id));
     res.json({ success: true, mode: 'retry', retry_count: ids.length, scope });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/store-setup/:id/repass-skipped — re-deliver every retryable
+// skipped message across ALL tasks of this setup in one worker run.
+// Covers the ROS-stub case ("already exists from a different file") plus
+// errorish skips; true duplicates stay excluded.
+const repassSkipped = async (req, res) => {
+  try {
+    await ensureSetupTables();
+    const [rows] = await db.execute('SELECT * FROM store_setups WHERE id = ?', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Setup not found' });
+    const setup = rows[0];
+    if (['counting', 'running'].includes(setup.status)) {
+      return res.status(400).json({ success: false, error: 'Import is still running — wait for it to finish' });
+    }
+
+    const [tasks] = await db.execute(
+      'SELECT * FROM store_setup_tasks WHERE setup_id = ? ORDER BY id',
+      [req.params.id]
+    );
+
+    let queued = 0, tasksQueued = 0;
+    for (const t of tasks) {
+      // Skip tasks with a retry already in flight
+      if (t.retry_total > 0 && ['pending', 'counted', 'processing'].includes(t.status)) continue;
+      const [logRows] = await db.execute(
+        'SELECT message_id, filename, status, detail FROM store_setup_item_log WHERE task_id = ? ORDER BY id DESC',
+        [t.id]
+      );
+      const seenFiles = new Set();
+      const msgIds = new Set();
+      for (const r of logRows) {
+        const key = `${r.message_id}|${r.filename || ''}`;
+        if (seenFiles.has(key)) continue;
+        seenFiles.add(key);
+        if (r.status === 'skipped' && skipIsRetryable(r.detail)) msgIds.add(r.message_id);
+      }
+      if (!msgIds.size) continue;
+      const ids = [...msgIds];
+      await db.execute(
+        `UPDATE store_setup_tasks SET status = 'pending',
+         retry_ids = ?, retry_total = ?, retry_pos = 0, retry_done = 0,
+         retry_ok = 0, retry_bad = 0, retry_skip = 0,
+         skipped_count = GREATEST(skipped_count - ?, 0),
+         last_error = NULL, finished_at = NULL
+         WHERE id = ?`,
+        [JSON.stringify(ids), ids.length, ids.length, t.id]
+      );
+      queued += ids.length;
+      tasksQueued++;
+    }
+
+    if (!queued) {
+      return res.status(400).json({ success: false, error: 'Nothing to re-pass — no retryable skipped files' });
+    }
+
+    await db.execute(
+      `UPDATE store_setups SET status = 'running', cancel_requested = 0, last_error = NULL WHERE id = ?`,
+      [req.params.id]
+    );
+    worker.startProcessing(Number(req.params.id));
+    res.json({ success: true, mode: 'repass', messages: queued, tasks: tasksQueued });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1007,6 +1077,7 @@ module.exports = {
   startNonInbox,
   retryFailed,
   retryTask,
+  repassSkipped,
   getItemLogs,
   resetSetup,
   skipSetup,
