@@ -449,4 +449,4 @@ const syncAllStores = async () => {
   return results;
 };
 
-module.exports = { syncAllStores, syncStore, ensureSyncTable, ensureUploadLogTable };
+module.exports = { syncAllStores, syncStore, ensureSyncTable, ensureUploadLogTable, processImapMessage, loadStoreCodeMap };
