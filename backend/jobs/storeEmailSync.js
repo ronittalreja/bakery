@@ -260,7 +260,10 @@ const syncStoreImap = async (setup, state, opts = {}) => {
   let conn = null;
   try {
     conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
-    await imap.openInbox(conn);
+    // All Mail includes labeled/archived mail that never hits INBOX.
+    // No UIDs are persisted here (dedupe is by RFC Message-ID), so the
+    // wider folder is safe.
+    await imap.openAllMail(conn);
 
     const uids = await imap.searchUids(conn, imap.buildCriteria({
       senders: senderList(setup),

@@ -41,6 +41,26 @@ const openInbox = (imap) =>
     imap.openBox('INBOX', false, (err, box) => (err ? reject(err) : resolve(box)));
   });
 
+// Gmail's "All Mail" folder contains every message in the account —
+// including archived mail and anything filed under labels that never lands
+// in INBOX. INBOX-only searches silently miss those.
+const GMAIL_ALL_MAIL = '[Gmail]/All Mail';
+
+const openMailbox = (imap, name) =>
+  new Promise((resolve, reject) => {
+    imap.openBox(name, false, (err, box) => (err ? reject(err) : resolve(box)));
+  });
+
+// Open the widest folder available. Returns the box; callers that persist
+// UIDs must also persist the folder name (UIDs are folder-scoped).
+const openAllMail = async (imap) => {
+  try {
+    return { name: GMAIL_ALL_MAIL, box: await openMailbox(imap, GMAIL_ALL_MAIL) };
+  } catch {
+    return { name: 'INBOX', box: await openInbox(imap) };
+  }
+};
+
 const end = (imap) =>
   new Promise((resolve) => {
     if (!imap || !imap.state || imap.state === 'disconnected') return resolve();
@@ -231,6 +251,9 @@ const findUidByMessageId = async (imap, rfcId) => {
 module.exports = {
   connect,
   openInbox,
+  openMailbox,
+  openAllMail,
+  GMAIL_ALL_MAIL,
   end,
   testLogin,
   buildCriteria,

@@ -38,28 +38,37 @@ const pickAttachment = (attachments, wantedNames) => {
 
 const fetchAttachmentFromMailbox = async (setup, row) => {
   const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
+  const wantedNames = [row.imap_filename, row.file_name, row.original_name];
   try {
-    await imap.openInbox(conn);
-    const wantedNames = [row.imap_filename, row.file_name, row.original_name];
-
-    // Primary: stored IMAP UID (fast, exact)
-    if (row.imap_uid) {
+    // Stored UIDs are folder-scoped: docs ingested before the All-Mail
+    // switch carry INBOX UIDs, newer ones carry '[Gmail]/All Mail' UIDs.
+    // Try each folder — INBOX first since most rows predate the change.
+    for (const boxName of ['INBOX', imap.GMAIL_ALL_MAIL]) {
       try {
-        const msg = await imap.fetchMessage(conn, row.imap_uid);
-        const att = pickAttachment(msg.attachments, wantedNames);
-        if (att) return { att, subject: msg.subject };
-      } catch (e) {
-        logger.debug(`uid ${row.imap_uid} fetch failed, trying Message-ID: ${e.message}`);
+        await imap.openMailbox(conn, boxName);
+      } catch {
+        continue; // folder not exposed on this account
       }
-    }
 
-    // Fallback: RFC Message-ID header search (survives UID changes)
-    if (row.imap_message_id) {
-      const uid = await imap.findUidByMessageId(conn, row.imap_message_id);
-      if (uid) {
-        const msg = await imap.fetchMessage(conn, uid);
-        const att = pickAttachment(msg.attachments, wantedNames);
-        if (att) return { att, subject: msg.subject };
+      // Primary: stored IMAP UID (fast, exact)
+      if (row.imap_uid) {
+        try {
+          const msg = await imap.fetchMessage(conn, row.imap_uid);
+          const att = pickAttachment(msg.attachments, wantedNames);
+          if (att) return { att, subject: msg.subject };
+        } catch (e) {
+          logger.debug(`uid ${row.imap_uid} fetch failed in ${boxName}, trying Message-ID: ${e.message}`);
+        }
+      }
+
+      // Fallback: RFC Message-ID header search (survives UID changes)
+      if (row.imap_message_id) {
+        const uid = await imap.findUidByMessageId(conn, row.imap_message_id);
+        if (uid) {
+          const msg = await imap.fetchMessage(conn, uid);
+          const att = pickAttachment(msg.attachments, wantedNames);
+          if (att) return { att, subject: msg.subject };
+        }
       }
     }
     return null;

@@ -75,6 +75,10 @@ const ensureTaskColumns = async () => {
     `retry_pos INT NOT NULL DEFAULT 0`,
     `retry_done INT NOT NULL DEFAULT 0`,
     `retry_total INT NOT NULL DEFAULT 0`,
+    // IMAP folder the task's message UIDs belong to ('[Gmail]/All Mail'
+    // for new counts, NULL = legacy INBOX). UIDs are folder-scoped, so
+    // processing must reopen the same folder.
+    `mailbox VARCHAR(100) DEFAULT NULL`,
   ]) {
     try {
       await db.execute(`ALTER TABLE store_setup_tasks ADD COLUMN ${col}`);
@@ -172,6 +176,7 @@ const refreshSetupStatus = async (setupId) => {
 // IMAP counting: same output as the Gmail path (buckets of message ids per
 // doc type per year) but ids are IMAP UIDs. One connection for the whole pass.
 const runCountingImap = async (setupId, setup) => {
+  await ensureTaskColumns();
   const years = typeof setup.years === 'string' ? JSON.parse(setup.years) : (setup.years || []);
   await db.execute(`UPDATE store_setups SET status = 'counting', last_error = NULL WHERE id = ?`, [setupId]);
 
@@ -193,7 +198,10 @@ const runCountingImap = async (setupId, setup) => {
 
   const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
   try {
-    await imap.openInbox(conn);
+    // Count across All Mail so labeled/archived mail is included, not just
+    // INBOX. The opened folder is stored on each task — its UIDs only
+    // resolve inside that folder.
+    const { name: mailbox } = await imap.openAllMail(conn);
     const senders = setupSenders(setup);
 
     for (const year of years) {
@@ -218,9 +226,9 @@ const runCountingImap = async (setupId, setup) => {
       for (const type of DOC_TYPES) {
         await db.execute(
           `UPDATE store_setup_tasks
-           SET message_ids = ?, total_count = ?, status = 'counted'
+           SET message_ids = ?, total_count = ?, status = 'counted', mailbox = ?
            WHERE setup_id = ? AND doc_type = ? AND year = ?`,
-          [JSON.stringify(buckets[type]), buckets[type].length, setupId, type, year]
+          [JSON.stringify(buckets[type]), buckets[type].length, mailbox, setupId, type, year]
         );
       }
       logger.info(`[setup ${setupId}] IMAP year ${year} counted (${uids.length} msgs, ${pdfs.length} pdf):`,
@@ -341,8 +349,10 @@ const processTask = async (setup, task) => {
   await ensureTaskColumns();
   const storeId = setup.store_id;
   const uploadJwt = await uploadTokenFor(setup);
+  // Reopen the folder the task's UIDs were counted in — '[Gmail]/All Mail'
+  // for new counts, INBOX for tasks counted before that change (mailbox NULL).
   const conn = await imap.connect(setup.gmail_address, setup.gmail_app_password)
-    .then((c) => imap.openInbox(c).then(() => c));
+    .then((c) => imap.openMailbox(c, task.mailbox || 'INBOX').then(() => c));
 
   // Retry mode: task.retry_ids holds ONLY the messages being retried. The
   // main message_ids/total_count/processed_count stay untouched — retry
