@@ -24,7 +24,9 @@ const db = require('../config/database');
 const imap = require('../utils/imapClient');
 const worker = require('../jobs/storeSetupWorker');
 
-const STORE_ID = Number(process.argv[2]) || 870830;
+// store arg: single id, comma list (780830,1), or 'all' = every store that
+// still has ROS stubs
+const STORE_ARG = process.argv[2] || '870830';
 const MAX_BYTES = (Number(process.argv[3]) || 8) * 1024 * 1024;
 const LIMIT = Number(process.argv[4]) || Infinity;
 const SINCE = process.argv[5] ? new Date(`${process.argv[5]}-01-01T00:00:00Z`) : null;
@@ -156,7 +158,7 @@ const uploadCrdr = async ({ buffer, filename, storeId, token, uid, messageId }) 
 
 const ICON = { uploaded: '✓', skipped: '•', failed: '✗' };
 
-const main = async () => {
+const runStore = async (STORE_ID) => {
   const stats = { up: 0, dup: 0, fail: 0, skipFile: 0, miss: 0, msgs: 0 };
 
   // latest setup with creds (any run_kind)
@@ -165,7 +167,7 @@ const main = async () => {
      ORDER BY id DESC LIMIT 1`, [STORE_ID]
   );
   const setup = setups[0];
-  if (!setup) { console.error(`no gmail setup for store ${STORE_ID}`); process.exit(1); }
+  if (!setup) { console.log(`store ${STORE_ID}: no gmail setup — skipped`); return; }
   console.log(`store ${STORE_ID} — ${setup.gmail_address}`);
 
   const token = await worker.uploadTokenFor(setup);
@@ -364,7 +366,26 @@ const main = async () => {
     await processBox(box, uidSet);
   }
 
-  console.log(`\nDone. uploaded=${stats.up} duplicates=${stats.dup} failed=${stats.fail} partsSkipped=${stats.skipFile} notFound=${stats.miss} msgs=${stats.msgs}`);
+  console.log(`\nDone [${STORE_ID}]. uploaded=${stats.up} duplicates=${stats.dup} failed=${stats.fail} partsSkipped=${stats.skipFile} notFound=${stats.miss} msgs=${stats.msgs}`);
+  return stats;
+};
+
+const main = async () => {
+  let storeIds;
+  if (STORE_ARG === 'all') {
+    const [rows] = await db.execute(
+      `SELECT DISTINCT store_id FROM credit_notes
+       WHERE reason='ROS RECEIPT' AND JSON_LENGTH(COALESCE(items,'[]'))=0 ORDER BY store_id`
+    );
+    storeIds = rows.map((r) => r.store_id);
+    console.log(`'all' -> ${storeIds.length} store(s) with ROS stubs: ${storeIds.join(', ')}`);
+  } else {
+    storeIds = String(STORE_ARG).split(',').map((s) => Number(s.trim())).filter(Boolean);
+  }
+  for (const id of storeIds) {
+    try { await runStore(id); }
+    catch (e) { console.log(`store ${id}: FATAL ${e.message}`); }
+  }
   process.exit(0);
 };
 
