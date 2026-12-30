@@ -70,24 +70,17 @@ const sections = [
     body: (
       <div className="space-y-3">
         <p>
-          MonGenie uses the WhatsApp Business Platform to send messages on behalf
-          of Monginis franchise stores. The messages we send fall into two categories:
+          MonGenie uses the WhatsApp Business Platform to send occasion messages
+          on behalf of Monginis franchise stores — birthday wishes, anniversary
+          greetings, and event reminders sent to customers whose occasion
+          details a store has recorded.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
-            <p className="mb-1 font-medium text-neutral-900">Occasion reminders</p>
-            <p className="text-neutral-600">
-              Birthday wishes, anniversary greetings, and event reminders sent to
-              customers whose occasion details a store has recorded.
-            </p>
-          </div>
-          <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
-            <p className="mb-1 font-medium text-neutral-900">Service messages</p>
-            <p className="text-neutral-600">
-              Account verification codes, order and payment notifications, and
-              store operational alerts.
-            </p>
-          </div>
+        <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
+          <p className="mb-1 font-medium text-neutral-900">Occasion reminders</p>
+          <p className="text-neutral-600">
+            Birthday wishes, anniversary greetings, and event reminders sent to
+            customers whose occasion details a store has recorded.
+          </p>
         </div>
         <p>
           WhatsApp messages are sent only for these purposes. Recipients may opt
