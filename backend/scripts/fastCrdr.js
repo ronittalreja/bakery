@@ -170,7 +170,9 @@ const runStore = async (STORE_ID) => {
   if (!setup) { console.log(`store ${STORE_ID}: no gmail setup — skipped`); return; }
   console.log(`store ${STORE_ID} — ${setup.gmail_address}`);
 
-  const token = await worker.uploadTokenFor(setup);
+  // let, not const — refreshed mid-sweep when the JWT expires (401s on
+  // big stores like R3309's ~1100 uploads)
+  let token = await worker.uploadTokenFor(setup);
 
   // ---- collect candidate UIDs, grouped by mailbox folder ----
   // key: mailbox -> Set(uid)
@@ -328,10 +330,20 @@ const runStore = async (STORE_ID) => {
                 stats.fail++;
                 continue;
               }
-              const r = await uploadCrdr({
-                buffer: buf, filename: p.filename, storeId: STORE_ID,
-                token, uid: c.uid, messageId: c.messageId || String(c.uid),
-              });
+              let r;
+              try {
+                r = await uploadCrdr({
+                  buffer: buf, filename: p.filename, storeId: STORE_ID,
+                  token, uid: c.uid, messageId: c.messageId || String(c.uid),
+                });
+              } catch (e) {
+                if (!/401|session expired/i.test(String(e.message))) throw e;
+                token = await worker.uploadTokenFor(setup);
+                r = await uploadCrdr({
+                  buffer: buf, filename: p.filename, storeId: STORE_ID,
+                  token, uid: c.uid, messageId: c.messageId || String(c.uid),
+                });
+              }
               const date = c.date ? new Date(c.date).toISOString().slice(0, 10) : '';
               if (r?.__skipped) {
                 stats.dup++;
