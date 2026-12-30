@@ -18,6 +18,7 @@
 //   node scripts/fastCrdr.js [store_id] [maxBytesMB] [limit]
 //   node scripts/fastCrdr.js 870830        # R2239, 8MB part cap
 //   node scripts/fastCrdr.js 870830 4      # 4MB cap — stricter/fastest
+//   node scripts/fastCrdr.js 870830 8 0 2024  # only mail dated 2024 onward
 require('dotenv').config();
 const db = require('../config/database');
 const imap = require('../utils/imapClient');
@@ -26,6 +27,7 @@ const worker = require('../jobs/storeSetupWorker');
 const STORE_ID = Number(process.argv[2]) || 870830;
 const MAX_BYTES = (Number(process.argv[3]) || 8) * 1024 * 1024;
 const LIMIT = Number(process.argv[4]) || Infinity;
+const SINCE = process.argv[5] ? new Date(`${process.argv[5]}-01-01T00:00:00Z`) : null;
 const CONCURRENCY = 4;
 
 // ledger/statement/GRM prints are not credit notes — skip by name AND size
@@ -214,7 +216,9 @@ const main = async () => {
       if (box === '[Gmail]/All Mail' || box === 'All Mail') {
         for (const subj of ['CRDR-EMAIL', 'CREDIT NOTE']) {
           try {
-            const uids = await imap.searchUids(conn, [['SUBJECT', subj]]);
+            const crit = [['SUBJECT', subj]];
+            if (SINCE) crit.push(['SINCE', SINCE]);
+            const uids = await imap.searchUids(conn, crit);
             for (const u of uids) uidSet.add(Number(u));
             console.log(`   + subject "${subj}": ${uids.length} msg(s)`);
           } catch (e) { console.log(`   subject search "${subj}" failed: ${e.message}`); }
@@ -242,6 +246,10 @@ const main = async () => {
         console.log('');
         for (const m of metas) {
           if (worker.classifySubject(m.subject) !== 'crdr') continue;
+          if (SINCE) {
+            const d = m.date ? new Date(m.date) : null;
+            if (d && !isNaN(d) && d < SINCE) continue;
+          }
           const good = (m.parts || []).filter(p =>
             p.size <= MAX_BYTES && !SKIP_NAME.test(p.filename)
           );
