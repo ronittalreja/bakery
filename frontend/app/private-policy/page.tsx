@@ -7,7 +7,8 @@ const sections = [
         MonGenie (&quot;we&quot;, &quot;us&quot;) operates the MonGenie platform — a
         franchise management system used by Monginis franchise stores to
         manage invoices, credit notes, ROS receipts, inventory, sales,
-        payments, and store operations.
+        payments, and store operations. MonGenie is operated by OM SHREE
+        ASHTVINAYAK ENTERPRISE.
       </p>
     ),
   },
@@ -73,7 +74,10 @@ const sections = [
           MonGenie uses the WhatsApp Business Platform to send occasion messages
           on behalf of Monginis franchise stores — birthday wishes, anniversary
           greetings, and event reminders sent to customers whose occasion
-          details a store has recorded.
+          details a store has recorded. WhatsApp occasion messages are sent
+          only to customers who have explicitly opted in to receive such
+          communications from their respective stores. Customers may withdraw
+          their consent at any time.
         </p>
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
           <p className="mb-1 font-medium text-neutral-900">Occasion reminders</p>
@@ -190,9 +194,8 @@ export default function PrivacyPolicyPage() {
       {/* Header */}
       <header className="border-b border-neutral-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <span className="text-lg font-semibold tracking-tight text-neutral-900">
-            MonGenie
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-64.png" alt="MonGenie" className="h-9 w-9 rounded-lg" />
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
             Privacy Policy
           </span>
