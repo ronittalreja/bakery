@@ -322,7 +322,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
     // from the store's mailbox later (Cloudinary is only a 7-day backup).
     if (sourceRef?.uid) form.append('imap_uid', String(sourceRef.uid));
     if (sourceRef?.messageId) form.append('imap_message_id', String(sourceRef.messageId));
-    if (sourceRef?.filename || safeName) form.append('imap_filename', String(sourceRef.filename || safeName));
+    if (sourceRef?.filename || safeName) form.append('imap_filename', String(sourceRef?.filename || safeName));
     if (sourceRef) form.append('source', 'email');
     const res = await fetch(`${baseUrl()}${route.path}`, {
       method: 'POST',
@@ -357,7 +357,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
       // whole PDF (per-invoice dedupe makes partial progress safe).
       if (/deadlock|lock wait|try restarting transaction|duplicate entry/i.test(String(msg)) && attempt < 5) {
         await sleep(1500 * (attempt + 1) + Math.floor(Math.random() * 1000));
-        return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1 });
+        return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1, sourceRef });
       }
       const err = new Error(`HTTP ${res.status}: ${msg}`);
       err.status = res.status;
@@ -368,7 +368,7 @@ const uploadPdf = async ({ buffer, filename, docType, storeId, token, attempt = 
     // Retry network errors / 5xx / 429 a couple of times
     if (attempt < 2 && (err.status >= 500 || err.status === 429 || err.name === 'TimeoutError' || err.name === 'TypeError')) {
       await sleep(2000 * (attempt + 1));
-      return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1 });
+      return uploadPdf({ buffer, filename, docType, storeId, token, attempt: attempt + 1, sourceRef });
     }
     throw err;
   }
