@@ -58,15 +58,30 @@ const buildCtx = async (setup, tokens, codeMap) => ({
   },
 });
 
+const ICON = { uploaded: '✓', skipped: '•', failed: '✗' };
+const mailDate = (msg) => {
+  const d = msg?.date ? new Date(msg.date) : null;
+  return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '';
+};
+
 const processOne = async (setup, msg, source, ctx, stats) => {
   try {
     const r = await sync.processImapMessage(setup, msg, source, ctx);
     stats.up += r.uploaded; stats.dup += r.skipped; stats.fail += r.failed;
-    const tag = r.uploaded ? `OK ${r.uploaded} uploaded` : r.failed ? `FAIL ${r.failed}` : 'dup';
-    console.log(`   ${tag} [${DOC_LABEL[r.docType] || r.docType || '?'}] ${(msg.subject || '').slice(0, 60)}`);
+    const date = mailDate(msg);
+    const label = DOC_LABEL[r.docType] || r.docType || '?';
+    if (r.files?.length) {
+      for (const f of r.files) {
+        const det = f.detail ? ` — ${String(f.detail).slice(0, 90)}` : '';
+        console.log(`   ${ICON[f.status] || '?'} ${f.status.toUpperCase().padEnd(8)} [${label}] ${f.filename}  (${date})${det}`);
+      }
+    } else {
+      const tag = r.uploaded ? `OK ${r.uploaded} uploaded` : r.failed ? `FAIL ${r.failed}` : 'dup';
+      console.log(`   ${tag} [${label}] ${(msg.subject || '').slice(0, 60)} (${date})`);
+    }
   } catch (e) {
     stats.fail++;
-    console.log(`   ERR ${(msg.subject || source.messageId || '').slice(0, 60)} — ${e.message}`);
+    console.log(`   ✗ ERROR    [${DOC_LABEL[worker.classifySubject(msg.subject)] || '?'}] ${(msg.subject || source.messageId || '').slice(0, 60)} (${mailDate(msg)}) — ${e.message}`);
   }
   await sleep(120);
 };

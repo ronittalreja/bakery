@@ -203,14 +203,15 @@ const processImapMessage = async (setup, msg, source, ctx) => {
   const refName = source?.messageId || source?.uid || 'message';
 
   let uploaded = 0, skipped = 0, failed = 0;
+  const files = [];
   const attList = Array.isArray(msg.attachments) ? msg.attachments : [];
   for (const [idx, att] of attList.entries()) {
     // Reply/forward mail can carry odd attachment entries (nulls, rfc822
     // parts, empty bodies) — skip anything that isn't a usable PDF blob
     // instead of letting one bad part fail the whole message.
-    if (!att || typeof att !== 'object') { skipped++; continue; }
+    if (!att || typeof att !== 'object') { skipped++; files.push({ filename: `(part ${idx + 1})`, status: 'skipped', detail: 'unusable attachment part' }); continue; }
     const data = att.data;
-    if (!data || !data.length) { skipped++; continue; }
+    if (!data || !data.length) { skipped++; files.push({ filename: att.filename ? String(att.filename) : `${refName}-${idx + 1}.pdf`, status: 'skipped', detail: 'empty attachment' }); continue; }
     const attName = att.filename ? String(att.filename) : `${refName}-${idx + 1}.pdf`;
     try {
       let targetStoreId = setup.store_id;
@@ -237,18 +238,21 @@ const processImapMessage = async (setup, msg, source, ctx) => {
       const imapMsgId = source?.messageId || String(source?.uid || '');
       if (up?.__skipped) {
         skipped++;
+        files.push({ filename: attName, status: 'skipped', detail: up.detail });
         await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: attName, messageId: imapMsgId, status: 'duplicate', detail: up.detail });
       } else {
         uploaded++;
+        files.push({ filename: attName, status: 'uploaded' });
         await logUpload({ sourceStoreId: setup.store_id, storeId: targetStoreId, docType, filename: attName, messageId: imapMsgId, status: 'uploaded' });
       }
     } catch (err) {
       failed++;
+      files.push({ filename: attName, status: 'failed', detail: err.message });
       logger.warn(`[sync] store ${setup.store_id} upload fail ${attName}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`);
       await logUpload({ sourceStoreId: setup.store_id, storeId: setup.store_id, docType, filename: attName, messageId: source?.messageId || String(source?.uid || ''), status: 'failed', detail: err.message });
     }
   }
-  return { uploaded, skipped, failed, docType };
+  return { uploaded, skipped, failed, docType, files };
 };
 
 // Ongoing sync for app-password (IMAP) setups. No Gmail history API exists on
