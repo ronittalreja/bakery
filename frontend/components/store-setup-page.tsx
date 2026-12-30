@@ -842,7 +842,7 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
         {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
 
         {/* Tab switcher: bulk import vs ongoing email sync */}
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           <Button
             variant={tab === "import" ? "default" : "outline"}
             size="sm"
