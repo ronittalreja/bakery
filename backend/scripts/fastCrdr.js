@@ -121,8 +121,15 @@ const fetchStruct = (conn, uids, onProgress) =>
     fetch.once('end', () => { onProgress?.(out.length); resolve(out); });
   });
 
-// fetch ONE body part -> Buffer
-const fetchPart = (conn, uid, part) =>
+// fetch ONE body part -> Buffer. node-imap allows only ONE active fetch per
+// connection — serialize all part fetches through this queue or they collide.
+let fetchQueue = Promise.resolve();
+const fetchPart = (conn, uid, part) => {
+  const p = fetchQueue.then(() => fetchPartRaw(conn, uid, part));
+  fetchQueue = p.catch(() => {});
+  return p;
+};
+const fetchPartRaw = (conn, uid, part) =>
   new Promise((resolve, reject) => {
     let chunks = [];
     const fetch = conn.fetch(String(uid), { bodies: [part] });
@@ -246,29 +253,53 @@ const main = async () => {
       }
       console.log(`   ${candidates.length} message(s) with fetchable CRDR parts (${stats.skipFile} part(s) skipped by name/size)`);
 
-      // Fast filter: skip messages the sync log shows fully processed
-      // (every file 'uploaded' or 'duplicate'). Keep msgs with 'failed'
-      // rows (retry) or NO rows (never synced — the stub-healing targets).
+      // Strongest filter: skip messages whose credit notes are ALREADY in
+      // the DB — the upload endpoint stamps imap_message_id/imap_uid on
+      // every inserted CN, so this catches setup-import uploads that never
+      // hit store_upload_log (the common case for these stores).
+      if (candidates.length > 50) {
+        const mids = [...new Set(candidates.map(c => c.messageId).filter(Boolean))];
+        const uidsS = [...new Set(candidates.map(c => String(c.uid)))];
+        const [cnRows] = await db.execute(
+          `SELECT imap_message_id, imap_uid FROM credit_notes
+           WHERE store_id = ? AND (imap_message_id IN (${mids.map(() => '?').join(',') || "''"}) OR imap_uid IN (${uidsS.map(() => '?').join(',') || "''"}))`,
+          [STORE_ID, ...mids, ...uidsS]
+        );
+        const seenMsg = new Set(), seenUid = new Set();
+        for (const r of cnRows) {
+          if (r.imap_message_id) seenMsg.add(r.imap_message_id);
+          if (r.imap_uid != null) seenUid.add(String(r.imap_uid));
+        }
+        const before = candidates.length;
+        candidates = candidates.filter(c => !seenMsg.has(c.messageId) && !seenUid.has(String(c.uid)));
+        console.log(`   ${before - candidates.length} already-imported message(s) skipped, ${candidates.length} to upload`);
+      }
+
+      // Secondary filter: drop messages the sync log shows cleanly
+      // processed — keep failed rows and "different file" dup rows
+      // (ROS-stub-blocked heals) or messages with no rows at all.
       if (candidates.length > 50) {
         const mids = candidates.map(c => c.messageId).filter(Boolean);
         const [logRows] = mids.length ? await db.execute(
-          `SELECT message_id, status, COUNT(*) c FROM store_upload_log
-           WHERE source_store_id = ? AND doc_type = 'crdr' AND message_id IN (${mids.map(() => '?').join(',')})
-           GROUP BY message_id, status`,
+          `SELECT message_id, status, detail FROM store_upload_log
+           WHERE source_store_id = ? AND doc_type = 'crdr' AND message_id IN (${mids.map(() => '?').join(',')})`,
           [STORE_ID, ...mids]
         ) : [[]];
         const byMid = new Map();
         for (const r of logRows) {
-          if (!byMid.has(r.message_id)) byMid.set(r.message_id, { failed: 0, other: 0 });
+          if (!byMid.has(r.message_id)) byMid.set(r.message_id, { keep: false, saw: false });
           const e = byMid.get(r.message_id);
-          if (r.status === 'failed') e.failed += Number(r.c); else e.other += Number(r.c);
+          e.saw = true;
+          if (r.status === 'failed') e.keep = true;
+          // stub-blocked skip: "already exists from a different file/PDF"
+          else if (/different file|different pdf/i.test(r.detail || '')) e.keep = true;
         }
         const before = candidates.length;
         candidates = candidates.filter(c => {
           const e = byMid.get(c.messageId);
-          return !e || e.failed > 0; // no log rows -> new; failed rows -> retry
+          return !e || !e.saw || e.keep; // no rows -> new; else keep only flagged
         });
-        console.log(`   ${before - candidates.length} already-processed message(s) skipped, ${candidates.length} to upload`);
+        console.log(`   ${before - candidates.length} cleanly-processed message(s) skipped, ${candidates.length} to upload`);
       }
 
       // pass 2: fetch small parts + upload, small pool
