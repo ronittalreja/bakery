@@ -5,7 +5,7 @@ const sections = [
     body: (
       <p>
         MonGenie (&quot;we&quot;, &quot;us&quot;) operates the MonGenie platform — a
-        bakery franchise management system used by Mongini bakery stores to
+        franchise management system used by Mongini&apos;s franchise stores to
         manage invoices, credit notes, ROS receipts, inventory, sales,
         payments, and store operations.
       </p>
@@ -71,7 +71,7 @@ const sections = [
       <div className="space-y-3">
         <p>
           MonGenie uses the WhatsApp Business Platform to send messages on behalf
-          of bakery stores. The messages we send fall into two categories:
+          of Mongini&apos;s franchise stores. The messages we send fall into two categories:
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
@@ -188,7 +188,7 @@ const sections = [
 export const metadata = {
   title: 'Privacy Policy — MonGenie',
   description:
-    'Privacy Policy for MonGenie bakery franchise management platform, including WhatsApp occasion reminders.',
+    'Privacy Policy for the MonGenie franchise management platform, including WhatsApp occasion reminders.',
 };
 
 export default function PrivacyPolicyPage() {
