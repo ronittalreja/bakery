@@ -64,7 +64,7 @@ interface Setup {
 }
 
 type Step = "list" | "store" | "email" | "counts" | "progress"
-type Tab = "import" | "sync" | "config"
+type Tab = "import" | "sync" | "config" | "backfill"
 
 interface SyncStore {
   store_id: number
@@ -247,7 +247,8 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (tab === "sync") { fetchSyncStatus(); fetchUploads() }
-  }, [tab, fetchSyncStatus, fetchUploads])
+    if (tab === "backfill") { fetchSetups(); fetchSyncStatus() }
+  }, [tab, fetchSyncStatus, fetchUploads, fetchSetups])
 
   // Auto-refresh: sync tab polls every 15s (5s while a sync is running);
   // import list polls every 20s so resumed setups update live.
@@ -258,6 +259,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
       return () => clearInterval(iv)
     }
     if (tab === "import" && step === "list") {
+      const iv = setInterval(fetchSetups, 20000)
+      return () => clearInterval(iv)
+    }
+    if (tab === "backfill") {
       const iv = setInterval(fetchSetups, 20000)
       return () => clearInterval(iv)
     }
@@ -818,6 +823,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
     { total: 0, uploaded: 0, failed: 0, skipped: 0, processed: 0 }
   )
 
+  // Bulk Import list shows only real imports — non-inbox backfill runs
+  // live on the Backfill tab instead.
+  const importSetups = setups.filter((s) => s.run_kind !== "noninbox")
+  const nonInboxSetups = setups.filter((s) => s.run_kind === "noninbox")
+  const nonInboxFor = (storeId: number) =>
+    nonInboxSetups.filter((s) => s.store_id === storeId).sort((a, b) => b.id - a.id)
+  const isActiveRun = (s?: Setup) => !!s && ["counting", "ready", "running"].includes(s.status)
+
   return (
     <div className="h-full bg-white p-3 sm:p-6 overflow-y-auto">
       <div className="max-w-3xl mx-auto">
@@ -853,6 +866,14 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
             className="flex items-center gap-2"
           >
             <Settings className="h-4 w-4" /> Edit Config
+          </Button>
+          <Button
+            variant={tab === "backfill" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setTab("backfill")}
+            className="flex items-center gap-2"
+          >
+            <Archive className="h-4 w-4" /> Backfill
           </Button>
         </div>
 
@@ -1101,6 +1122,80 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
           </Card>
         )}
 
+        {/* TAB: archived-mail backfill — non-inbox runs per store */}
+        {tab === "backfill" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Archive className="h-5 w-5" /> Archived Mail Backfill</CardTitle>
+              <CardDescription>
+                Re-scan each store's Gmail <strong>All Mail</strong> for receipt emails that never landed in INBOX
+                (archived, or filed under labels / other folders). Pulls in credit notes, invoices and ROS receipts
+                the regular sync never saw. INBOX mail is skipped — the hourly sync covers that.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {syncStores.length === 0 && (
+                <p className="text-sm text-slate-500 text-center py-6">No stores with Gmail connected yet.</p>
+              )}
+              {syncStores.map((s) => {
+                const runs = nonInboxFor(s.store_id)
+                const latest = runs[0]
+                const active = runs.find(isActiveRun)
+                return (
+                  <div key={s.store_id} className="border rounded-lg p-3 space-y-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium break-words">
+                          {s.store_name || s.store_code} <span className="text-slate-400 font-normal">({s.store_code})</span>
+                        </p>
+                        <p className="text-xs text-slate-500 break-all">{s.gmail_address}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {latest && (
+                          <Badge
+                            variant={latest.status === "completed" ? "default" : latest.status === "failed" ? "destructive" : "secondary"}
+                            className={latest.status === "completed" ? "bg-green-600 text-white hover:bg-green-600" : undefined}
+                          >
+                            {latest.status}
+                          </Badge>
+                        )}
+                        {latest?.years?.length ? (
+                          <span className="text-xs text-slate-400">{latest.years.join(", ")}</span>
+                        ) : null}
+                        {latest && (
+                          <span className="text-xs text-slate-500">
+                            {latest.docs_processed ?? 0}/{latest.docs_total ?? 0} · ↑{latest.docs_uploaded ?? 0}
+                          </span>
+                        )}
+                        {latest && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setTab("import"); resumeSetup(latest) }}
+                          >
+                            {latest.status === "completed" ? "View" : "Open"}
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant={active ? "outline" : "default"}
+                          disabled={!!active}
+                          onClick={() => setNonInboxStore(s)}
+                        >
+                          {active ? "Running…" : "Start"}
+                        </Button>
+                      </div>
+                    </div>
+                    {runs.length > 1 && (
+                      <p className="text-xs text-slate-400">{runs.length - 1} earlier backfill run{runs.length > 2 ? "s" : ""} — see History</p>
+                    )}
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
+        )}
+
         {/* STEP: list existing setups */}
         {tab === "import" && step === "list" && (
           <>
@@ -1114,10 +1209,10 @@ export function StoreSetupPage({ onBack }: { onBack: () => void }) {
               </Button>
             </div>
             <div className="space-y-3">
-              {setups.length === 0 && (
+              {importSetups.length === 0 && (
                 <Card><CardContent className="py-10 text-center text-slate-500">No setups yet. Create your first one.</CardContent></Card>
               )}
-              {setups.map((s) => (
+              {importSetups.map((s) => (
                 <Card key={s.id}>
                   <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
