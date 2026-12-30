@@ -92,7 +92,9 @@ const HEADER_FIELDS = 'HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)';
 const fetchStruct = (conn, uids, onProgress) =>
   new Promise((resolve, reject) => {
     const out = [];
-    const fetch = conn.fetch(uids.join(','), { bodies: [HEADER_FIELDS], struct: true });
+    // node-imap returns only ONE message for a comma-joined range string —
+    // pass the UID array itself (same as imapClient.fetchMeta).
+    const fetch = conn.fetch(uids, { bodies: [HEADER_FIELDS], struct: true });
     fetch.on('message', (m) => {
       let headerText = '';
       let attrs = {};
