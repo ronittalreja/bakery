@@ -140,10 +140,23 @@ const main = async () => {
       catch { await imap.openMailbox(conn, 'INBOX'); } // folder renamed/fallback
       const tokens = new Map();
       const ctx = await buildCtx({ ...g.setup, store_id: g.store_id }, tokens, codeMap);
+      const reconnect = async () => {
+        if (conn) await imap.end(conn).catch(() => {});
+        conn = await imap.connect(g.gmail, g.pass);
+        await imap.openMailbox(conn, g.box);
+        console.log('   (reconnected)');
+      };
       for (const uid of g.uids) {
         if (budget-- <= 0) break;
         try {
-          const msg = await imap.fetchMessage(conn, uid);
+          let msg;
+          try {
+            msg = await imap.fetchMessage(conn, uid);
+          } catch (e1) {
+            if (!/closed|timed?\s?out|socket|econn/i.test(e1.message || '')) throw e1;
+            await reconnect();
+            msg = await imap.fetchMessage(conn, uid); // one retry on fresh socket
+          }
           if (!msg) { stats.miss++; console.log(`   ? uid ${uid} — gone`); continue; }
           await processOne({ ...g.setup, store_id: g.store_id }, msg, { uid, messageId: msg.messageId || String(uid) }, ctx, stats);
         } catch (e) {
@@ -192,12 +205,26 @@ const main = async () => {
       console.log(`\n→ ${syncNames.get(sourceStoreId) || sourceStoreId} (${setup.gmail_address}) — ${messageIds.length} message(s)`);
       const tokens = new Map();
       const ctx = await buildCtx(setup, tokens, codeMap);
+      const reconnect2 = async () => {
+        if (conn) await imap.end(conn).catch(() => {});
+        conn = await imap.connect(setup.gmail_address, setup.gmail_app_password);
+        await imap.openAllMail(conn);
+        console.log('   (reconnected)');
+      };
       for (const mid of messageIds) {
         if (budget-- <= 0) break;
         try {
-          const uid = await imap.findUidByMessageId(conn, mid);
+          let uid, msg;
+          try {
+            uid = await imap.findUidByMessageId(conn, mid);
+            if (uid) msg = await imap.fetchMessage(conn, uid);
+          } catch (e1) {
+            if (!/closed|timed?\s?out|socket|econn/i.test(e1.message || '')) throw e1;
+            await reconnect2();
+            uid = await imap.findUidByMessageId(conn, mid);
+            if (uid) msg = await imap.fetchMessage(conn, uid);
+          }
           if (!uid) { stats.miss++; console.log(`   ? ${mid.slice(0, 40)}… — not found`); continue; }
-          const msg = await imap.fetchMessage(conn, uid);
           await processOne(setup, msg, { uid, messageId: mid }, ctx, stats);
         } catch (e) {
           stats.fail++;
