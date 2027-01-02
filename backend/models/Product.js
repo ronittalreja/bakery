@@ -121,6 +121,16 @@ class Product {
       const setClause = Object.keys(normalized).map((k) => `${k} = ?`).join(', ');
       const values = Object.values(normalized);
       await db.execute(`UPDATE products SET ${setClause} WHERE id = ?`, [...values, id]);
+
+      // Keep tomorrow_ai_product_master.category in sync so the ML Groups
+      // page reflects category changes made here.
+      if (normalized.category !== undefined) {
+        db.execute(
+          'UPDATE tomorrow_ai_product_master SET category = ? WHERE product_id = ?',
+          [normalized.category, String(id)]
+        ).catch(() => {});
+      }
+
       return this.findById(id);
     } catch (error) {
       console.error('Error in Product.update:', error);

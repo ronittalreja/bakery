@@ -134,11 +134,11 @@ const getCategoryExpenses = async (req, res) => {
         FROM products
         GROUP BY item_code
       ) p ON p.item_code = ii.item_code
-      JOIN product_categories pc ON pc.slug = p.category AND pc.is_expense = 1
-      WHERE i.store_id = ? AND ${dateCond}
+      JOIN product_categories pc ON (pc.slug = p.category OR pc.name = p.category) AND pc.is_expense = 1
+      WHERE ${storeId ? 'i.store_id = ? AND ' : ''}${dateCond}
       GROUP BY ii.item_code
       ORDER BY total_amount DESC
-    `, [storeId, ...dateParams]);
+    `, storeId ? [storeId, ...dateParams] : dateParams);
 
     res.json({
       success: true,

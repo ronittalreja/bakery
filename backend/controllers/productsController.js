@@ -269,6 +269,18 @@ const bulkUpdateProducts = async (req, res) => {
       results.push(...(await Promise.all(jobs.slice(i, i + CHUNK))));
     }
 
+    // Sync category changes to tomorrow_ai_product_master so ML Groups stays current
+    const categoryUpdates = updates.filter(u => u.category !== undefined && u.id);
+    if (categoryUpdates.length > 0) {
+      const syncPromises = categoryUpdates.map(u =>
+        db.execute(
+          'UPDATE tomorrow_ai_product_master SET category = ? WHERE product_id = ?',
+          [u.category, String(u.id)]
+        ).catch(() => {})
+      );
+      await Promise.all(syncPromises);
+    }
+
     const updated = results.filter(r => r.ok && !r.skipped).length;
     const failed = results.filter(r => !r.ok).length;
     res.json({ success: failed === 0, updated, failed, results });

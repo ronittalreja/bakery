@@ -354,7 +354,7 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
             const allApproved = g.members.length > 0 && g.members.every((p) => p.mapping_status === 'approved');
             const allRejected = g.members.length > 0 && g.members.every((p) => p.mapping_status === 'notforuse');
             return (
-              <div key={g.ml_group_id} className={`flex items-center gap-4 px-4 ${compact ? 'py-2.5' : 'py-3'}`}>
+              <div key={g.ml_group_id} className={`flex items-center gap-4 px-4 ${compact ? 'py-2.5' : 'py-3'}`} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 60px' }}>
                 <span className="font-mono font-bold text-slate-900 w-14 shrink-0">{g.ml_group_id}</span>
                 {showStatusBadge && <span className="w-28 shrink-0">{groupStatusBadge(g.status)}</span>}
                 <span className="text-xs text-slate-500 w-20 shrink-0">{g.members.length || g.product_count} product(s)</span>
@@ -517,7 +517,9 @@ export function MLGroupsPage({ onBack }: MLGroupsPageProps) {
                           const selected = selectedIds.has(product.product_id);
                           const grouped = isRealGroup(product.ml_group_id);
                           return (
-                            <TableRow key={product.id} className={selected ? 'bg-green-100' : ''}>
+                            // content-visibility:auto skips layout/paint for off-screen
+                            // rows — critical for smooth scrolling on phones.
+                            <TableRow key={product.id} className={selected ? 'bg-green-100' : ''} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 48px' }}>
                               <TableCell className="w-12">
                                 <button
                                   type="button"

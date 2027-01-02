@@ -78,6 +78,23 @@ async function getProducts(req, res) {
 
     const [products] = await db.execute(query, params);
 
+    // Sync category from products table — fixes stale categories after
+    // manage-products edits (products.category is the source of truth).
+    const syncPromises = products.map(p =>
+      db.execute(
+        `UPDATE tomorrow_ai_product_master pm
+         JOIN products pr ON pr.id = pm.product_id
+         SET pm.category = pr.category
+         WHERE pm.product_id = ? AND pm.category != pr.category`,
+        [p.product_id]
+      ).catch(() => {})
+    );
+    await Promise.all(syncPromises);
+    // Re-fetch with updated categories
+    const [freshProducts] = await db.execute(query, params);
+    products.length = 0;
+    products.push(...freshProducts);
+
     // Auto-assign notforuse for packaging material and special order
     for (const product of products) {
       if (!product.mapping_status || product.mapping_status === 'pending') {

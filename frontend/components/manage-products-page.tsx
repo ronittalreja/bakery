@@ -126,7 +126,9 @@ const ProductRow = memo(function ProductRow({ product, disabled, selected, rowNu
   const daysLeft = daysUntil(product.next_expiry);
   const style = CATEGORY_STYLE[(product.category || 'uncategorized').toLowerCase()] || DEFAULT_CATEGORY_STYLE;
   return (
-    <TableRow className={selected ? 'bg-green-100' : style.row}>
+    // content-visibility:auto lets the browser skip layout/paint for off-screen
+    // rows — critical for smooth scrolling on phones with hundreds of products.
+    <TableRow className={selected ? 'bg-green-100' : style.row} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 48px' }}>
       <TableCell className="w-12">
         <button
           type="button"
@@ -209,7 +211,9 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const longPressFired = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const RENDER_PAGE_SIZE = 60;
+  // Larger initial page on phones keeps the first screen full without
+  // triggering an immediate IntersectionObserver load that shifts layout.
+  const RENDER_PAGE_SIZE = 120;
   const [renderLimit, setRenderLimit] = useState(RENDER_PAGE_SIZE);
 
   // Search and filter products
@@ -226,7 +230,10 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
     }));
   }, [searchQuery, products, listFilter]);
 
-  // Group filtered products by category (products already sorted newest-first)
+  // Group filtered products by category with STABLE ordering:
+  // 1. 'uncategorized' always first (if it has products)
+  // 2. All other categories sorted alphabetically
+  // This prevents categories from jumping around when products are edited.
   const groupedProducts = useMemo(() => {
     const map = new Map<string, Product[]>();
     for (const p of filteredProducts) {
@@ -234,7 +241,15 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
       if (!map.has(cat)) map.set(cat, []);
       map.get(cat)!.push(p);
     }
-    return [...map.entries()];
+    // Sort: uncategorized first, then alphabetical
+    const entries = [...map.entries()];
+    entries.sort(([a], [b]) => {
+      if (a === 'uncategorized') return -1;
+      if (b === 'uncategorized') return 1;
+      return a.localeCompare(b);
+    });
+    // Hide uncategorized if empty (defensive — map only has entries with products)
+    return entries.filter(([cat, items]) => cat !== 'uncategorized' || items.length > 0);
   }, [filteredProducts]);
 
   // Chunked rendering — only mount RENDER_PAGE_SIZE products at a time so the
@@ -257,10 +272,16 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   );
   const hasMore = renderedCount < filteredProducts.length;
 
-  // Reset chunking whenever the underlying list changes
+  // Reset chunking when search/filter changes — but NOT when products refresh
+  // (that would collapse the rendered list and lose scroll position).
+  const prevSearchFilter = useRef({ searchQuery, listFilter });
   useEffect(() => {
-    setRenderLimit(RENDER_PAGE_SIZE);
-  }, [searchQuery, listFilter, products]);
+    const prev = prevSearchFilter.current;
+    if (prev.searchQuery !== searchQuery || prev.listFilter !== listFilter) {
+      prevSearchFilter.current = { searchQuery, listFilter };
+      setRenderLimit(RENDER_PAGE_SIZE);
+    }
+  }, [searchQuery, listFilter]);
 
   const categoryNavItems = useMemo(
     () => groupedProducts.map(([cat, items]) => ({
@@ -439,12 +460,16 @@ export function ManageProductsPage({ onBack, storeId }: ManageProductsPageProps)
   const refreshPreservingScroll = useCallback(async () => {
     const scroller = getScrollParent();
     const y = scroller ? scroller.scrollTop : window.scrollY;
+    // Remember how many rows were rendered so the list doesn't collapse
+    // back to the first page after refresh (which would jump scroll to top).
+    const prevLimit = renderLimit;
     await fetchProducts(true);
-    // Restore after React re-renders the list (double rAF = post-paint)
+    // Restore render limit and scroll position after React re-renders.
+    setRenderLimit(prevLimit);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (scroller) scroller.scrollTop = y; else window.scrollTo(0, y);
     }));
-  }, [fetchProducts, getScrollParent]);
+  }, [fetchProducts, getScrollParent, renderLimit]);
 
   useEffect(() => {
     fetchProducts();
